@@ -5,6 +5,17 @@ import '../viewmodels/app_view_model.dart';
 
 /// Utilities for managing system UI overlays (status bar and navigation bar).
 class SystemUiUtil {
+  /// Toggles fullscreen immersive mode cleanly and restores system UI on exit.
+  static Future<void> setFullscreen(bool enabled, {bool? isDark}) async {
+    if (enabled) {
+      try {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      } catch (_) {}
+    } else {
+      await restoreSystemUI(isDark: isDark);
+    }
+  }
+
   /// Restores system UI overlays (status bar and navigation bar) on Android and other platforms.
   ///
   /// Calling [SystemUiMode.immersiveSticky] or [SystemUiMode.immersive] hides the

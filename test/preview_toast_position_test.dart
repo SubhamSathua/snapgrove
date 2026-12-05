@@ -186,11 +186,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Verify bottom navigation bar buttons are present (icons with tooltips, no labels)
+    // Verify bottom navigation bar buttons (Bin, Undo, Move, Fullscreen) and header Info/More are present
     expect(find.byIcon(SnapSymbols.delete_outline), findsOneWidget);
-    expect(find.byIcon(SnapSymbols.info_outline), findsOneWidget);
-    expect(find.byIcon(SnapSymbols.share_outlined), findsOneWidget);
+    expect(find.byIcon(SnapSymbols.undo), findsOneWidget);
+    expect(find.byIcon(SnapSymbols.drive_file_move_outlined), findsOneWidget);
     expect(find.byIcon(SnapSymbols.fullscreen), findsOneWidget);
+    expect(find.byIcon(SnapSymbols.info), findsOneWidget);
+    expect(find.byIcon(SnapSymbols.more_vert), findsOneWidget);
 
     // Show undo toast
     notificationService.showSnackBar(

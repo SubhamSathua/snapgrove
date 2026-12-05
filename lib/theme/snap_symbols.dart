@@ -219,4 +219,6 @@ abstract final class SnapSymbols {
   static const IconData shield_person = IconData(0xf650, fontFamily: _family);
   static const IconData license = IconData(0xeb04, fontFamily: _family);
   static const IconData select_check_box = IconData(0xf1fe, fontFamily: _family);
+  static const IconData print = IconData(0xe8ad, fontFamily: _family);
+  static const IconData print_outlined = print;
 }

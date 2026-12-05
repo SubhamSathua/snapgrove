@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
 import '../core/locator.dart';
+import '../services/notification_service.dart';
 import '../services/picker_service.dart';
 import '../services/settings_service.dart';
 import '../theme/app_blur.dart';
@@ -9,6 +12,7 @@ import '../theme/snap_symbols.dart';
 import '../viewmodels/app_view_model.dart';
 import 'theme_dialog.dart';
 import 'debug/debug_view.dart';
+import 'widgets/bin_password_prompt_dialog.dart';
 import 'widgets/m3_switch.dart';
 
 class SettingsView extends StatefulWidget {
@@ -105,13 +109,57 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
             return;
           }
         } else {
+          final authenticated = await PcBinPasswordPromptDialog.show(
+            context,
+            settings: _settingsService,
+            subtitle: 'Enter your Bin password to enable Bin protection.',
+          );
+          if (!authenticated) return;
           await _settingsService.setBinAuthEnabled(true);
         }
       } else {
+        if (_settingsService.isBinPasswordSet) {
+          final authenticated = await PcBinPasswordPromptDialog.show(
+            context,
+            settings: _settingsService,
+            subtitle: 'Enter your Bin password to disable Bin protection.',
+          );
+          if (!authenticated) return;
+        }
         await _settingsService.setBinAuthEnabled(false);
       }
-    } else {
+      return;
+    }
+
+    // Mobile (Android / iOS): require biometric or device credential to toggle ON or OFF
+    try {
+      final auth = LocalAuthentication();
+      final isDeviceSupported = await auth.isDeviceSupported();
+      final canCheckBiometrics = await auth.canCheckBiometrics;
+
+      if (isDeviceSupported || canCheckBiometrics) {
+        final authenticated = await auth.authenticate(
+          localizedReason: val
+              ? 'Authenticate to enable Bin protection'
+              : 'Authenticate to disable Bin protection',
+          options: const AuthenticationOptions(
+            stickyAuth: true,
+            biometricOnly: false,
+          ),
+        );
+        if (!authenticated) return;
+      }
       await _settingsService.setBinAuthEnabled(val);
+    } on PlatformException catch (e) {
+      debugPrint('LocalAuth PlatformException on BinAuth toggle: ${e.code} ${e.message}');
+      if (mounted) {
+        locator<NotificationService>().showSnackBar(
+          'Authentication required to change Bin protection',
+          isError: true,
+        );
+      }
+    } catch (e) {
+      debugPrint('Biometrics auth error on BinAuth toggle: $e');
     }
   }
 
