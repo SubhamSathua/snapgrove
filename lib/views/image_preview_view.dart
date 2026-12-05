@@ -1,4 +1,6 @@
+import 'widgets/delete_confirmation_sheet.dart';
 import 'widgets/folder_tree_picker_modal.dart';
+import 'widgets/tag_subfolders_menu.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -11,14 +13,17 @@ import '../core/app_constants.dart';
 import '../core/locator.dart';
 import '../core/system_ui_util.dart';
 import '../models/folder_node.dart';
+import '../models/move_transaction.dart';
+import '../services/clipboard/clipboard_image_service.dart';
 import '../services/file_service.dart';
 import '../services/notification_service.dart';
 import '../services/settings_service.dart';
 import '../services/share/share_service.dart';
-import '../theme/app_theme.dart';
 import '../theme/app_blur.dart';
+import '../theme/app_theme.dart';
 import '../theme/snap_symbols.dart';
 import '../viewmodels/gallery_view_model.dart';
+import '../viewmodels/preview_undo_helper.dart';
 import 'settings_view.dart';
 
 class ImagePreviewView extends StatefulWidget {
@@ -28,8 +33,14 @@ class ImagePreviewView extends StatefulWidget {
   final List<String>? subfolders;
   final Future<bool> Function(String name)? onFolderCreated;
   final Future<bool> Function(String filePath, String folderName)? onFileMoved;
+  final Future<MoveResult> Function(String filePath, String folderName)? onFileMovedWithResult;
+  final Future<bool> Function(List<String> files, String folderName, {List<MoveRecord>? records})? onUndoMove;
   final Future<bool> Function(String filePath)? onFileDeleted;
   final Future<bool> Function(String filePath)? onFileMoveToBin;
+  final bool isSelectionPreview;
+  final bool Function(String path)? isPathSelected;
+  final void Function(String path)? onToggleSelection;
+  final Listenable? selectionListenable;
 
   const ImagePreviewView({
     super.key,
@@ -39,15 +50,21 @@ class ImagePreviewView extends StatefulWidget {
     this.subfolders,
     this.onFolderCreated,
     this.onFileMoved,
+    this.onFileMovedWithResult,
+    this.onUndoMove,
     this.onFileDeleted,
     this.onFileMoveToBin,
+    this.isSelectionPreview = false,
+    this.isPathSelected,
+    this.onToggleSelection,
+    this.selectionListenable,
   });
 
   @override
   State<ImagePreviewView> createState() => _ImagePreviewViewState();
 }
 
-class _ImagePreviewViewState extends State<ImagePreviewView> {
+class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProviderStateMixin {
   late PageController _pageController;
   late List<String> _files;
   late List<String> _subfolders;
@@ -68,11 +85,25 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
   final ScrollController _tagsScrollController = ScrollController();
   bool _canScrollTagsLeft = false;
   bool _canScrollTagsRight = false;
+  FolderNode? _cachedFolderTree;
 
   // Slow operation floating card state (fallback after 3s)
   Timer? _slowOperationTimer;
   bool _showSlowOperationCard = false;
   String? _slowOperationStatus;
+
+  // Paint-style LIFO Undo stack & feedback timers
+  final PreviewUndoStack _undoStack = PreviewUndoStack();
+  bool _isUndoing = false;
+  bool _showUndoSuccessTick = false;
+  Timer? _undoTickTimer;
+
+  // Header move success tick & rapid move counter
+  late final AnimationController _moveTickController;
+  int _recentMoveCount = 0;
+  Timer? _moveFeedbackTimer;
+  DateTime? _lastMoveTime;
+  bool _isRapidMoveMode = false;
 
   @override
   void initState() {
@@ -85,13 +116,17 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
     _transformController = TransformationController();
     _transformController.addListener(_onZoomChanged);
     _tagsScrollController.addListener(_updateTagsScrollIndicators);
+    _moveTickController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _updateTagsScrollIndicators();
       _preloadAdjacent(_currentIndex);
     });
 
-    if (_subfolders.isEmpty && widget.directoryPath != null && widget.directoryPath!.isNotEmpty) {
+    if (widget.directoryPath != null && widget.directoryPath!.isNotEmpty) {
       _loadSubfolders();
     }
   }
@@ -145,9 +180,11 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
   Future<void> _loadSubfolders() async {
     try {
       final folders = await locator<FileService>().listSubfolders(widget.directoryPath!);
+      final tree = await locator<FileService>().getFolderTree(widget.directoryPath!);
       if (mounted) {
         setState(() {
           _subfolders = folders;
+          _cachedFolderTree = tree;
         });
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _updateTagsScrollIndicators();
@@ -160,6 +197,9 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
   void dispose() {
     SystemUiUtil.restoreSystemUI();
     _slowOperationTimer?.cancel();
+    _moveFeedbackTimer?.cancel();
+    _undoTickTimer?.cancel();
+    _moveTickController.dispose();
     _pageController.dispose();
     _transformController.dispose();
     _tagsScrollController.removeListener(_updateTagsScrollIndicators);
@@ -238,12 +278,134 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
   void _toggleFullScreen() {
     setState(() {
       _isFullScreen = !_isFullScreen;
-      if (_isFullScreen) {
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-      } else {
-        SystemUiUtil.restoreSystemUI();
-      }
     });
+    SystemUiUtil.setFullscreen(_isFullScreen);
+  }
+
+  Future<void> _copyCurrentImage() async {
+    if (_files.isEmpty) return;
+    final currentPath = _files[_currentIndex];
+    final ok = await ClipboardImageService().copyImageToClipboard(filePath: currentPath);
+    if (!mounted) return;
+    locator<NotificationService>().showSnackBar(
+      ok ? 'Image copied to clipboard' : 'Failed to copy image',
+      isError: !ok,
+    );
+  }
+
+  Future<void> _openMoveToTreePicker() async {
+    if (_files.isEmpty) return;
+    final currentPath = _files[_currentIndex];
+    final currentTag = _getSubfolderTag(currentPath);
+    if (_cachedFolderTree == null && widget.directoryPath != null && widget.directoryPath!.isNotEmpty) {
+      _cachedFolderTree = await locator<FileService>().getFolderTree(widget.directoryPath!);
+    }
+    if (!mounted) return;
+    final chosen = await FolderTreePickerModal.show(
+      context,
+      rootNode: _cachedFolderTree,
+      currentSelectedTags: [currentTag ?? 'ROOT'],
+    );
+    if (chosen != null && mounted) {
+      await _moveImageToFolder(chosen, skipSubfolderPrompt: true);
+    }
+  }
+
+  Future<void> _showPreviewMoreMenu(BuildContext context) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss Preview Menu',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 150),
+      transitionBuilder: (ctx, anim1, anim2, child) {
+        return FadeTransition(
+          opacity: CurvedAnimation(parent: anim1, curve: Curves.easeOut),
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.95, end: 1.0).animate(
+              CurvedAnimation(parent: anim1, curve: Curves.easeOutCubic),
+            ),
+            alignment: Alignment.topRight,
+            child: child,
+          ),
+        );
+      },
+      pageBuilder: (ctx, anim1, anim2) => Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => Navigator.of(ctx).pop(),
+            ),
+          ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 56, right: 12),
+                child: AppBlur(
+                  width: 210,
+                  borderRadius: BorderRadius.circular(12),
+                  solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                  blurOpacity: 0.88,
+                  sigmaX: 20,
+                  sigmaY: 20,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.28),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _PreviewMoreMenuItem(
+                          icon: SnapSymbols.content_copy,
+                          label: 'Copy to clipboard',
+                          isDark: isDark,
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            _copyCurrentImage();
+                          },
+                        ),
+                        _PreviewMoreMenuItem(
+                          icon: SnapSymbols.share_outlined,
+                          label: 'Share',
+                          isDark: isDark,
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            _shareCurrentImage();
+                          },
+                        ),
+                        _PreviewMoreMenuItem(
+                          icon: SnapSymbols.print_outlined,
+                          label: 'Print',
+                          isDark: isDark,
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            locator<NotificationService>().showSnackBar('Print coming soon');
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _shareCurrentImage() async {
@@ -281,76 +443,85 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
       barrierColor: Colors.black.withValues(alpha: 0.6),
       transitionDuration: const Duration(milliseconds: 250),
       pageBuilder: (ctx, anim1, anim2) {
-        return Center(
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              width: MediaQuery.of(ctx).size.width * 0.9 > 360 ? 360 : MediaQuery.of(ctx).size.width * 0.9,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: sc.surfaceElevated,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: sc.border),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 30,
-                    offset: const Offset(0, 15),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Create Folder',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: controller,
-                    autofocus: true,
-                    style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
-                    decoration: InputDecoration(
-                      hintText: 'Folder name',
-                      hintStyle: TextStyle(color: sc.muted.withValues(alpha: 0.6), fontSize: 13),
-                      filled: true,
-                      fillColor: sc.surfaceMuted,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(color: sc.border),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: Color(0xFFf89838), width: 1.5),
-                      ),
-                    ),
-                    onSubmitted: (value) => Navigator.of(ctx).pop(value.trim()),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      _DialogActionButton(
-                        label: 'Cancel',
-                        isPrimary: false,
-                        onTap: () => Navigator.of(ctx).pop(),
-                      ),
-                      const SizedBox(width: 8),
-                      _DialogActionButton(
-                        label: 'Create',
-                        isPrimary: true,
-                        onTap: () => Navigator.of(ctx).pop(controller.text.trim()),
+        return AnimatedPadding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width: MediaQuery.of(ctx).size.width * 0.9 > 360 ? 360 : MediaQuery.of(ctx).size.width * 0.9,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: sc.surfaceElevated,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: sc.border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        blurRadius: 30,
+                        offset: const Offset(0, 15),
                       ),
                     ],
                   ),
-                ],
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Create Folder',
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: controller,
+                        autofocus: true,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
+                        decoration: InputDecoration(
+                          hintText: 'Folder name',
+                          hintStyle: TextStyle(color: sc.muted.withValues(alpha: 0.6), fontSize: 13),
+                          filled: true,
+                          fillColor: sc.surfaceMuted,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: BorderSide(color: sc.border),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(color: Color(0xFFf89838), width: 1.5),
+                          ),
+                        ),
+                        onSubmitted: (value) => Navigator.of(ctx).pop(value.trim()),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          _DialogActionButton(
+                            label: 'Cancel',
+                            isPrimary: false,
+                            onTap: () => Navigator.of(ctx).pop(),
+                          ),
+                          const SizedBox(width: 8),
+                          _DialogActionButton(
+                            label: 'Create',
+                            isPrimary: true,
+                            onTap: () => Navigator.of(ctx).pop(controller.text.trim()),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -387,183 +558,218 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
     }
   }
 
-  void _showRenameTagMenu(BuildContext context, String folder, Offset? position) async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final pos = position ?? const Offset(200, 300);
-
-    final selected = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(
-        pos & const Size(40, 40),
-        Offset.zero & overlay.size,
-      ),
-      elevation: 8,
-      color: AppBlur.getBackgroundColor(
-        (isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.85),
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(
-          color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
-        ),
-      ),
-      items: [
-        PopupMenuItem<String>(
-          value: 'rename',
-          height: 38,
-          child: Row(
-            children: [
-              Icon(SnapSymbols.drive_file_rename_outline_rounded, size: 16, color: isDark ? Colors.white70 : Colors.black87),
-              const SizedBox(width: 8),
-              const Text('Rename', style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13)),
-            ],
-          ),
-        ),
-      ],
-    );
-
-    if (selected == 'rename' && mounted) {
-      _showRenameFolderDialog(folder);
+  Future<void> _showTagSubfoldersMenu(BuildContext context, String folder, Offset? position) async {
+    if (_cachedFolderTree == null && widget.directoryPath != null && widget.directoryPath!.isNotEmpty) {
+      _cachedFolderTree = await locator<FileService>().getFolderTree(widget.directoryPath!);
     }
-  }
+    if (!context.mounted) return;
+    final currentPath = _files.isNotEmpty && _currentIndex < _files.length ? _files[_currentIndex] : '';
+    final currentTag = _getSubfolderTag(currentPath);
 
-  Future<void> _showRenameFolderDialog(String oldName) async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final controller = TextEditingController(text: oldName);
-
-    final newName = await showGeneralDialog<String>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Dismiss',
-      barrierColor: Colors.black.withValues(alpha: 0.5),
-      transitionDuration: const Duration(milliseconds: 200),
-      pageBuilder: (ctx, a1, a2) {
-        return Center(
-          child: Material(
-            color: Colors.transparent,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: BackdropFilter(
-                filter: AppBlur.filter(sigmaX: 20, sigmaY: 20)!,
-                child: Container(
-                  width: 320,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.92)),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Rename Folder',
-                          style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: controller,
-                        autofocus: true,
-                        style: const TextStyle(
-                            fontFamily: 'JetBrains Mono', fontSize: 13),
-                        decoration: InputDecoration(
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8)),
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 10),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            child: const Text('Cancel',
-                                style: TextStyle(fontFamily: 'JetBrains Mono')),
-                          ),
-                          const SizedBox(width: 8),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor:
-                                  isDark ? Colors.white : Colors.black,
-                              foregroundColor:
-                                  isDark ? Colors.black : Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8)),
-                            ),
-                            onPressed: () =>
-                                Navigator.of(ctx).pop(controller.text.trim()),
-                            child: const Text('Save',
-                                style: TextStyle(
-                                    fontFamily: 'JetBrains Mono',
-                                    fontWeight: FontWeight.w700)),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+    await TagSubfoldersMenu.show(
+      context,
+      folder: folder,
+      position: position,
+      getRootNode: () => _cachedFolderTree,
+      isFolderEnabled: (relPath) => currentTag == null || currentTag.toLowerCase() != relPath.toLowerCase(),
+      onMoveToFolder: (targetRelPath) => _moveImageToFolder(targetRelPath),
     );
-
-    if (newName != null && newName.isNotEmpty && newName != oldName && mounted) {
-      final root = widget.directoryPath;
-      if (root == null || root.isEmpty) return;
-      final tree = await locator<FileService>().getFolderTree(root);
-      FolderNode? targetNode;
-      if (tree != null) {
-        targetNode = tree.findByRelPath(oldName);
-        targetNode ??= tree.children.cast<FolderNode?>().firstWhere(
-              (c) => c?.name.toLowerCase() == oldName.toLowerCase(),
-              orElse: () => null,
-            );
-      }
-      final folderPath = targetNode?.path ?? p.join(root, oldName);
-      final ok = await locator<FileService>().renameFolderNode(folderPath, newName);
-      if (ok && mounted) {
-        locator<NotificationService>().showSnackBar('Renamed to "$newName"');
-        await _loadSubfolders();
-      } else if (mounted) {
-        locator<NotificationService>().showSnackBar('Failed to rename folder', isError: true);
-      }
-    }
   }
-
   String? _getSubfolderTag(String filePath) {
     return GalleryViewModel.extractSubfolderTag(widget.directoryPath ?? '', filePath);
   }
 
-  Future<void> _moveImageToFolder(String folderName) async {
+  void _recordMoveFeedback() {
+    final now = DateTime.now();
+    final bool isFast = _lastMoveTime != null && now.difference(_lastMoveTime!).inMilliseconds < 800;
+    _lastMoveTime = now;
+    _moveFeedbackTimer?.cancel();
+
+    setState(() {
+      _recentMoveCount += 1;
+      _isRapidMoveMode = isFast;
+    });
+
+    if (isFast) {
+      _moveTickController.stop();
+      _moveTickController.value = 1.0;
+    } else {
+      _moveTickController.forward(from: 0.0);
+    }
+
+    _moveFeedbackTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) {
+        setState(() {
+          _recentMoveCount = 0;
+          _isRapidMoveMode = false;
+        });
+      }
+    });
+  }
+
+  Widget _buildMoveSuccessBadge() {
+    if (_recentMoveCount <= 0) return const SizedBox.shrink();
+    final msg = '$_recentMoveCount ${_recentMoveCount == 1 ? 'image has' : 'images have'} moved successfully';
+
+    return Tooltip(
+      message: msg,
+      triggerMode: TooltipTriggerMode.tap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            _isRapidMoveMode
+                ? const Icon(
+                    SnapSymbols.check_circle,
+                    size: 24,
+                    color: Color(0xFF22C55E),
+                  )
+                : AnimatedBuilder(
+                    animation: _moveTickController,
+                    builder: (context, _) {
+                      final fill = Curves.easeOutCubic.transform(
+                        (_moveTickController.value * 4.5).clamp(0.0, 1.0),
+                      );
+                      return ShaderMask(
+                        blendMode: BlendMode.srcIn,
+                        shaderCallback: (bounds) => LinearGradient(
+                          begin: Alignment.bottomLeft,
+                          end: Alignment.topRight,
+                          stops: [fill, fill],
+                          colors: const [
+                            Color(0xFF22C55E),
+                            Color(0x5522C55E),
+                          ],
+                        ).createShader(bounds),
+                        child: const Icon(
+                          SnapSymbols.check_circle,
+                          size: 24,
+                          color: Colors.white,
+                        ),
+                      );
+                    },
+                  ),
+            if (_recentMoveCount > 1)
+              Positioned(
+                top: -4,
+                right: -6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF16A34A),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.black, width: 1),
+                  ),
+                  child: Text(
+                    '$_recentMoveCount',
+                    style: const TextStyle(
+                      fontFamily: 'JetBrains Mono',
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      height: 1.1,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _undoLastMove() async {
+    if (_undoStack.isEmpty || _isUndoing) return;
+    final entry = _undoStack.pop()!;
+    setState(() {
+      _isUndoing = true;
+    });
+
+    final fileName = p.basename(entry.record.originalSource).replaceAll('%2F', '/').split('/').last;
+    _slowOperationTimer?.cancel();
+    _slowOperationTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) {
+        setState(() {
+          _showSlowOperationCard = true;
+          _slowOperationStatus = 'Restoring "$fileName"...';
+        });
+      }
+    });
+
+    try {
+      bool undoSuccess = false;
+      if (widget.onUndoMove != null) {
+        undoSuccess = await widget.onUndoMove!(
+          [entry.record.originalSource],
+          entry.targetFolder,
+          records: [entry.record],
+        );
+      } else if (widget.directoryPath != null) {
+        undoSuccess = await locator<FileService>().undoMoveFiles(
+          widget.directoryPath!,
+          entry.targetFolder,
+          [entry.record.originalSource],
+          records: [entry.record],
+        );
+      }
+
+      if (!mounted) return;
+      if (undoSuccess) {
+        setState(() {
+          _currentIndex = PreviewUndoStack.restoreIntoList(_files, entry, _currentIndex);
+          _showUndoSuccessTick = true;
+        });
+        if (_pageController.hasClients) {
+          _pageController.jumpToPage(_currentIndex);
+        }
+        _preloadAdjacent(_currentIndex);
+        _undoTickTimer?.cancel();
+        _undoTickTimer = Timer(const Duration(seconds: 1), () {
+          if (mounted) {
+            setState(() {
+              _showUndoSuccessTick = false;
+            });
+          }
+        });
+      } else {
+        _undoStack.push(entry);
+        locator<NotificationService>().showSnackBar('Failed to undo move', isError: true);
+      }
+    } finally {
+      _slowOperationTimer?.cancel();
+      _slowOperationTimer = null;
+      if (mounted) {
+        setState(() {
+          _isUndoing = false;
+          _showSlowOperationCard = false;
+          _slowOperationStatus = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _moveImageToFolder(String folderName, {bool skipSubfolderPrompt = false}) async {
     if (_files.isEmpty) return;
     final currentPath = _files[_currentIndex];
     final fileName = p.basename(currentPath).replaceAll('%2F', '/').split('/').last;
 
-    // Check if target folder has nested subfolders
-    if (widget.directoryPath != null && widget.directoryPath!.isNotEmpty) {
-      final tree = await locator<FileService>().getFolderTree(widget.directoryPath!);
-      final matchingNode = tree?.findByRelPath(folderName);
+    // Check if target folder has nested subfolders (reusing cached tree when available)
+    if (!skipSubfolderPrompt && widget.directoryPath != null && widget.directoryPath!.isNotEmpty) {
+      _cachedFolderTree ??= await locator<FileService>().getFolderTree(widget.directoryPath!);
+      final matchingNode = _cachedFolderTree?.findByRelPath(folderName);
       if (matchingNode != null && matchingNode.hasChildren) {
         final currentTag = _getSubfolderTag(currentPath);
         if (!mounted) return;
         final chosen = await FolderTreePickerModal.show(
           context,
-          rootNode: tree,
+          rootNode: _cachedFolderTree,
           currentFolderName: folderName,
           currentSelectedTags: [currentTag ?? 'ROOT'],
         );
         if (chosen == null || !mounted) return;
-        return _moveImageToFolder(chosen);
+        return _moveImageToFolder(chosen, skipSubfolderPrompt: true);
       }
     }
 
@@ -593,12 +799,12 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
 
     // Optimistic removal from preview
     final currentIndex = _currentIndex;
+    final String? anchorNextPath =
+        (currentIndex + 1 < _files.length) ? _files[currentIndex + 1] : null;
     _PreviewImageTileState.clearCache(currentPath);
     setState(() {
       _files.removeAt(currentIndex);
-      if (_files.isEmpty) {
-        Navigator.of(context).pop();
-      } else {
+      if (_files.isNotEmpty) {
         if (_currentIndex >= _files.length) {
           _currentIndex = _files.length - 1;
         }
@@ -612,48 +818,70 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
       }
     });
 
-    locator<NotificationService>().showSnackBar(
-      'Moved "$fileName" to $folderName',
-      actionLabel: 'Undo',
-      onAction: () async {
-        if (widget.directoryPath != null) {
-          if (mounted) {
-            setState(() {
-              _showSlowOperationCard = true;
-              _slowOperationStatus = 'Restoring "$fileName"...';
-            });
-          }
-          try {
-            final undoSuccess = await locator<FileService>().undoMoveFiles(widget.directoryPath!, folderName, [currentPath]);
-            if (undoSuccess) {
-              if (mounted) {
-                setState(() {
-                  _files.insert(currentIndex.clamp(0, _files.length), currentPath);
-                });
-              }
-              locator<NotificationService>().showSnackBar('Restored "$fileName"');
-            } else {
-              locator<NotificationService>().showSnackBar('Failed to undo move', isError: true);
-            }
-          } finally {
-            if (mounted) {
-              setState(() {
-                _showSlowOperationCard = false;
-                _slowOperationStatus = null;
-              });
-            }
-          }
-        }
-      },
-      duration: const Duration(seconds: 6),
-    );
-
-    // Perform file move in background
+    // Perform file move and record exact Undo journal
     try {
-      if (widget.onFileMoved != null) {
-        await widget.onFileMoved!(currentPath, folderName);
+      MoveResult result;
+      if (widget.onFileMovedWithResult != null) {
+        result = await widget.onFileMovedWithResult!(currentPath, folderName);
+      } else if (widget.onFileMoved != null) {
+        final ok = await widget.onFileMoved!(currentPath, folderName);
+        result = ok
+            ? MoveResult(
+                succeededRecords: [
+                  MoveRecord(
+                    originalSource: currentPath,
+                    exactDestination: currentPath,
+                    targetFolder: folderName,
+                    timestamp: DateTime.now(),
+                  ),
+                ],
+                failedSources: const [],
+              )
+            : MoveResult(succeededRecords: const [], failedSources: [currentPath]);
       } else if (widget.directoryPath != null) {
-        await locator<FileService>().moveFilesToFolder(widget.directoryPath!, folderName, [currentPath]);
+        result = await locator<FileService>().moveFilesToFolder(
+          widget.directoryPath!,
+          folderName,
+          [currentPath],
+        );
+      } else {
+        result = MoveResult(succeededRecords: const [], failedSources: [currentPath]);
+      }
+
+      if (!mounted) return;
+      if (result.isSuccess) {
+        final record = result.succeededRecords.isNotEmpty
+            ? result.succeededRecords.first
+            : MoveRecord(
+                originalSource: currentPath,
+                exactDestination: currentPath,
+                targetFolder: folderName,
+                timestamp: DateTime.now(),
+              );
+        _undoStack.push(UndoMoveEntry(
+          record: record,
+          targetFolder: folderName,
+          anchorNextPath: anchorNextPath,
+          fallbackIndex: currentIndex,
+        ));
+        _recordMoveFeedback();
+        if (_files.isEmpty) {
+          Navigator.of(context).pop();
+        }
+      } else {
+        // Rollback optimistic removal on failure
+        setState(() {
+          final insertAt = currentIndex.clamp(0, _files.length);
+          _files.insert(insertAt, currentPath);
+          _currentIndex = insertAt;
+          if (_pageController.hasClients) {
+            _pageController.jumpToPage(_currentIndex);
+          }
+        });
+        locator<NotificationService>().showSnackBar(
+          'Failed to move "$fileName"',
+          isError: true,
+        );
       }
     } finally {
       _slowOperationTimer?.cancel();
@@ -671,7 +899,6 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
     if (_files.isEmpty) return;
     final currentPath = _files[_currentIndex];
     final fileName = p.basename(currentPath).replaceAll('%2F', '/').split('/').last;
-    final sc = context.snapgroveColors;
 
     String destinationName;
     if (kIsWeb) {
@@ -689,154 +916,21 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
         ? 'Are you sure you want to permanently delete "$displayFileName"?'
         : '"$displayFileName" is being moved to the $destinationName.';
 
-    final choice = await showGeneralDialog<String>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Dismiss',
-      barrierColor: Colors.black.withValues(alpha: 0.5),
-      transitionDuration: const Duration(milliseconds: 250),
-      pageBuilder: (ctx, anim1, anim2) {
-        final isDark = Theme.of(ctx).brightness == Brightness.dark;
-        return Center(
-          child: Material(
-            color: Colors.transparent,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: BackdropFilter(
-                filter: AppBlur.filter(sigmaX: 20, sigmaY: 20)!,
-                child: Container(
-                  width: 330,
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.80)),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.25),
-                        blurRadius: 30,
-                        offset: const Offset(0, 12),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'Delete image?',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        message,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: 'Lora',
-                          fontSize: 14,
-                          color: sc.muted,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      // Cancel Button (Solid / Primary filled style)
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: isDark ? Colors.white : Colors.black,
-                            foregroundColor: isDark ? Colors.black : Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () => Navigator.of(ctx).pop('cancel'),
-                          child: const Text(
-                            'Cancel',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      if (!kIsWeb) ...[
-                        // Bin Button (Outlined)
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: isDark ? Colors.white : Colors.black,
-                              side: BorderSide(color: isDark ? const Color(0x44FFFFFF) : const Color(0x33000000)),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                            ),
-                            onPressed: () => Navigator.of(ctx).pop('bin'),
-                            child: Text(
-                              Platform.isWindows ? 'Windows Recycle Bin' : 'Bin',
-                              style: const TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      // Permanently Delete (Destructive red)
-                      SizedBox(
-                        width: double.infinity,
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            foregroundColor: const Color(0xFFE53935),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                          ),
-                          onPressed: () => Navigator.of(ctx).pop('permanent'),
-                          child: const Text(
-                            'Permanently Delete',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        return FadeTransition(
-          opacity: anim1,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.9, end: 1.0).animate(anim1),
-            child: child,
-          ),
-        );
-      },
+    final choice = await DeleteConfirmationSheet.show(
+      context,
+      title: 'Delete image?',
+      message: message,
+      binLabel: Platform.isWindows ? 'Recycle Bin' : 'Bin',
     );
 
-    if (choice == 'bin' && mounted) {
+    if ((choice == 'bin' || choice == 'permanent') && mounted) {
+      final bool isPermanent = choice == 'permanent';
       final currentIndex = _currentIndex;
       _PreviewImageTileState.clearCache(currentPath);
+
       setState(() {
         _files.removeAt(currentIndex);
-        if (_files.isEmpty) {
-          Navigator.of(context).pop();
-        } else {
+        if (_files.isNotEmpty) {
           if (_currentIndex >= _files.length) {
             _currentIndex = _files.length - 1;
           }
@@ -851,12 +945,46 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
       });
 
       bool success;
-      if (widget.onFileMoveToBin != null) {
-        success = await widget.onFileMoveToBin!(currentPath);
+      if (isPermanent) {
+        if (widget.onFileDeleted != null) {
+          success = await widget.onFileDeleted!(currentPath);
+        } else {
+          success = await locator<FileService>().deleteFilesPermanently([currentPath]);
+        }
       } else {
-        success = await locator<FileService>().moveToBin(widget.directoryPath ?? '', [currentPath]);
+        if (widget.onFileMoveToBin != null) {
+          success = await widget.onFileMoveToBin!(currentPath);
+        } else {
+          success = await locator<FileService>().moveToBin(widget.directoryPath ?? '', [currentPath]);
+        }
       }
-      if (success) {
+
+      if (!mounted) return;
+
+      if (!success) {
+        // Rollback optimistic removal on failure
+        setState(() {
+          final insertAt = currentIndex.clamp(0, _files.length);
+          _files.insert(insertAt, currentPath);
+          _currentIndex = insertAt;
+          if (_pageController.hasClients) {
+            _pageController.jumpToPage(_currentIndex);
+          }
+        });
+        locator<NotificationService>().showSnackBar(
+          isPermanent ? 'Failed to delete image' : 'Failed to move image to $destinationName',
+          isError: true,
+        );
+        return;
+      }
+
+      if (_files.isEmpty) {
+        Navigator.of(context).pop();
+      }
+
+      if (isPermanent) {
+        locator<NotificationService>().showSnackBar('Permanently deleted');
+      } else {
         final settings = locator<SettingsService>();
         final isOtherPc = !kIsWeb && (defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.macOS);
         if (isOtherPc && !settings.binFirstMoveDone && !settings.isBinPasswordSet) {
@@ -876,40 +1004,6 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
         } else {
           locator<NotificationService>().showSnackBar('Moved to $destinationName');
         }
-      } else {
-        locator<NotificationService>().showSnackBar('Failed to move image to $destinationName', isError: true);
-      }
-    } else if (choice == 'permanent' && mounted) {
-      final currentIndex = _currentIndex;
-      _PreviewImageTileState.clearCache(currentPath);
-      setState(() {
-        _files.removeAt(currentIndex);
-        if (_files.isEmpty) {
-          Navigator.of(context).pop();
-        } else {
-          if (_currentIndex >= _files.length) {
-            _currentIndex = _files.length - 1;
-          }
-          _transformController.value = Matrix4.identity();
-          _currentZoom = 1.0;
-          _isInteracting = false;
-          if (_pageController.hasClients) {
-            _pageController.jumpToPage(_currentIndex);
-          }
-          _preloadAdjacent(_currentIndex);
-        }
-      });
-
-      bool success;
-      if (widget.onFileDeleted != null) {
-        success = await widget.onFileDeleted!(currentPath);
-      } else {
-        success = await locator<FileService>().deleteFilesPermanently([currentPath]);
-      }
-      if (success) {
-        locator<NotificationService>().showSnackBar('Permanently deleted');
-      } else {
-        locator<NotificationService>().showSnackBar('Failed to delete image', isError: true);
       }
     }
   }
@@ -980,8 +1074,14 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
                 barrierColor: Colors.black.withValues(alpha: 0.6),
                 transitionDuration: const Duration(milliseconds: 200),
                 pageBuilder: (dCtx, a1, a2) {
-                  return Center(
-                    child: Material(
+                  return AnimatedPadding(
+                    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(dCtx).bottom),
+                    duration: const Duration(milliseconds: 150),
+                    curve: Curves.easeOut,
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Material(
                       color: Colors.transparent,
                       child: Container(
                         width: MediaQuery.of(dCtx).size.width * 0.88 > 360 ? 360 : MediaQuery.of(dCtx).size.width * 0.88,
@@ -1014,6 +1114,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
                             TextField(
                               controller: renameController,
                               autofocus: true,
+                              textCapitalization: TextCapitalization.sentences,
                               style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
                               decoration: InputDecoration(
                                 hintText: 'New file name',
@@ -1053,8 +1154,10 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
                         ),
                       ),
                     ),
-                  );
-                },
+                  ),
+                ),
+              );
+            },
                 transitionBuilder: (dCtx, a1, a2, child) {
                   final curve = Curves.easeOutBack.transform(a1.value);
                   return Transform.scale(
@@ -1336,14 +1439,15 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
 
     final screenWidth = MediaQuery.of(context).size.width;
     final isWide = screenWidth >= 600;
-    final currentPath = _files[_currentIndex];
-    final fileName = p.basename(currentPath).replaceAll('%2F', '/').split('/').last;
+    final bool isPcLayout = isWide && !widget.isSelectionPreview;
 
     final safeTop = MediaQuery.paddingOf(context).top;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
 
-    final double restTop = _isFullScreen ? 0.0 : (safeTop + 98.0);
-    final double restBottom = _isFullScreen ? 0.0 : (isWide ? (safeBottom + 16.0) : (64.0 + safeBottom));
+    final double restTop = (_isFullScreen || isPcLayout) ? 0.0 : (safeTop + 98.0);
+    final double restBottom = _isFullScreen
+        ? 0.0
+        : (isWide ? (safeBottom + 16.0) : (64.0 + safeBottom));
     final double restHorizontal = (_isFullScreen || !isWide) ? 0.0 : 68.0;
 
     return PopScope(
@@ -1359,36 +1463,39 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
       },
       child: Scaffold(
         backgroundColor: Colors.black,
-      extendBody: true,
-      bottomNavigationBar: (!_isFullScreen && !isWide) ? _buildBottomActionBar() : null,
-      body: Focus(
-        autofocus: true,
-        onKeyEvent: (FocusNode node, KeyEvent event) {
-          if (event is KeyDownEvent) {
-            if (event.logicalKey == LogicalKeyboardKey.escape) {
-              if (_isFullScreen) {
+        extendBody: true,
+        bottomNavigationBar: (!_isFullScreen && !isWide) ? _buildBottomActionBar() : null,
+        body: Focus(
+          autofocus: true,
+          onKeyEvent: (FocusNode node, KeyEvent event) {
+            if (event is KeyDownEvent) {
+              if (event.logicalKey == LogicalKeyboardKey.escape) {
+                if (_isFullScreen) {
+                  _toggleFullScreen();
+                } else {
+                  Navigator.of(context).pop();
+                }
+                return KeyEventResult.handled;
+              } else if (event.logicalKey == LogicalKeyboardKey.keyF) {
                 _toggleFullScreen();
-              } else {
-                Navigator.of(context).pop();
+                return KeyEventResult.handled;
+              } else if (event.logicalKey == LogicalKeyboardKey.keyI) {
+                _showInfoDialog();
+                return KeyEventResult.handled;
+              } else if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+                _goNext();
+                return KeyEventResult.handled;
+              } else if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+                _goPrev();
+                return KeyEventResult.handled;
               }
-              return KeyEventResult.handled;
-            } else if (event.logicalKey == LogicalKeyboardKey.keyF) {
-              _toggleFullScreen();
-              return KeyEventResult.handled;
-            } else if (event.logicalKey == LogicalKeyboardKey.keyI) {
-              _showInfoDialog();
-              return KeyEventResult.handled;
-            } else if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
-              _goNext();
-              return KeyEventResult.handled;
-            } else if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-              _goPrev();
-              return KeyEventResult.handled;
             }
-          }
-          return KeyEventResult.ignored;
-        },
-        child: Stack(
+            return KeyEventResult.ignored;
+          },
+          child: Row(
+            children: [
+              Expanded(
+                child: Stack(
           children: [
             // Main Image Viewer in Rest Area (Expands edge-to-edge in Fullscreen)
             AnimatedPositioned(
@@ -1601,8 +1708,8 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
                 ),
               ),
 
-            // Top Header & Tags Pane Overlay
-            if (!_isFullScreen)
+            // Top Header & Tags Pane Overlay (Mobile or Selection Preview; PC has dedicated right pane)
+            if (!_isFullScreen && !isPcLayout)
               Positioned(
                 top: 0,
                 left: 0,
@@ -1634,74 +1741,107 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
                                 tooltip: _isDesktopOrWeb ? 'Back (Esc)' : 'Back',
                                 onTap: () => Navigator.of(context).pop(),
                               ),
-                              const SizedBox(width: 8),
+                              const Spacer(),
 
-                              // File name badge at center
-                              Expanded(
-                                child: Center(
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF242424).withValues(alpha: 0.9),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: const Color(0x33FFFFFF)),
-                                    ),
-                                    child: Text(
-                                      AppConstants.truncateFileName(fileName, maxLength: 28),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontFamily: 'Lora',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
+                              // Selection Preview Checkbox OR Mobile Header Actions
+                              if (widget.isSelectionPreview) ...[
+                                Builder(
+                                  builder: (context) {
+                                    final currentPath = _files.isNotEmpty && _currentIndex < _files.length
+                                        ? _files[_currentIndex]
+                                        : '';
+                                    Widget buildCheckbox() {
+                                      final isSelected = widget.isPathSelected?.call(currentPath) ?? false;
+                                      final sc = context.snapgroveColors;
+                                      return Tooltip(
+                                        message: isSelected ? 'Deselect image' : 'Select image',
+                                        child: Material(
+                                          color: Colors.black.withValues(alpha: 0.65),
+                                          borderRadius: BorderRadius.circular(10),
+                                          clipBehavior: Clip.antiAlias,
+                                          child: InkWell(
+                                            onTap: currentPath.isEmpty
+                                                ? null
+                                                : () {
+                                                    widget.onToggleSelection?.call(currentPath);
+                                                    setState(() {});
+                                                  },
+                                            child: Container(
+                                              width: 38,
+                                              height: 38,
+                                              decoration: BoxDecoration(
+                                                borderRadius: BorderRadius.circular(10),
+                                                border: Border.all(
+                                                  color: isSelected ? sc.accent : Colors.white.withValues(alpha: 0.45),
+                                                  width: 1.5,
+                                                ),
+                                              ),
+                                              child: Icon(
+                                                isSelected ? SnapSymbols.check_circle : SnapSymbols.check_box_outline_blank,
+                                                size: 20,
+                                                color: isSelected ? sc.accent : Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+
+                                    if (widget.selectionListenable != null) {
+                                      return ListenableBuilder(
+                                        listenable: widget.selectionListenable!,
+                                        builder: (_, _) => buildCheckbox(),
+                                      );
+                                    }
+                                    return buildCheckbox();
+                                  },
+                                ),
+                              ] else ...[
+                                if (_recentMoveCount > 0) ...[
+                                  _buildMoveSuccessBadge(),
+                                  const SizedBox(width: 6),
+                                ],
+                                // Solid Create Folder icon button
+                                Tooltip(
+                                  message: 'Create folder',
+                                  child: Material(
+                                    color: const Color(0xFFf89838),
+                                    borderRadius: BorderRadius.circular(9),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      onTap: _showCreateFolderDialog,
+                                      child: const SizedBox(
+                                        width: 36,
+                                        height: 36,
+                                        child: Icon(
+                                          SnapSymbols.create_new_folder_outlined,
+                                          size: 19,
+                                          color: Colors.black,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-
-                              // Actions on Desktop / Web
-                              if (isWide) ...[
-                                _PreviewActionButton(
-                                  icon: _isFullScreen ? SnapSymbols.fullscreen_exit : SnapSymbols.fullscreen,
-                                  tooltip: _isDesktopOrWeb
-                                      ? (_isFullScreen ? 'Exit Fullscreen (f)' : 'Fullscreen (f)')
-                                      : (_isFullScreen ? 'Exit Fullscreen' : 'Fullscreen'),
-                                  onTap: _toggleFullScreen,
-                                ),
-                                const SizedBox(width: 6),
-                                _PreviewActionButton(
-                                  icon: SnapSymbols.share_outlined,
-                                  tooltip: 'Share',
-                                  onTap: _shareCurrentImage,
-                                ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 8),
                                 _PreviewActionButton(
                                   icon: SnapSymbols.info,
-                                  tooltip: _isDesktopOrWeb ? 'Info (i)' : 'Info',
+                                  tooltip: 'Info',
                                   onTap: _showInfoDialog,
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 8),
                                 _PreviewActionButton(
-                                  icon: SnapSymbols.delete_outline,
-                                  tooltip: 'Delete',
-                                  isDestructive: true,
-                                  onTap: _confirmDelete,
-                                ),
-                              ] else ...[
-                                // Create Folder on mobile header
-                                _CreateFolderPillButton(
-                                  onTap: _showCreateFolderDialog,
+                                  icon: SnapSymbols.more_vert,
+                                  tooltip: 'More options',
+                                  onTap: () => _showPreviewMoreMenu(context),
                                 ),
                               ],
                             ],
                           ),
                         ),
 
-                        // Categories / Tags Pane
-                        Padding(
+                        // Categories / Tags Pane (hidden in selection preview mode)
+                        if (!widget.isSelectionPreview)
+                          Padding(
                           padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
                           child: Row(
                             children: [
@@ -1725,36 +1865,38 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
                                         const SizedBox(width: 4),
                                       ],
                                       Expanded(
-                                        child: ListView.separated(
-                                          controller: _tagsScrollController,
-                                          scrollDirection: Axis.horizontal,
-                                          physics: const BouncingScrollPhysics(),
-                                          itemCount: _subfolders.length + 1,
-                                          separatorBuilder: (_, _) => const SizedBox(width: 8),
-                                          itemBuilder: (context, index) {
+                                        child: Builder(
+                                          builder: (context) {
                                             final currentPath = _files.isNotEmpty && _currentIndex < _files.length
                                                 ? _files[_currentIndex]
                                                 : '';
                                             final currentTag = _getSubfolderTag(currentPath);
-
-                                            if (index == 0) {
-                                              final isEnabled = currentTag != null;
-                                              return _CategoryPillChip(
-                                                label: 'ROOT',
-                                                isRoot: true,
-                                                isEnabled: isEnabled,
-                                                tooltip: isEnabled ? null : 'This image is already in root',
-                                                onTap: isEnabled ? () => _moveImageToFolder('ROOT') : null,
-                                              );
-                                            }
-                                            final tag = _subfolders[index - 1];
-                                            final isEnabled = currentTag == null || currentTag.toLowerCase() != tag.toLowerCase();
-                                            return _CategoryPillChip(
-                                              label: tag,
-                                              isEnabled: isEnabled,
-                                              tooltip: isEnabled ? null : 'This image is already in $tag',
-                                              onTap: isEnabled ? () => _moveImageToFolder(tag) : null,
-                                              onRename: (pos) => _showRenameTagMenu(context, tag, pos),
+                                            final showRoot = currentTag != null;
+                                            return ListView.separated(
+                                              controller: _tagsScrollController,
+                                              scrollDirection: Axis.horizontal,
+                                              physics: const BouncingScrollPhysics(),
+                                              itemCount: _subfolders.length + (showRoot ? 1 : 0),
+                                              separatorBuilder: (_, _) => const SizedBox(width: 8),
+                                              itemBuilder: (context, index) {
+                                                if (showRoot && index == 0) {
+                                                  return _CategoryPillChip(
+                                                    label: 'ROOT',
+                                                    isRoot: true,
+                                                    isEnabled: true,
+                                                    onTap: () => _moveImageToFolder('ROOT'),
+                                                  );
+                                                }
+                                                final tag = _subfolders[showRoot ? index - 1 : index];
+                                                final isEnabled = currentTag == null || currentTag.toLowerCase() != tag.toLowerCase();
+                                                return _CategoryPillChip(
+                                                  label: tag,
+                                                  isEnabled: isEnabled,
+                                                  tooltip: isEnabled ? null : 'This image is already in $tag',
+                                                  onTap: isEnabled ? () => _moveImageToFolder(tag) : null,
+                                                  onRename: (pos) => _showTagSubfoldersMenu(context, tag, pos),
+                                                );
+                                              },
                                             );
                                           },
                                         ),
@@ -1785,10 +1927,185 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
               _buildSlowOperationFloatingCard(),
           ],
         ),
+              ),
+              if (!_isFullScreen && isPcLayout) _buildPcRightPane(context),
+            ],
+          ),
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
+
+  Widget _buildPcRightPane(BuildContext context) {
+    final currentPath = _files.isNotEmpty && _currentIndex < _files.length ? _files[_currentIndex] : '';
+    final currentTag = _getSubfolderTag(currentPath);
+    final showRoot = currentTag != null;
+
+    return Container(
+      width: 300,
+      decoration: const BoxDecoration(
+        color: Color(0xFF161616),
+        border: Border(
+          left: BorderSide(color: Color(0x1FFFFFFF)),
+        ),
+      ),
+      child: SafeArea(
+        left: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Row 1: Fixed Back on far left, square Share / Info / Copy on right
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+              child: Row(
+                children: [
+                  _RoundBackButton(
+                    tooltip: 'Back (Esc)',
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                  const SizedBox(width: 6),
+                  if (_recentMoveCount > 0) _buildMoveSuccessBadge(),
+                  const Spacer(),
+                  _PcSquareIconButton(
+                    icon: SnapSymbols.share_outlined,
+                    tooltip: 'Share',
+                    onTap: _shareCurrentImage,
+                  ),
+                  const SizedBox(width: 8),
+                  _PcSquareIconButton(
+                    icon: SnapSymbols.info,
+                    tooltip: 'Info (i)',
+                    onTap: _showInfoDialog,
+                  ),
+                  const SizedBox(width: 8),
+                  _PcSquareIconButton(
+                    icon: SnapSymbols.content_copy,
+                    tooltip: 'Copy image',
+                    onTap: _copyCurrentImage,
+                  ),
+                ],
+              ),
+            ),
+
+            // Row 2: Tonal rose Del capsule on left, M3 expressive solid white grouped Undo/Move/Full on right
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
+              child: Row(
+                children: [
+                  Tooltip(
+                    message: 'Delete',
+                    child: Material(
+                      color: const Color(0xFFE11D48).withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(999),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: _confirmDelete,
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(SnapSymbols.delete_outline, size: 18, color: Color(0xFFFF6B8B)),
+                              SizedBox(width: 6),
+                              Text(
+                                'Del',
+                                style: TextStyle(
+                                  fontFamily: 'JetBrains Mono',
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFFF6B8B),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _PcGroupedIconButton(
+                          icon: _showUndoSuccessTick ? SnapSymbols.check_circle : SnapSymbols.undo,
+                          iconColor: _showUndoSuccessTick
+                              ? const Color(0xFF22C55E)
+                              : (_undoStack.isNotEmpty && !_isUndoing ? Colors.black87 : Colors.black26),
+                          tooltip: _showUndoSuccessTick ? 'Restored' : 'Undo',
+                          onTap: (_undoStack.isNotEmpty && !_isUndoing && !_showUndoSuccessTick)
+                              ? _undoLastMove
+                              : null,
+                        ),
+                        Container(width: 1, height: 20, color: const Color(0x22000000)),
+                        _PcGroupedIconButton(
+                          icon: SnapSymbols.drive_file_move_outlined,
+                          tooltip: 'Move to folder',
+                          onTap: _openMoveToTreePicker,
+                        ),
+                        Container(width: 1, height: 20, color: const Color(0x22000000)),
+                        _PcGroupedIconButton(
+                          icon: SnapSymbols.fullscreen,
+                          tooltip: 'Fullscreen (f)',
+                          onTap: _toggleFullScreen,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const Divider(height: 1, color: Color(0x18FFFFFF)),
+
+            // Create Folder + 2-column folder grid
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+              child: _CreateFolderPillButton(
+                onTap: _showCreateFolderDialog,
+              ),
+            ),
+            Expanded(
+              child: GridView.builder(
+                padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 2.6,
+                ),
+                itemCount: _subfolders.length + (showRoot ? 1 : 0),
+                itemBuilder: (context, index) {
+                  if (showRoot && index == 0) {
+                    return _CategoryPillChip(
+                      label: 'ROOT',
+                      isRoot: true,
+                      isEnabled: true,
+                      onTap: () => _moveImageToFolder('ROOT'),
+                    );
+                  }
+                  final tag = _subfolders[showRoot ? index - 1 : index];
+                  final isEnabled = currentTag == null || currentTag.toLowerCase() != tag.toLowerCase();
+                  return _CategoryPillChip(
+                    label: tag,
+                    isEnabled: isEnabled,
+                    tooltip: isEnabled ? null : 'This image is already in $tag',
+                    onTap: isEnabled ? () => _moveImageToFolder(tag) : null,
+                    onRename: (pos) => _showTagSubfoldersMenu(context, tag, pos),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildSlowOperationFloatingCard() {
     final bottomInset = MediaQuery.of(context).padding.bottom;
@@ -1882,37 +2199,64 @@ class _ImagePreviewViewState extends State<ImagePreviewView> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
-            children: [
-              Expanded(
-                child: _BottomBarAction(
-                  icon: SnapSymbols.delete_outline,
-                  label: 'Bin',
-                  isDestructive: true,
-                  onTap: _confirmDelete,
-                ),
-              ),
-              Expanded(
-                child: _BottomBarAction(
-                  icon: SnapSymbols.info,
-                  label: 'Info',
-                  onTap: _showInfoDialog,
-                ),
-              ),
-              Expanded(
-                child: _BottomBarAction(
-                  icon: SnapSymbols.share_outlined,
-                  label: 'Share',
-                  onTap: _shareCurrentImage,
-                ),
-              ),
-              Expanded(
-                child: _BottomBarAction(
-                  icon: _isFullScreen ? SnapSymbols.fullscreen_exit : SnapSymbols.fullscreen,
-                  label: 'Fullscreen',
-                  onTap: _toggleFullScreen,
-                ),
-              ),
-            ],
+            children: widget.isSelectionPreview
+                ? [
+                    Expanded(
+                      child: _BottomBarAction(
+                        icon: SnapSymbols.chevron_left,
+                        label: 'Previous',
+                        onTap: _currentIndex > 0 ? _goPrev : null,
+                      ),
+                    ),
+                    Expanded(
+                      child: _BottomBarAction(
+                        icon: SnapSymbols.info,
+                        label: 'Info',
+                        onTap: _showInfoDialog,
+                      ),
+                    ),
+                    Expanded(
+                      child: _BottomBarAction(
+                        icon: SnapSymbols.chevron_right,
+                        label: 'Next',
+                        onTap: _currentIndex < _files.length - 1 ? _goNext : null,
+                      ),
+                    ),
+                  ]
+                : [
+                    Expanded(
+                      child: _BottomBarAction(
+                        icon: SnapSymbols.delete_outline,
+                        label: 'Bin',
+                        isDestructive: true,
+                        onTap: _confirmDelete,
+                      ),
+                    ),
+                    Expanded(
+                      child: _BottomBarAction(
+                        icon: _showUndoSuccessTick ? SnapSymbols.check_circle : SnapSymbols.undo,
+                        iconColorOverride: _showUndoSuccessTick ? const Color(0xFF22C55E) : null,
+                        label: _showUndoSuccessTick ? 'Restored' : 'Undo',
+                        onTap: (_undoStack.isNotEmpty && !_isUndoing && !_showUndoSuccessTick)
+                            ? _undoLastMove
+                            : null,
+                      ),
+                    ),
+                    Expanded(
+                      child: _BottomBarAction(
+                        icon: SnapSymbols.drive_file_move_outlined,
+                        label: 'Move',
+                        onTap: _openMoveToTreePicker,
+                      ),
+                    ),
+                    Expanded(
+                      child: _BottomBarAction(
+                        icon: _isFullScreen ? SnapSymbols.fullscreen_exit : SnapSymbols.fullscreen,
+                        label: 'Fullscreen',
+                        onTap: _toggleFullScreen,
+                      ),
+                    ),
+                  ],
           ),
         ),
       ),
@@ -2112,13 +2456,11 @@ class _PreviewActionButton extends StatefulWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
-  final bool isDestructive;
 
   const _PreviewActionButton({
     required this.icon,
     required this.tooltip,
     required this.onTap,
-    this.isDestructive = false,
   });
 
   @override
@@ -2130,14 +2472,8 @@ class _PreviewActionButtonState extends State<_PreviewActionButton> {
 
   @override
   Widget build(BuildContext context) {
-    final Color iconColor = widget.isDestructive && _isHovered
-        ? const Color(0xFFEF4444)
-        : Colors.white;
-
     final Color bgColor = _isHovered
-        ? (widget.isDestructive
-            ? const Color(0xFFEF4444).withValues(alpha: 0.2)
-            : Colors.white.withValues(alpha: 0.18))
+        ? Colors.white.withValues(alpha: 0.18)
         : const Color(0xFF242424).withValues(alpha: 0.9);
 
     return Tooltip(
@@ -2162,15 +2498,13 @@ class _PreviewActionButtonState extends State<_PreviewActionButton> {
               customBorder: const CircleBorder(),
               onTap: widget.onTap,
               hoverColor: Colors.transparent,
-              splashColor: widget.isDestructive
-                  ? const Color(0xFFEF4444).withValues(alpha: 0.35)
-                  : Colors.white.withValues(alpha: 0.25),
+              splashColor: Colors.white.withValues(alpha: 0.25),
               highlightColor: Colors.white.withValues(alpha: 0.1),
               child: Center(
                 child: Icon(
                   widget.icon,
                   size: 19,
-                  color: iconColor,
+                  color: Colors.white,
                 ),
               ),
             ),
@@ -2537,7 +2871,11 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
           child: InkWell(
             onTap: isEnabled ? widget.onTap : null,
             onLongPress: (!widget.isRoot && widget.onRename != null)
-                ? () => widget.onRename!(null)
+                ? () {
+                    final box = context.findRenderObject() as RenderBox?;
+                    final offset = box?.localToGlobal(Offset(0, box.size.height + 6));
+                    widget.onRename!(offset);
+                  }
                 : null,
             splashColor: const Color(0xFFf89838).withValues(alpha: 0.35),
             highlightColor: const Color(0xFFf89838).withValues(alpha: 0.15),
@@ -2589,14 +2927,16 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
 class _BottomBarAction extends StatefulWidget {
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool isDestructive;
+  final Color? iconColorOverride;
 
   const _BottomBarAction({
     required this.icon,
     required this.label,
     required this.onTap,
     this.isDestructive = false,
+    this.iconColorOverride,
   });
 
   @override
@@ -2608,16 +2948,24 @@ class _BottomBarActionState extends State<_BottomBarAction> {
 
   @override
   Widget build(BuildContext context) {
-    final Color iconColor = widget.isDestructive
-        ? const Color(0xFFEF4444)
-        : (_isHovered ? const Color(0xFFf89838) : Colors.white);
+    final bool isEnabled = widget.onTap != null;
+    final Color iconColor = widget.iconColorOverride ??
+        (!isEnabled
+            ? Colors.white.withValues(alpha: 0.3)
+            : (widget.isDestructive
+                ? const Color(0xFFEF4444)
+                : (_isHovered ? const Color(0xFFf89838) : Colors.white)));
 
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
+      cursor: isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: (_) {
+        if (isEnabled) setState(() => _isHovered = true);
+      },
+      onExit: (_) {
+        if (isEnabled) setState(() => _isHovered = false);
+      },
       child: Material(
-        color: _isHovered ? Colors.white.withValues(alpha: 0.08) : Colors.transparent,
+        color: (_isHovered && isEnabled) ? Colors.white.withValues(alpha: 0.08) : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
@@ -2865,6 +3213,120 @@ class _DialogActionButtonState extends State<_DialogActionButton> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewMoreMenuItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _PreviewMoreMenuItem({
+    required this.icon,
+    required this.label,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
+    return InkWell(
+      onTap: onTap,
+      hoverColor: sc.menuHover,
+      splashColor: sc.rippleColor,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 18,
+              color: isDark ? Colors.white70 : Colors.black87,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'JetBrains Mono',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white : Colors.black,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PcSquareIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _PcSquareIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: const Color(0xFF242424),
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          hoverColor: Colors.white.withValues(alpha: 0.1),
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0x22FFFFFF)),
+            ),
+            child: Icon(icon, size: 18, color: Colors.white),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PcGroupedIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final Color? iconColor;
+
+  const _PcGroupedIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.iconColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        hoverColor: onTap != null ? Colors.black.withValues(alpha: 0.08) : Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Icon(icon, size: 18, color: iconColor ?? Colors.black87),
         ),
       ),
     );
