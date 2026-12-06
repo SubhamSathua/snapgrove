@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../models/folder_node.dart';
 import '../models/move_transaction.dart';
@@ -37,6 +38,15 @@ abstract class FileService {
   /// Returns the last-modified DateTime of the directory at [folderPath].
   /// Returns null when unavailable.
   Future<DateTime?> getFolderModifiedDate(String folderPath);
+
+  /// Lists relative paths/names of non-image files recursively inside [folderPath].
+  Future<List<String>> listNonImageFiles(String folderPath);
+
+  /// Opens [folderPath] in the OS file manager.
+  Future<bool> openInFileManager(String folderPath);
+
+  /// Opens [imagePath] with a system image handler ("Open with" chooser).
+  Future<bool> openImageWith(String imagePath);
 
   /// Returns a live stream of filesystem change events for [path] on desktop.
   /// Returns null on unsupported platforms (Web, Android SAF).
@@ -672,6 +682,92 @@ foreach (\$p in \$paths) {
       }
     } catch (e) {
       debugPrint('Error removing EXIF data: $e');
+    }
+    return false;
+  }
+
+  @override
+  Future<List<String>> listNonImageFiles(String folderPath) async {
+    if (folderPath.isEmpty || kIsWeb) return [];
+    try {
+      if (Platform.isAndroid && folderPath.startsWith('content://')) {
+        return await SafHelper.listNonImageFiles(folderPath);
+      }
+      final dir = Directory(folderPath);
+      if (!await dir.exists()) return [];
+      final List<String> nonImages = [];
+      await for (final entity in dir.list(recursive: true, followLinks: false)) {
+        if (entity is File) {
+          final lower = entity.path.toLowerCase();
+          final isImage = lower.endsWith('.png') ||
+              lower.endsWith('.jpg') ||
+              lower.endsWith('.jpeg') ||
+              lower.endsWith('.webp');
+          if (!isImage) {
+            nonImages.add(p.relative(entity.path, from: folderPath));
+          }
+        }
+      }
+      return nonImages;
+    } catch (e) {
+      debugPrint('Error listing non-image files: $e');
+      return [];
+    }
+  }
+
+  @override
+  Future<bool> openInFileManager(String folderPath) async {
+    if (folderPath.isEmpty || kIsWeb) return false;
+    try {
+      if (Platform.isAndroid) {
+        return await SafHelper.openInFileManager(folderPath);
+      }
+      if (Platform.isWindows) {
+        final normalized = folderPath.replaceAll('/', '\\');
+        if (!await Directory(normalized).exists()) return false;
+        await Process.run('explorer.exe', [normalized]);
+        return true;
+      }
+      if (Platform.isMacOS) {
+        if (!await Directory(folderPath).exists()) return false;
+        await Process.run('open', [folderPath]);
+        return true;
+      }
+      if (Platform.isLinux) {
+        if (!await Directory(folderPath).exists()) return false;
+        await Process.run('xdg-open', [folderPath]);
+        return true;
+      }
+    } catch (e) {
+      debugPrint('Error opening in file manager: $e');
+    }
+    return false;
+  }
+
+  @override
+  Future<bool> openImageWith(String imagePath) async {
+    if (imagePath.isEmpty || kIsWeb) return false;
+    try {
+      if (Platform.isAndroid) {
+        return await SafHelper.openImageWith(imagePath);
+      }
+      if (Platform.isWindows) {
+        const winChannel = MethodChannel('com.snapgrove.organizer/windows_utils');
+        final res = await winChannel.invokeMethod<bool>('openWith', {
+          'path': imagePath,
+        });
+        return res ?? false;
+      }
+      if (Platform.isMacOS) {
+        await Process.run('open', [imagePath]);
+        return true;
+      }
+      if (Platform.isLinux) {
+        await Process.run('xdg-open', [imagePath]);
+        return true;
+      }
+    } catch (e) {
+      debugPrint('Error opening image with external app: $e');
     }
     return false;
   }

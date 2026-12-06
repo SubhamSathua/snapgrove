@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import '../core/locator.dart';
+import '../core/queue_utils.dart';
+import '../services/feedback_service.dart';
 import '../services/file_service.dart';
 import '../services/storage_service.dart';
 import '../services/settings_service.dart';
@@ -21,6 +23,8 @@ enum SortOrder {
   descending,
 }
 
+enum DustFadeKind { move, delete }
+
 class GalleryViewModel extends ChangeNotifier {
   final String path;
   final FileService fileService;
@@ -28,6 +32,8 @@ class GalleryViewModel extends ChangeNotifier {
   
   List<String> _files = [];
   final Map<String, int> _pathToIndexMap = {};
+  final Map<String, DateTime> _statDateCache = {};
+  final Map<String, int> _statSizeCache = {};
   bool _isLoading = false;
   
   // Sorting state
@@ -64,6 +70,12 @@ class GalleryViewModel extends ChangeNotifier {
   AppLifecycleListener? _lifecycleListener;
   bool _isInternalFileOperation = false;
   bool _isDisposed = false;
+  final Map<String, DustFadeKind> _fadingOutPaths = {};
+  Duration dustFadeDuration = const Duration(milliseconds: 1000);
+
+  DustFadeKind? fadingKindFor(String filePath) =>
+      _fadingOutPaths[normalizePathKey(filePath)];
+  bool get hasFadingOut => _fadingOutPaths.isNotEmpty;
 
   GalleryViewModel({
     required this.path,
@@ -119,23 +131,56 @@ class GalleryViewModel extends ChangeNotifier {
     return p.normalize(filePath).toLowerCase();
   }
 
+  static String _safeDecodeUri(String uri) {
+    try {
+      return Uri.decodeFull(uri);
+    } catch (_) {
+      return uri
+          .replaceAll('%2F', '/')
+          .replaceAll('%2f', '/')
+          .replaceAll('%3A', ':')
+          .replaceAll('%3a', ':')
+          .replaceAll('%20', ' ');
+    }
+  }
+
   static String? extractSubfolderTag(String rootPath, String filePath) {
     if (filePath.isEmpty) return null;
     if (kIsWeb) {
       if (filePath.contains('/')) {
-        return filePath.split('/').first;
+        final idx = filePath.lastIndexOf('/');
+        return idx > 0 ? filePath.substring(0, idx) : null;
       }
       return null;
     }
     if (filePath.startsWith('content://')) {
       try {
-        final decodedFile = Uri.decodeFull(filePath).split('?').first;
+        final decodedFile = _safeDecodeUri(filePath).split('?').first;
+        final docMarkerIdx = decodedFile.lastIndexOf('/document/');
+        if (docMarkerIdx != -1) {
+          final docId = decodedFile.substring(docMarkerIdx + '/document/'.length);
+          final lastSlash = docId.lastIndexOf('/');
+          if (lastSlash != -1) {
+            final docParentId = docId.substring(0, lastSlash);
+            if (rootPath.isNotEmpty) {
+              final decodedRoot = _safeDecodeUri(rootPath).split('?').first;
+              final treeMarkerIdx = decodedRoot.lastIndexOf('/tree/');
+              final rootId = treeMarkerIdx != -1
+                  ? decodedRoot.substring(treeMarkerIdx + '/tree/'.length).split('/document/').first
+                  : decodedRoot;
+              if (docParentId.toLowerCase().startsWith(rootId.toLowerCase())) {
+                final rel = docParentId.substring(rootId.length).replaceAll(RegExp(r'^/+|/+$'), '');
+                return rel.isEmpty ? null : rel;
+              }
+            }
+          }
+        }
         final parts = decodedFile.split('/');
         if (parts.length >= 2) {
           final parentPart = parts[parts.length - 2].split(':').last.trim();
           String rootName = '';
           if (rootPath.isNotEmpty) {
-            final decodedRoot = Uri.decodeFull(rootPath).split('?').first;
+            final decodedRoot = _safeDecodeUri(rootPath).split('?').first;
             final lastSlash = decodedRoot.lastIndexOf('/');
             final lastColon = decodedRoot.lastIndexOf(':');
             if (lastSlash != -1 || lastColon != -1) {
@@ -158,7 +203,10 @@ class GalleryViewModel extends ChangeNotifier {
       final normParent = p.normalize(parent).toLowerCase();
       final normRoot = p.normalize(rootPath).toLowerCase();
       if (normParent != normRoot && normParent.startsWith(normRoot)) {
-        return p.basename(parent);
+        final rel = p.relative(parent, from: rootPath).replaceAll(r'\', '/');
+        if (rel.isNotEmpty && rel != '.' && !rel.startsWith('..')) {
+          return rel;
+        }
       }
       return null;
     }
@@ -202,6 +250,7 @@ class GalleryViewModel extends ChangeNotifier {
 
     try {
       _files = await _fileService.listImages(path, includeSubfolders: _includeSubfolders);
+      await _prefetchStatsAsync(_files);
       _applySort();
       await _loadSubfolders();
     } catch (e) {
@@ -225,7 +274,7 @@ class GalleryViewModel extends ChangeNotifier {
     await loadFiles();
   }
 
-  void setSort(SortField field, SortOrder order) {
+  Future<void> setSort(SortField field, SortOrder order) async {
     _sortField = field;
     _sortOrder = order;
     _applySort();
@@ -234,6 +283,41 @@ class GalleryViewModel extends ChangeNotifier {
       locator<StorageService>().write('settings', 'sort_order', order.name);
     } catch (_) {}
     notifyListeners();
+
+    // If any files were not yet stat-cached, fetch async and re-sort smoothly
+    if (!kIsWeb && _files.any((p) => !p.startsWith('content://') && !_statDateCache.containsKey(p))) {
+      await _prefetchStatsAsync(_files);
+      if (_isDisposed) return;
+      _applySort();
+      notifyListeners();
+    }
+  }
+
+  /// Pre-fetches File.stat() asynchronously in small batches so _applySort
+  /// never performs synchronous disk I/O on the UI thread.
+  Future<void> _prefetchStatsAsync(List<String> files) async {
+    if (kIsWeb || files.isEmpty) return;
+
+    final pending = files.where((p) {
+      if (p.startsWith('content://')) return false;
+      return !_statDateCache.containsKey(p) || !_statSizeCache.containsKey(p);
+    }).toList();
+
+    const int chunkSize = 64;
+    for (int i = 0; i < pending.length; i += chunkSize) {
+      if (_isDisposed) return;
+      final end = (i + chunkSize < pending.length) ? i + chunkSize : pending.length;
+      final chunk = pending.sublist(i, end);
+      await Future.wait(chunk.map((filePath) async {
+        try {
+          final stat = await File(filePath).stat();
+          if (stat.type != FileSystemEntityType.notFound) {
+            _statDateCache[filePath] = stat.modified;
+            _statSizeCache[filePath] = stat.size;
+          }
+        } catch (_) {}
+      }));
+    }
   }
 
   void _rebuildPathIndexMap() {
@@ -335,15 +419,9 @@ class GalleryViewModel extends ChangeNotifier {
     return matchesA.length.compareTo(matchesB.length);
   }
 
-  static DateTime _getDateForPath(String path) {
-    if (!kIsWeb && !path.startsWith('content://')) {
-      try {
-        final file = File(path);
-        if (file.existsSync()) {
-          return file.lastModifiedSync();
-        }
-      } catch (_) {}
-    }
+  DateTime _getDateForPath(String path) {
+    final cached = _statDateCache[path];
+    if (cached != null) return cached;
 
     final filename = _extractFileName(path);
     final dateMatch = RegExp(r'(\d{4})[-_]?(\d{2})[-_]?(\d{2})(?:[_\s-]?(\d{2})[-_]?(\d{2})[-_]?(\d{2})?)?').firstMatch(filename);
@@ -364,16 +442,8 @@ class GalleryViewModel extends ChangeNotifier {
     return DateTime.fromMillisecondsSinceEpoch(0);
   }
 
-  static int _getSizeForPath(String path) {
-    if (!kIsWeb && !path.startsWith('content://')) {
-      try {
-        final file = File(path);
-        if (file.existsSync()) {
-          return file.lengthSync();
-        }
-      } catch (_) {}
-    }
-    return 0;
+  int _getSizeForPath(String path) {
+    return _statSizeCache[path] ?? 0;
   }
 
   static String _extractFileName(String path) {
@@ -431,6 +501,14 @@ class GalleryViewModel extends ChangeNotifier {
           final dateB = nodeB?.modifiedDate ?? DateTime.fromMillisecondsSinceEpoch(0);
           final cmp = dateA.compareTo(dateB);
           return cmp != 0 ? cmp : a.toLowerCase().compareTo(b.toLowerCase());
+        case 'frequent_desc':
+          final settings = locator.isRegistered<SettingsService>()
+              ? locator<SettingsService>()
+              : null;
+          final freqA = settings?.getFolderFrequency(a) ?? 0;
+          final freqB = settings?.getFolderFrequency(b) ?? 0;
+          final cmp = freqB.compareTo(freqA);
+          return cmp != 0 ? cmp : a.toLowerCase().compareTo(b.toLowerCase());
         case 'name_asc':
         default:
           return a.toLowerCase().compareTo(b.toLowerCase());
@@ -440,6 +518,7 @@ class GalleryViewModel extends ChangeNotifier {
     if (_folderTree != null && locator.isRegistered<SettingsService>()) {
       locator<SettingsService>().sortFolderNodes(_folderTree!.children);
     }
+    pinQueueFirst(_subfolders, (s) => s);
   }
 
   /// Smoothly refreshes the tags/subfolders sorting with an animated skeleton loader.
@@ -466,9 +545,7 @@ class GalleryViewModel extends ChangeNotifier {
 
     try {
       final fresh = await _fileService.listSubfolders(path);
-      if (fresh.isNotEmpty) {
-        _subfolders = fresh;
-      }
+      _subfolders = fresh;
       if (_folderSortOrder.startsWith('items_') || _folderSortOrder.startsWith('date_')) {
         _folderTree = await _fileService.getFolderTree(path);
       }
@@ -503,6 +580,9 @@ class GalleryViewModel extends ChangeNotifier {
     }
     _isSelectionMode = true;
     _selectedPaths.clear();
+    if (_folderSortOrder == 'frequent_desc') {
+      _applyFolderSort();
+    }
     if (initialPath != null) {
       _selectedPaths.add(normalizePathKey(initialPath));
     } else if (initialIndex != null) {
@@ -511,6 +591,25 @@ class GalleryViewModel extends ChangeNotifier {
       } else if (_files.isEmpty) {
         _selectedPaths.add('#index_$initialIndex');
       }
+    }
+    notifyListeners();
+  }
+
+  void selectRestoredPaths(Iterable<String> restoredPaths) {
+    final fileKeys = _files.map(normalizePathKey).toSet();
+    final matchedKeys = <String>{};
+    for (final p in restoredPaths) {
+      final key = normalizePathKey(p);
+      if (fileKeys.contains(key)) {
+        matchedKeys.add(key);
+      }
+    }
+    _isSelectionMode = true;
+    _selectedPaths
+      ..clear()
+      ..addAll(matchedKeys);
+    if (_folderSortOrder == 'frequent_desc') {
+      _applyFolderSort();
     }
     notifyListeners();
   }
@@ -621,6 +720,7 @@ class GalleryViewModel extends ChangeNotifier {
       }
 
       _files = newFiles;
+      await _prefetchStatsAsync(_files);
       _applySort();
       await _loadSubfolders();
 
@@ -666,7 +766,11 @@ class GalleryViewModel extends ChangeNotifier {
     }
   }
 
-  Future<MoveResult> moveFilesToFolder(List<String> files, String folderName) async {
+  Future<MoveResult> moveFilesToFolder(
+    List<String> files,
+    String folderName, {
+    bool animateDustFade = false,
+  }) async {
     _isInternalFileOperation = true;
     try {
       final bool isMovingToRoot = (folderName == 'ROOT' || folderName.isEmpty);
@@ -693,17 +797,47 @@ class GalleryViewModel extends ChangeNotifier {
       }
 
       final result = await _fileService.moveFilesToFolder(path, folderName, filesToMove);
-      _lastMoveRecords = result.succeededRecords;
+      _lastMoveRecords = List<MoveRecord>.from(result.succeededRecords);
 
-      // Optimistic removal: remove ONLY files that genuinely succeeded!
+      if (result.totalMoved > 0 &&
+          !isMovingToRoot &&
+          locator.isRegistered<SettingsService>()) {
+        unawaited(
+          locator<SettingsService>().incrementFolderFrequency(
+            folderName,
+            delta: result.totalMoved,
+          ),
+        );
+      }
+
+      // Optimistic removal or 1s Dust-Fade skeleton: remove ONLY files that genuinely succeeded!
       if (!_includeSubfolders && !isMovingToRoot) {
         final movedKeys = result.succeededRecords.map((r) => normalizePathKey(r.originalSource)).toSet();
-        _files.removeWhere((f) => movedKeys.contains(normalizePathKey(f)));
-        _rebuildPathIndexMap();
-        
-        // Remove only succeeded files from selection; keep failed files selected for easy retry!
         _selectedPaths.removeWhere((p) => movedKeys.contains(p));
-        notifyListeners();
+        if (animateDustFade && movedKeys.isNotEmpty) {
+          for (final key in movedKeys) {
+            _fadingOutPaths[key] = DustFadeKind.move;
+          }
+          notifyListeners();
+          if (locator.isRegistered<FeedbackService>()) {
+            unawaited(locator<FeedbackService>().onMoveComplete());
+          }
+          unawaited(
+            Future<void>.delayed(dustFadeDuration).then((_) {
+              if (_isDisposed) return;
+              for (final key in movedKeys) {
+                _fadingOutPaths.remove(key);
+              }
+              _files.removeWhere((f) => movedKeys.contains(normalizePathKey(f)));
+              _rebuildPathIndexMap();
+              notifyListeners();
+            }),
+          );
+        } else {
+          _files.removeWhere((f) => movedKeys.contains(normalizePathKey(f)));
+          _rebuildPathIndexMap();
+          notifyListeners();
+        }
       } else {
         await loadFiles();
       }
@@ -721,7 +855,12 @@ class GalleryViewModel extends ChangeNotifier {
   Future<bool> undoMoveFiles(List<String> files, String folderName, {List<MoveRecord>? records}) async {
     _isInternalFileOperation = true;
     try {
-      final effectiveRecords = records ?? _lastMoveRecords;
+      final effectiveRecords = (records ?? _lastMoveRecords)
+          .where((r) => r.originalSource != r.exactDestination)
+          .toList();
+      if (effectiveRecords.isEmpty && records == null && _lastMoveRecords.isEmpty && files.isEmpty) {
+        return true;
+      }
       final success = await _fileService.undoMoveFiles(
         path,
         folderName,
@@ -764,22 +903,60 @@ class GalleryViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> moveToBin(List<String> files) async {
+  Future<bool> _executeDeleteOperation(
+    List<String> files, {
+    required bool animateDustFade,
+    required Future<bool> Function() runAction,
+    required String errorLabel,
+  }) async {
     _isInternalFileOperation = true;
     final removedKeys = files.map(normalizePathKey).toSet();
+
+    if (animateDustFade) {
+      try {
+        final success = await runAction();
+        if (success) {
+          _selectedPaths.clear();
+          for (final key in removedKeys) {
+            _fadingOutPaths[key] = DustFadeKind.delete;
+          }
+          notifyListeners();
+          if (locator.isRegistered<FeedbackService>()) {
+            unawaited(locator<FeedbackService>().onDeleteComplete());
+          }
+          await Future<void>.delayed(dustFadeDuration);
+          if (!_isDisposed) {
+            for (final key in removedKeys) {
+              _fadingOutPaths.remove(key);
+            }
+            _files = _files.where((f) => !removedKeys.contains(normalizePathKey(f))).toList();
+            _rebuildPathIndexMap();
+            notifyListeners();
+          }
+        }
+        return success;
+      } catch (e) {
+        debugPrint('$errorLabel: $e');
+        await loadFiles();
+        return false;
+      } finally {
+        _isInternalFileOperation = false;
+      }
+    }
+
     _files = _files.where((f) => !removedKeys.contains(normalizePathKey(f))).toList();
     _rebuildPathIndexMap();
     _selectedPaths.clear();
     notifyListeners();
 
     try {
-      final success = await _fileService.moveToBin(path, files);
+      final success = await runAction();
       if (!success) {
         await loadFiles();
       }
       return success;
     } catch (e) {
-      debugPrint('Error moving files to bin: $e');
+      debugPrint('$errorLabel: $e');
       await loadFiles();
       return false;
     } finally {
@@ -787,27 +964,25 @@ class GalleryViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> deleteFilesPermanently(List<String> files) async {
-    _isInternalFileOperation = true;
-    final removedKeys = files.map(normalizePathKey).toSet();
-    _files = _files.where((f) => !removedKeys.contains(normalizePathKey(f))).toList();
-    _rebuildPathIndexMap();
-    _selectedPaths.clear();
-    notifyListeners();
+  Future<bool> moveToBin(List<String> files, {bool animateDustFade = false}) {
+    return _executeDeleteOperation(
+      files,
+      animateDustFade: animateDustFade,
+      runAction: () => _fileService.moveToBin(path, files),
+      errorLabel: 'Error moving files to bin',
+    );
+  }
 
-    try {
-      final success = await _fileService.deleteFilesPermanently(files);
-      if (!success) {
-        await loadFiles();
-      }
-      return success;
-    } catch (e) {
-      debugPrint('Error permanently deleting files: $e');
-      await loadFiles();
-      return false;
-    } finally {
-      _isInternalFileOperation = false;
-    }
+  Future<bool> deleteFilesPermanently(
+    List<String> files, {
+    bool animateDustFade = false,
+  }) {
+    return _executeDeleteOperation(
+      files,
+      animateDustFade: animateDustFade,
+      runAction: () => _fileService.deleteFilesPermanently(files),
+      errorLabel: 'Error permanently deleting files',
+    );
   }
 
   @override

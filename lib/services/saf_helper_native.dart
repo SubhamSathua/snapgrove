@@ -19,38 +19,42 @@ class SafHelper {
   static final List<String> _cacheOrder = [];
   static const int _maxCacheSize = 500;
 
-  static Future<List<String>> listImages(String uri, {bool includeSubfolders = false}) async {
+  static Future<List<String>> listImages(
+    String uri, {
+    bool includeSubfolders = false,
+    int maxDepth = 10,
+  }) async {
     try {
-      final contents = await SafUtil().list(uri);
       final List<String> result = [];
-      final subdirs = <dynamic>[];
-      for (final f in contents) {
-        if (!f.isDir) {
-          final name = f.name.toLowerCase();
-          if (name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.webp')) {
-            result.add(f.uri);
-          }
-        } else {
-          subdirs.add(f);
-        }
-      }
+      final Set<String> visitedDirs = {};
 
-      if (includeSubfolders) {
-        for (final sub in subdirs) {
-          try {
-            final subContents = await SafUtil().list(sub.uri);
-            for (final f in subContents) {
-              if (!f.isDir) {
-                final name = f.name.toLowerCase();
-                if (name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.webp')) {
-                  result.add(f.uri);
-                }
-              }
+      Future<void> scanDir(String dirUri, int depth) async {
+        if (!visitedDirs.add(dirUri)) return;
+        final contents = await SafUtil().list(dirUri);
+        final subdirs = <dynamic>[];
+        for (final f in contents) {
+          if (!f.isDir) {
+            final name = f.name.toLowerCase();
+            if (name.endsWith('.png') ||
+                name.endsWith('.jpg') ||
+                name.endsWith('.jpeg') ||
+                name.endsWith('.webp')) {
+              result.add(f.uri);
             }
-          } catch (_) {}
+          } else if (includeSubfolders && depth < maxDepth) {
+            subdirs.add(f);
+          }
+        }
+        if (includeSubfolders && depth < maxDepth) {
+          for (final sub in subdirs) {
+            try {
+              await scanDir(sub.uri, depth + 1);
+            } catch (_) {}
+          }
         }
       }
 
+      await scanDir(uri, 0);
       return result;
     } catch (e) {
       debugPrint('SAF Error: listImages failed: $e');
@@ -263,40 +267,82 @@ class SafHelper {
 
       if (records != null && records.isNotEmpty) {
         // Exact Transaction Journal Undo (Pillar 5): Invert exactDestination -> originalSource directly!
+        final Map<String, Set<String>> destNamesCache = {};
+        final Map<String, String> folderUriCache = {};
+
+        Future<String> resolveFolderUri(String relPath) async {
+          if (relPath.isEmpty || relPath == 'ROOT') return parentUri;
+          if (folderUriCache.containsKey(relPath)) return folderUriCache[relPath]!;
+          final segs = relPath.split('/').where((s) => s.isNotEmpty).toList();
+          if (segs.isEmpty) return parentUri;
+          final resolved = (await SafUtil().mkdirp(parentUri, segs)).uri;
+          folderUriCache[relPath] = resolved;
+          return resolved;
+        }
+
         for (final record in records) {
           try {
             final currentDocUri = record.exactDestination;
             final originalFileUri = record.originalSource;
+            if (currentDocUri == originalFileUri) {
+              restoredCount++;
+              continue;
+            }
 
-            String currentFolderUri;
-            String originalFolderUri;
+            final String currentFolderUri = isMovingToRoot
+                ? parentUri
+                : await resolveFolderUri(folderName);
+            final originalSubfolder = _extractSubfolderFromUri(parentUri, originalFileUri);
+            if (isMovingToRoot && (originalSubfolder == null || originalSubfolder.isEmpty)) {
+              continue;
+            }
+            final String originalFolderUri = (originalSubfolder != null && originalSubfolder.isNotEmpty)
+                ? await resolveFolderUri(originalSubfolder)
+                : parentUri;
 
-            if (isMovingToRoot) {
-              currentFolderUri = parentUri;
-              final originalSubfolder = _extractSubfolderFromUri(parentUri, originalFileUri);
-              if (originalSubfolder == null || originalSubfolder.isEmpty) continue;
-              originalFolderUri = (await SafUtil().mkdirp(parentUri, originalSubfolder.split('/'))).uri;
-            } else {
-              currentFolderUri = (await SafUtil().mkdirp(parentUri, folderName.split('/'))).uri;
-              final originalSubfolder = _extractSubfolderFromUri(parentUri, originalFileUri);
-              if (originalSubfolder != null && originalSubfolder.isNotEmpty) {
-                originalFolderUri = (await SafUtil().mkdirp(parentUri, originalSubfolder.split('/'))).uri;
-              } else {
-                originalFolderUri = parentUri;
+            if (currentFolderUri == originalFolderUri) {
+              restoredCount++;
+              continue;
+            }
+
+            // Collision & original-name check at originalFolderUri
+            final destNames = destNamesCache.putIfAbsent(originalFolderUri, () => <String>{});
+            if (destNames.isEmpty) {
+              try {
+                final destContents = await SafUtil().list(originalFolderUri);
+                destNames.addAll(destContents.map((f) => f.name.toLowerCase()));
+              } catch (_) {}
+            }
+
+            final desiredOriginalName = _extractFileNameFromUri(originalFileUri);
+            final currentName = _extractFileNameFromUri(currentDocUri);
+            String effectiveDocUri = currentDocUri;
+
+            if (desiredOriginalName.isNotEmpty) {
+              final targetName = _generateUniqueName(destNames, desiredOriginalName);
+              destNames.add(targetName.toLowerCase());
+              if (targetName != currentName) {
+                try {
+                  final renamedDoc = await SafUtil().rename(currentDocUri, false, targetName);
+                  effectiveDocUri = renamedDoc.uri;
+                } catch (_) {}
               }
             }
 
             bool restored = false;
             try {
-              await SafUtil().moveTo(currentDocUri, false, currentFolderUri, originalFolderUri);
+              await SafUtil().moveTo(effectiveDocUri, false, currentFolderUri, originalFolderUri);
               restored = true;
             } catch (_) {
               try {
-                await SafUtil().copyTo(currentDocUri, false, originalFolderUri);
-                await SafUtil().delete(currentDocUri, false);
-                restored = true;
+                final copied = await SafUtil().copyTo(effectiveDocUri, false, originalFolderUri);
+                final existsAtDest = await SafUtil().exists(copied.uri, false);
+                if (existsAtDest) {
+                  await SafUtil().delete(effectiveDocUri, false);
+                  restored = true;
+                }
               } catch (e) {
-                debugPrint('SAF Error: exact undo move copy+delete failed for $currentDocUri: $e');
+                debugPrint('SAF Error: exact undo move copy+delete failed for $effectiveDocUri: $e');
               }
             }
 
@@ -309,10 +355,10 @@ class SafHelper {
       }
 
       for (final fileUri in files) {
-        final originalName = Uri.decodeFull(fileUri).split('/').last.split('%2F').last;
+        final originalName = _extractFileNameFromUri(fileUri);
 
         // If the file was moved to ROOT, it now resides in parentUri and needs to be moved back to its original subfolder.
-        // If the file was moved to a folder, it now resides in that folder and needs to be moved back to parentUri.
+        // If the file was moved to a folder, it now resides in that folder and needs to be moved back to its original subfolder or parentUri.
         String sourceFolderUri;
         String destFolderUri;
 
@@ -320,10 +366,18 @@ class SafHelper {
           sourceFolderUri = parentUri;
           final originalFolder = _extractSubfolderFromUri(parentUri, fileUri);
           if (originalFolder == null || originalFolder.isEmpty) continue;
-          destFolderUri = (await SafUtil().mkdirp(parentUri, originalFolder.split('/'))).uri;
+          final segs = originalFolder.split('/').where((s) => s.isNotEmpty).toList();
+          destFolderUri = segs.isEmpty ? parentUri : (await SafUtil().mkdirp(parentUri, segs)).uri;
         } else {
-          sourceFolderUri = (await SafUtil().mkdirp(parentUri, folderName.split('/'))).uri;
-          destFolderUri = parentUri;
+          final srcSegs = folderName.split('/').where((s) => s.isNotEmpty).toList();
+          sourceFolderUri = srcSegs.isEmpty ? parentUri : (await SafUtil().mkdirp(parentUri, srcSegs)).uri;
+          final originalFolder = _extractSubfolderFromUri(parentUri, fileUri);
+          if (originalFolder != null && originalFolder.isNotEmpty) {
+            final dstSegs = originalFolder.split('/').where((s) => s.isNotEmpty).toList();
+            destFolderUri = dstSegs.isEmpty ? parentUri : (await SafUtil().mkdirp(parentUri, dstSegs)).uri;
+          } else {
+            destFolderUri = parentUri;
+          }
         }
 
         // Query source folder for the file
@@ -401,16 +455,58 @@ class SafHelper {
     }
   }
 
+  static String _safeDecodeUri(String uri) {
+    try {
+      return Uri.decodeFull(uri);
+    } catch (_) {
+      return uri
+          .replaceAll('%2F', '/')
+          .replaceAll('%2f', '/')
+          .replaceAll('%3A', ':')
+          .replaceAll('%3a', ':')
+          .replaceAll('%20', ' ');
+    }
+  }
+
+  static String _extractFileNameFromUri(String uri) {
+    final clean = _safeDecodeUri(uri).split('?').first;
+    final slashIdx = clean.lastIndexOf('/');
+    final colonIdx = clean.lastIndexOf(':');
+    final idx = slashIdx > colonIdx ? slashIdx : colonIdx;
+    return idx != -1 ? clean.substring(idx + 1) : clean;
+  }
+
   static String? _extractSubfolderFromUri(String rootPath, String filePath) {
     if (filePath.isEmpty) return null;
     try {
-      final decodedFile = Uri.decodeFull(filePath).split('?').first;
+      final decodedFile = _safeDecodeUri(filePath).split('?').first;
+      final docMarkerIdx = decodedFile.lastIndexOf('/document/');
+      if (docMarkerIdx != -1) {
+        final docId = decodedFile.substring(docMarkerIdx + '/document/'.length);
+        final lastSlash = docId.lastIndexOf('/');
+        if (lastSlash != -1) {
+          final docParentId = docId.substring(0, lastSlash);
+          if (rootPath.isNotEmpty) {
+            final decodedRoot = _safeDecodeUri(rootPath).split('?').first;
+            final treeMarkerIdx = decodedRoot.lastIndexOf('/tree/');
+            final rootId = treeMarkerIdx != -1
+                ? decodedRoot.substring(treeMarkerIdx + '/tree/'.length).split('/document/').first
+                : decodedRoot;
+            if (docParentId.toLowerCase().startsWith(rootId.toLowerCase())) {
+              final rel = docParentId.substring(rootId.length).replaceAll(RegExp(r'^/+|/+$'), '');
+              return rel.isEmpty ? null : rel;
+            }
+          }
+        }
+      }
+
+      // Fallback for non-standard provider URIs
       final parts = decodedFile.split('/');
       if (parts.length >= 2) {
         final parentPart = parts[parts.length - 2].split(':').last.trim();
         String rootName = '';
         if (rootPath.isNotEmpty) {
-          final decodedRoot = Uri.decodeFull(rootPath).split('?').first;
+          final decodedRoot = _safeDecodeUri(rootPath).split('?').first;
           final lastSlash = decodedRoot.lastIndexOf('/');
           final lastColon = decodedRoot.lastIndexOf(':');
           if (lastSlash != -1 || lastColon != -1) {
@@ -689,6 +785,66 @@ class SafHelper {
       return true;
     } catch (e) {
       debugPrint('SAF Error: deleteFolderNode failed: $e');
+      return false;
+    }
+  }
+
+  /// Lists all non-image file names (relative paths) recursively under [folderUri].
+  static Future<List<String>> listNonImageFiles(
+    String folderUri, {
+    int maxDepth = 10,
+  }) async {
+    final List<String> nonImages = [];
+    final Set<String> visitedDirs = {};
+
+    Future<void> scan(String dirUri, String relPrefix, int depth) async {
+      if (depth > maxDepth || !visitedDirs.add(dirUri)) return;
+      final docs = await SafUtil().list(dirUri);
+      for (final doc in docs) {
+        if (doc.isDir) {
+          final nextRel = relPrefix.isEmpty ? doc.name : '$relPrefix/${doc.name}';
+          await scan(doc.uri, nextRel, depth + 1);
+        } else {
+          final lower = doc.name.toLowerCase();
+          final isImage = lower.endsWith('.png') ||
+              lower.endsWith('.jpg') ||
+              lower.endsWith('.jpeg') ||
+              lower.endsWith('.webp');
+          if (!isImage) {
+            nonImages.add(relPrefix.isEmpty ? doc.name : '$relPrefix/${doc.name}');
+          }
+        }
+      }
+    }
+
+    try {
+      await scan(folderUri, '', 0);
+    } catch (e) {
+      debugPrint('SAF Error: listNonImageFiles failed: $e');
+    }
+    return nonImages;
+  }
+
+  static Future<bool> openInFileManager(String folderUri) async {
+    try {
+      final res = await _channel.invokeMethod<bool>('openInFileManager', {
+        'uri': folderUri,
+      });
+      return res ?? false;
+    } catch (e) {
+      debugPrint('SAF Error: openInFileManager failed: $e');
+      return false;
+    }
+  }
+
+  static Future<bool> openImageWith(String imagePath) async {
+    try {
+      final res = await _channel.invokeMethod<bool>('openWith', {
+        'path': imagePath,
+      });
+      return res ?? false;
+    } catch (e) {
+      debugPrint('SAF Error: openImageWith failed: $e');
       return false;
     }
   }

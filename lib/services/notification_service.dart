@@ -8,6 +8,7 @@ class NotificationService {
 
   void showSnackBar(
     String message, {
+    InlineSpan? richMessage,
     bool isError = false,
     String? actionLabel,
     VoidCallback? onAction,
@@ -67,6 +68,7 @@ class NotificationService {
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 child: _ToastContent(
                   message: message,
+                  richMessage: richMessage,
                   isError: isError,
                   actionLabel: actionLabel,
                   onAction: onAction,
@@ -79,10 +81,32 @@ class NotificationService {
       ),
     );
   }
+  /// Builds an [InlineSpan] with [folderName] styled bold and underlined.
+  static InlineSpan buildBoldUnderlinedSpan(
+    String prefix,
+    String folderName, {
+    String suffix = '',
+  }) {
+    return TextSpan(
+      children: [
+        if (prefix.isNotEmpty) TextSpan(text: prefix),
+        TextSpan(
+          text: folderName,
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            decoration: TextDecoration.underline,
+            decorationThickness: 1.5,
+          ),
+        ),
+        if (suffix.isNotEmpty) TextSpan(text: suffix),
+      ],
+    );
+  }
 }
 
 class _ToastContent extends StatelessWidget {
   final String message;
+  final InlineSpan? richMessage;
   final bool isError;
   final String? actionLabel;
   final VoidCallback? onAction;
@@ -90,6 +114,7 @@ class _ToastContent extends StatelessWidget {
 
   const _ToastContent({
     required this.message,
+    this.richMessage,
     required this.isError,
     this.actionLabel,
     this.onAction,
@@ -105,17 +130,29 @@ class _ToastContent extends StatelessWidget {
           const SizedBox(width: 8),
         ],
         Expanded(
-          child: Text(
-            message,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'JetBrains Mono',
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: Colors.white,
-            ),
-          ),
+          child: richMessage != null
+              ? Text.rich(
+                  richMessage!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.white,
+                  ),
+                )
+              : Text(
+                  message,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.white,
+                  ),
+                ),
         ),
         if (actionLabel != null && onAction != null) ...[
           const SizedBox(width: 8),

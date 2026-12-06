@@ -9,6 +9,8 @@
 #include <flutter/standard_method_codec.h>
 
 #include <windows.h>
+#include <shellapi.h>
+#include <shlobj.h>
 #include <shobjidl.h>
 #include <shlwapi.h>
 #include <wrl/client.h>
@@ -153,6 +155,31 @@ bool FlutterWindow::OnCreate() {
             }
             result->Error("UNAVAILABLE", "Could not get thumbnail");
           }).detach();
+        } else if (call.method_name().compare("openWith") == 0) {
+          const auto* arguments = std::get_if<flutter::EncodableMap>(call.arguments());
+          if (!arguments) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          auto path_it = arguments->find(flutter::EncodableValue("path"));
+          if (path_it == arguments->end()) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          std::string path = std::get<std::string>(path_it->second);
+          for (auto& ch : path) {
+            if (ch == '/') ch = '\\';
+          }
+          int wlen = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, NULL, 0);
+          std::vector<wchar_t> wpath(wlen);
+          MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath.data(), wlen);
+
+          OPENASINFO info = {};
+          info.pcszFile = wpath.data();
+          info.pcszClass = NULL;
+          info.oaifInFlags = OAIF_ALLOW_REGISTRATION | OAIF_EXEC;
+          HRESULT hr = SHOpenWithDialog(NULL, &info);
+          result->Success(flutter::EncodableValue(SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)));
         } else {
           result->NotImplemented();
         }

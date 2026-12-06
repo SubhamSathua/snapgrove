@@ -8,14 +8,17 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../core/app_constants.dart';
 import '../core/locator.dart';
+import '../core/queue_utils.dart';
 import '../core/system_ui_util.dart';
 import '../viewmodels/gallery_view_model.dart';
 import '../viewmodels/app_view_model.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_blur.dart';
+import '../theme/app_springs.dart';
 import '../theme/snap_symbols.dart';
 import '../services/storage_service.dart';
 import '../services/settings_service.dart';
+import '../services/feedback_service.dart';
 import '../services/web_image_utils.dart';
 import '../services/thumbnail_manager.dart';
 import '../services/notification_service.dart';
@@ -24,6 +27,8 @@ import 'manage_folders_view.dart';
 import 'widgets/delete_confirmation_sheet.dart';
 import 'widgets/tag_subfolders_menu.dart';
 import 'widgets/folder_tree_picker_modal.dart';
+import 'widgets/gallery_scroll_overlay.dart';
+import 'widgets/new_rise_empty_state.dart';
 import 'widgets/m3_switch.dart';
 import 'theme_dialog.dart';
 import 'settings_view.dart';
@@ -31,11 +36,13 @@ import 'settings_view.dart';
 class OrganizerGallery extends StatefulWidget {
   final String path;
   final String title;
+  final bool isRoot;
 
   const OrganizerGallery({
     super.key,
     required this.path,
     this.title = 'Organizer Gallery',
+    this.isRoot = true,
   });
 
   @override
@@ -50,6 +57,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
 
   // Grid Configuration
   int? _userSelectedColumns;
+  bool _hadImagesInSession = false;
+  bool _playedAllCaughtUpSound = false;
 
   // Selection Mode (delegated to GalleryViewModel as single source of truth)
   bool get _isSelectionMode => _viewModel.isSelectionMode;
@@ -240,6 +249,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
               subfolders: _viewModel.subfolders,
               onFolderCreated: (name) => _viewModel.createSubfolder(name),
               onFileMoved: (file, folder) async => (await _viewModel.moveFilesToFolder([file], folder)).isSuccess,
+              onFileMovedWithResult: (file, folder) => _viewModel.moveFilesToFolder([file], folder),
+              onUndoMove: (files, folder, {records}) => _viewModel.undoMoveFiles(files, folder, records: records),
               onFileDeleted: (file) => _viewModel.deleteFilesPermanently([file]),
               onFileMoveToBin: (file) => _viewModel.moveToBin([file]),
             ),
@@ -1349,8 +1360,17 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     final isDesktop = !isAndroid && width >= 720;
                     final useSidePane = _isSelectionMode && isDesktop;
                     final useTopPane = _isSelectionMode && !isDesktop;
+                    final isAndroidTagsAtBottom = isAndroid &&
+                        useTopPane &&
+                        locator.isRegistered<SettingsService>() &&
+                        locator<SettingsService>().isAndroidTagsAtBottom;
                     final effectiveColumns = _getEffectiveColumns(width, isRightPaneOpen: useSidePane);
                     final isLoading = _viewModel.isLoading || _isTransitioning;
+                    if (!isLoading && _viewModel.files.isNotEmpty) {
+                      _hadImagesInSession = true;
+                      _playedAllCaughtUpSound = false;
+                    }
+                    final bottomTagsBarHeight = isAndroidTagsAtBottom ? 56.0 : 0.0;
 
                     return Stack(
                       children: [
@@ -1377,6 +1397,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                     onRenameFolder: (folder, pos) => _showTagSubfoldersMenu(context, folder, pos),
                                     isFolderEnabled: _isFolderActionEnabled,
                                     getFolderTooltip: _getFolderActionTooltip,
+                                    hasSubfolders: (folder) => _viewModel.folderTree?.findByRelPath(folder)?.hasChildren ?? false,
                                   ),
                                 ],
                               )
@@ -1388,10 +1409,61 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 isDark: isDark,
                                 sc: sc,
                                 useTopPane: useTopPane,
+                                showTopTagsBar: !isAndroidTagsAtBottom,
+                                extraBottomPadding: bottomTagsBarHeight,
                               ),
                         if (_isMovingFiles)
                           _buildMovingProgressFloatingCard(sc, isDark),
-                        if (isAndroid && MediaQuery.paddingOf(context).bottom > 0)
+                        AndroidFastDragScrollbar(
+                          controller: _scrollController,
+                          topPadding: MediaQuery.paddingOf(context).top + 56,
+                          bottomPadding: MediaQuery.paddingOf(context).bottom + bottomTagsBarHeight,
+                        ),
+                        DirectionalJumpButton(
+                          controller: _scrollController,
+                          bottomOffset: MediaQuery.paddingOf(context).bottom + 18 + bottomTagsBarHeight,
+                          rightOffset: isAndroid ? 26 : (useSidePane ? 298 : 18),
+                        ),
+                        if (isAndroidTagsAtBottom)
+                          Positioned(
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            child: AppBlur(
+                              borderRadius: BorderRadius.zero,
+                              sigmaX: 20,
+                              sigmaY: 20,
+                              solidColor: Theme.of(context).scaffoldBackgroundColor,
+                              blurOpacity: isDark ? 0.85 : 0.92,
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  top: BorderSide(
+                                    color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
+                                    width: 0.9,
+                                  ),
+                                ),
+                              ),
+                              child: SafeArea(
+                                top: false,
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                                  child: SizedBox(
+                                    height: 36,
+                                    child: _HorizontalChipsBar(
+                                      subfolders: _viewModel.subfolders,
+                                      isTagsLoading: _viewModel.isTagsLoading,
+                                      onMoveToFolder: _moveSelectedToFolder,
+                                      onRenameFolder: (folder, pos) => _showTagSubfoldersMenu(context, folder, pos),
+                                      isFolderEnabled: _isFolderActionEnabled,
+                                      getFolderTooltip: _getFolderActionTooltip,
+                                      hasSubfolders: (folder) => _viewModel.folderTree?.findByRelPath(folder)?.hasChildren ?? false,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                        else if (isAndroid && MediaQuery.paddingOf(context).bottom > 0)
                           Positioned(
                             bottom: 0,
                             left: 0,
@@ -1436,6 +1508,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     required bool isDark,
     required SnapgroveColors sc,
     required bool useTopPane,
+    bool showTopTagsBar = true,
+    double extraBottomPadding = 0,
   }) {
     final screenHeight = MediaQuery.sizeOf(context).height;
     final itemWidth = (width - 20 - (effectiveColumns - 1) * 6) / effectiveColumns;
@@ -1466,6 +1540,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
               onRenameFolder: (folder, pos) => _showTagSubfoldersMenu(context, folder, pos),
               isFolderEnabled: _isFolderActionEnabled,
               getFolderTooltip: _getFolderActionTooltip,
+              hasSubfolders: (folder) => _viewModel.folderTree?.findByRelPath(folder)?.hasChildren ?? false,
+              showTagsBar: showTopTagsBar,
               backgroundColor: Theme.of(context).scaffoldBackgroundColor,
               borderColor: sc.border,
               textColor: isDark ? Colors.white : Colors.black,
@@ -1562,6 +1638,52 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (widget.isRoot) ...[
+                      Tooltip(
+                        message: 'Open Queue folder (Later)',
+                        child: Material(
+                          color: sc.accent,
+                          borderRadius: BorderRadius.circular(8),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => ManageFoldersView(
+                                    rootPath: widget.path,
+                                    rootTitle: widget.title,
+                                    initialRelPath: kQueueFolderName,
+                                  ),
+                                ),
+                              ).then((_) async {
+                                if (!mounted) return;
+                                await _viewModel.loadFiles();
+                              });
+                            },
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(SnapSymbols.folder, size: 15, color: Colors.black),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Queue',
+                                    style: TextStyle(
+                                      fontFamily: 'JetBrains Mono',
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.black,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Tooltip(
                       message: 'Select images',
                       child: _IconSquare(
@@ -1625,7 +1747,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
 
                       final folderName = _getDisplayFolderName(widget.path, widget.title);
                       final double rightPad = !isLoading && _viewModel.files.isNotEmpty
-                          ? (width < 600 ? 152.0 : 172.0)
+                          ? (widget.isRoot
+                              ? (width < 600 ? 228.0 : 248.0)
+                              : (width < 600 ? 152.0 : 172.0))
                           : 48.0;
 
                       return IgnorePointer(
@@ -1706,19 +1830,33 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
           )
         else if (_viewModel.files.isEmpty)
           SliverFillRemaining(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(SnapSymbols.photo_library_outlined, size: 48, color: sc.muted.withValues(alpha: 0.5)),
-                  const SizedBox(height: 16),
-                  Text(
-                    'No screenshots found.',
-                    style: TextStyle(fontFamily: 'Lora', color: sc.muted, fontSize: 16),
+            hasScrollBody: false,
+            child: (_hadImagesInSession || _viewModel.subfolders.isNotEmpty)
+                ? NewRiseEmptyState(
+                    onShown: () {
+                      if (!_playedAllCaughtUpSound) {
+                        _playedAllCaughtUpSound = true;
+                        if (locator.isRegistered<FeedbackService>()) {
+                          unawaited(locator<FeedbackService>().onAllCaughtUp());
+                        }
+                      }
+                    },
+                  )
+                : Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(SnapSymbols.photo_library_outlined,
+                            size: 48, color: sc.muted.withValues(alpha: 0.5)),
+                        const SizedBox(height: 16),
+                        Text(
+                          'No screenshots found.',
+                          style: TextStyle(
+                              fontFamily: 'Lora', color: sc.muted, fontSize: 16),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-            ),
           )
         else
           SliverPadding(
@@ -1741,6 +1879,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     thumbnailManager: _thumbnailManager,
                     isSelectionMode: _isSelectionMode,
                     isSelected: _viewModel.isPathSelected(path),
+                    dustFadeKind: _viewModel.fadingKindFor(path),
                     onSelectionTap: () => _toggleSelection(path),
                     onOpenPreview: () {
                       Navigator.of(context).push(
@@ -1789,6 +1928,10 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
         if (!isLoading && _viewModel.files.isNotEmpty)
           SliverToBoxAdapter(
             child: _buildGalleryFooter(context, sc, isDark),
+          ),
+        if (extraBottomPadding > 0)
+          SliverToBoxAdapter(
+            child: SizedBox(height: extraBottomPadding),
           ),
       ],
     );
@@ -1972,10 +2115,13 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       },
     );
 
+    controller.dispose();
     if (result != null && result.isNotEmpty) {
-      locator<NotificationService>().showSnackBar('Folder "$result" created');
       final success = await _viewModel.createSubfolder(result);
-      if (!success && mounted) {
+      if (!mounted) return;
+      if (success) {
+        locator<NotificationService>().showSnackBar('Folder "$result" created');
+      } else {
         locator<NotificationService>().showSnackBar('Failed to create folder "$result"', isError: true);
       }
     }
@@ -2070,62 +2216,62 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     });
 
     try {
-      final result = await _viewModel.moveFilesToFolder(filesToMove, folderName);
-      if (result.isSuccess && mounted) {
+      final result = await _viewModel.moveFilesToFolder(
+        filesToMove,
+        folderName,
+        animateDustFade: true,
+      );
+      final bottomToastOffset = (!kIsWeb &&
+              defaultTargetPlatform == TargetPlatform.android &&
+              locator.isRegistered<SettingsService>() &&
+              locator<SettingsService>().isAndroidTagsAtBottom)
+          ? 72.0
+          : null;
+      final displayTarget = displayFolderName(folderName);
+
+      if ((result.isSuccess || result.isPartial) && mounted) {
+        final movedCount = result.totalMoved;
+        final msgText = result.isPartial
+            ? 'Moved $movedCount ${movedCount == 1 ? "file" : "files"} to $displayTarget (${result.totalFailed} failed)'
+            : 'Moved $movedCount ${movedCount == 1 ? "file" : "files"} to $displayTarget';
         locator<NotificationService>().showSnackBar(
-          'Moved $count ${count == 1 ? "file" : "files"} to $folderName',
+          msgText,
+          richMessage: NotificationService.buildBoldUnderlinedSpan(
+            'Moved $movedCount ${movedCount == 1 ? "file" : "files"} to ',
+            displayTarget,
+            suffix: result.isPartial ? ' (${result.totalFailed} failed)' : '',
+          ),
+          bottomOffset: bottomToastOffset,
           actionLabel: 'Undo',
           onAction: () async {
             if (mounted) {
               setState(() {
                 _isMovingFiles = true;
-                _movingFilesStatus = 'Restoring $count ${count == 1 ? "file" : "files"}...';
+                _movingFilesStatus = 'Restoring $movedCount ${movedCount == 1 ? "file" : "files"}...';
               });
             }
             try {
-              final undoSuccess = await _viewModel.undoMoveFiles(filesToMove, folderName, records: result.succeededRecords);
+              final undoSuccess = await _viewModel.undoMoveFiles(
+                filesToMove,
+                folderName,
+                records: result.succeededRecords,
+              );
               if (undoSuccess) {
+                // Preserve selection on Undo: re-enter selection mode and re-select restored images
+                _viewModel.selectRestoredPaths(result.movedSources);
                 locator<NotificationService>().showSnackBar(
-                  'Restored $count ${count == 1 ? "file" : "files"}',
+                  'Restored $movedCount ${movedCount == 1 ? "file" : "files"} from $displayTarget',
+                  richMessage: NotificationService.buildBoldUnderlinedSpan(
+                    'Restored $movedCount ${movedCount == 1 ? "file" : "files"} from ',
+                    displayTarget,
+                  ),
+                  bottomOffset: bottomToastOffset,
                 );
               } else {
                 locator<NotificationService>().showSnackBar(
                   'Failed to undo move',
                   isError: true,
-                );
-              }
-            } finally {
-              if (mounted) {
-                setState(() {
-                  _isMovingFiles = false;
-                  _movingFilesStatus = null;
-                });
-              }
-            }
-          },
-          duration: const Duration(seconds: 6),
-        );
-      } else if (result.isPartial && mounted) {
-        locator<NotificationService>().showSnackBar(
-          'Moved ${result.totalMoved} ${result.totalMoved == 1 ? "file" : "files"} to $folderName (${result.totalFailed} failed)',
-          actionLabel: 'Undo',
-          onAction: () async {
-            if (mounted) {
-              setState(() {
-                _isMovingFiles = true;
-                _movingFilesStatus = 'Restoring ${result.totalMoved} ${result.totalMoved == 1 ? "file" : "files"}...';
-              });
-            }
-            try {
-              final undoSuccess = await _viewModel.undoMoveFiles(filesToMove, folderName, records: result.succeededRecords);
-              if (undoSuccess) {
-                locator<NotificationService>().showSnackBar(
-                  'Restored ${result.totalMoved} ${result.totalMoved == 1 ? "file" : "files"}',
-                );
-              } else {
-                locator<NotificationService>().showSnackBar(
-                  'Failed to undo move',
-                  isError: true,
+                  bottomOffset: bottomToastOffset,
                 );
               }
             } finally {
@@ -2143,6 +2289,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
         locator<NotificationService>().showSnackBar(
           'Failed to move files',
           isError: true,
+          bottomOffset: bottomToastOffset,
         );
       }
     } finally {
@@ -2273,12 +2420,15 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       context,
       title: count == 1 ? 'Delete image?' : 'Delete $count files?',
       message: message,
-      binLabel: Platform.isWindows ? 'Recycle Bin' : 'Bin',
+      binLabel: !kIsWeb && Platform.isWindows ? 'Recycle Bin' : 'Bin',
     );
 
     if (choice == 'bin' && mounted) {
       _exitSelectionMode();
-      final success = await _viewModel.moveToBin(selectedFiles);
+      final success = await _viewModel.moveToBin(
+        selectedFiles,
+        animateDustFade: true,
+      );
       if (success) {
         final settings = locator<SettingsService>();
         final isOtherPc = !kIsWeb && (defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.macOS);
@@ -2306,7 +2456,10 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       }
     } else if (choice == 'permanent' && mounted) {
       _exitSelectionMode();
-      final success = await _viewModel.deleteFilesPermanently(selectedFiles);
+      final success = await _viewModel.deleteFilesPermanently(
+        selectedFiles,
+        animateDustFade: true,
+      );
       if (success) {
         locator<NotificationService>().showSnackBar(
           'Permanently deleted $count ${count == 1 ? "file" : "files"}',
@@ -2535,6 +2688,7 @@ class _GalleryItem extends StatefulWidget {
   final ThumbnailManager thumbnailManager;
   final bool isSelectionMode;
   final bool isSelected;
+  final DustFadeKind? dustFadeKind;
   final VoidCallback? onSelectionTap;
   final VoidCallback? onOpenPreview;
   final VoidCallback? onLongPress;
@@ -2547,6 +2701,7 @@ class _GalleryItem extends StatefulWidget {
     required this.thumbnailManager,
     this.isSelectionMode = false,
     this.isSelected = false,
+    this.dustFadeKind,
     this.onSelectionTap,
     this.onOpenPreview,
     this.onLongPress,
@@ -2562,6 +2717,10 @@ class _GalleryItemState extends State<_GalleryItem> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.dustFadeKind != null) {
+      return _DustFadeSkeletonTile(kind: widget.dustFadeKind!);
+    }
+
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bool activeSelection = widget.isSelectionMode && widget.isSelected;
@@ -2727,42 +2886,43 @@ class _GalleryThumbnailState extends State<_GalleryThumbnail> {
   }
 
   void _loadThumbnail() {
+    final requestedPath = widget.path;
     if (kIsWeb) {
-      final cachedUrl = WebImageUtils.getCachedThumbnailUrl(widget.path);
+      final cachedUrl = WebImageUtils.getCachedThumbnailUrl(requestedPath);
       if (cachedUrl != null) {
         _webUrl = cachedUrl;
         _isError = false;
         return;
       }
       _isError = false;
-      WebImageUtils.getThumbnail(widget.path).then((url) {
-        if (!mounted) return;
+      WebImageUtils.getThumbnail(requestedPath).then((url) {
+        if (!mounted || widget.path != requestedPath) return;
         setState(() {
           _webUrl = url;
           _isError = (url == null);
         });
       }).catchError((_) {
-        if (!mounted) return;
+        if (!mounted || widget.path != requestedPath) return;
         setState(() {
           _isError = true;
         });
       });
-    } else if (Platform.isWindows || widget.path.startsWith('content://')) {
-      final cachedBytes = widget.thumbnailManager.getCachedThumbnail(widget.path);
+    } else if (Platform.isWindows || requestedPath.startsWith('content://')) {
+      final cachedBytes = widget.thumbnailManager.getCachedThumbnail(requestedPath);
       if (cachedBytes != null) {
         _nativeBytes = cachedBytes;
         _isError = false;
         return;
       }
       _isError = false;
-      widget.thumbnailManager.getThumbnail(widget.path).then((bytes) {
-        if (!mounted) return;
+      widget.thumbnailManager.getThumbnail(requestedPath).then((bytes) {
+        if (!mounted || widget.path != requestedPath) return;
         setState(() {
           _nativeBytes = bytes;
           _isError = (bytes == null);
         });
       }).catchError((_) {
-        if (!mounted) return;
+        if (!mounted || widget.path != requestedPath) return;
         setState(() {
           _nativeBytes = null;
           _isError = true;
@@ -2832,6 +2992,8 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
   final void Function(String folder, Offset? position)? onRenameFolder;
   final bool Function(String folder) isFolderEnabled;
   final String? Function(String folder) getFolderTooltip;
+  final bool Function(String folder)? hasSubfolders;
+  final bool showTagsBar;
   final Color backgroundColor;
   final Color borderColor;
   final Color textColor;
@@ -2854,6 +3016,8 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
     this.onRenameFolder,
     required this.isFolderEnabled,
     required this.getFolderTooltip,
+    this.hasSubfolders,
+    this.showTagsBar = true,
     required this.backgroundColor,
     required this.borderColor,
     required this.textColor,
@@ -2861,7 +3025,7 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
     required this.accentColor,
   });
 
-  double get _height => topPadding + 52.0 + 44.0;
+  double get _height => topPadding + 52.0 + (showTagsBar ? 44.0 : 0.0);
 
   @override
   double get minExtent => _height;
@@ -2897,16 +3061,58 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
                   children: [
                     _RoundBackButton(onTap: onExit),
                     const SizedBox(width: 10),
-                    Text(
-                      '$selectedCount selected',
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: textColor,
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '$selectedCount ',
+                            style: TextStyle(
+                              fontFamily: 'JetBrains Mono',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: textColor,
+                            ),
+                          ),
+                          TextSpan(
+                            text: 'selected',
+                            style: TextStyle(
+                              fontFamily: 'JetBrains Mono',
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: mutedColor,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const Spacer(),
+                    Tooltip(
+                      message: 'Queue (Later)',
+                      child: Material(
+                        color: selectedCount > 0
+                            ? kQueueFolderColor.withValues(alpha: 0.16)
+                            : mutedColor.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: selectedCount > 0
+                              ? () => onMoveToFolder(kQueueFolderName)
+                              : null,
+                          child: SizedBox(
+                            width: 34,
+                            height: 34,
+                            child: Icon(
+                              SnapSymbols.folder_outlined,
+                              size: 18,
+                              color: selectedCount > 0
+                                  ? kQueueFolderColor
+                                  : mutedColor.withValues(alpha: 0.4),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     Tooltip(
                       message: 'Create folder',
                       child: Material(
@@ -2955,17 +3161,19 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
               ),
             ),
             // Row 2: Tags horizontal chips bar (full width)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
-              child: _HorizontalChipsBar(
-                subfolders: subfolders,
-                isTagsLoading: isTagsLoading,
-                onMoveToFolder: onMoveToFolder,
-                onRenameFolder: onRenameFolder,
-                isFolderEnabled: isFolderEnabled,
-                getFolderTooltip: getFolderTooltip,
+            if (showTagsBar)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+                child: _HorizontalChipsBar(
+                  subfolders: subfolders,
+                  isTagsLoading: isTagsLoading,
+                  onMoveToFolder: onMoveToFolder,
+                  onRenameFolder: onRenameFolder,
+                  isFolderEnabled: isFolderEnabled,
+                  getFolderTooltip: getFolderTooltip,
+                  hasSubfolders: hasSubfolders,
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -2973,7 +3181,15 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
   }
 
   @override
-  bool shouldRebuild(covariant _UnifiedMobileSelectionHeaderDelegate oldDelegate) => true;
+  bool shouldRebuild(covariant _UnifiedMobileSelectionHeaderDelegate oldDelegate) {
+    return oldDelegate.selectedCount != selectedCount ||
+        oldDelegate.totalFiles != totalFiles ||
+        oldDelegate.isTagsLoading != isTagsLoading ||
+        oldDelegate.topPadding != topPadding ||
+        oldDelegate.showTagsBar != showTagsBar ||
+        oldDelegate.backgroundColor != backgroundColor ||
+        oldDelegate.subfolders != subfolders;
+  }
 }
 
 class _HorizontalChipsBar extends StatefulWidget {
@@ -2983,6 +3199,7 @@ class _HorizontalChipsBar extends StatefulWidget {
   final void Function(String folder, Offset? position)? onRenameFolder;
   final bool Function(String folder) isFolderEnabled;
   final String? Function(String folder) getFolderTooltip;
+  final bool Function(String folder)? hasSubfolders;
 
   const _HorizontalChipsBar({
     required this.subfolders,
@@ -2991,6 +3208,7 @@ class _HorizontalChipsBar extends StatefulWidget {
     this.onRenameFolder,
     required this.isFolderEnabled,
     required this.getFolderTooltip,
+    this.hasSubfolders,
   });
 
   @override
@@ -3105,7 +3323,9 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
               final folder = widget.subfolders[showRoot ? index - 1 : index];
               final isEnabled = widget.isFolderEnabled(folder);
               return _ActionChip(
-                label: folder,
+                label: displayFolderName(folder),
+                isQueue: isQueueFolderName(folder),
+                hasSubfolders: widget.hasSubfolders?.call(folder) ?? false,
                 isEnabled: isEnabled,
                 tooltip: widget.getFolderTooltip(folder),
                 onTap: isEnabled ? () => widget.onMoveToFolder(folder) : null,
@@ -3250,6 +3470,7 @@ class _RightSideSelectionPane extends StatelessWidget {
   final void Function(String folder, Offset? position)? onRenameFolder;
   final bool Function(String folder) isFolderEnabled;
   final String? Function(String folder) getFolderTooltip;
+  final bool Function(String folder)? hasSubfolders;
 
   const _RightSideSelectionPane({
     required this.selectedCount,
@@ -3260,6 +3481,7 @@ class _RightSideSelectionPane extends StatelessWidget {
     this.onRenameFolder,
     required this.isFolderEnabled,
     required this.getFolderTooltip,
+    this.hasSubfolders,
   });
 
   @override
@@ -3271,8 +3493,8 @@ class _RightSideSelectionPane extends StatelessWidget {
       child: BackdropFilter(
         filter: AppBlur.filter(sigmaX: 24, sigmaY: 24)!,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOutCubic,
+          duration: const Duration(milliseconds: 280),
+          curve: AppSprings.spatialDefaultCurve,
           width: 280,
           decoration: BoxDecoration(
             color: AppBlur.getBackgroundColor((isDark ? sc.surfaceElevated : Colors.white).withValues(alpha: 0.85)),
@@ -3291,19 +3513,67 @@ class _RightSideSelectionPane extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      '$selectedCount selected',
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? Colors.white : Colors.black,
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '$selectedCount ',
+                            style: TextStyle(
+                              fontFamily: 'JetBrains Mono',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? Colors.white : Colors.black,
+                            ),
+                          ),
+                          TextSpan(
+                            text: 'selected',
+                            style: TextStyle(
+                              fontFamily: 'JetBrains Mono',
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: sc.muted,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 12),
-                    _CreateFolderButton(
-                      onTap: onCreateFolder,
-                      fullWidth: true,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _CreateFolderButton(
+                            onTap: onCreateFolder,
+                            fullWidth: true,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Tooltip(
+                          message: 'Queue (Later)',
+                          child: Material(
+                            color: selectedCount > 0
+                                ? kQueueFolderColor.withValues(alpha: 0.16)
+                                : sc.muted.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(10),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: selectedCount > 0
+                                  ? () => onMoveToFolder(kQueueFolderName)
+                                  : null,
+                              child: SizedBox(
+                                width: 42,
+                                height: 38,
+                                child: Icon(
+                                  SnapSymbols.folder_outlined,
+                                  size: 19,
+                                  color: selectedCount > 0
+                                      ? kQueueFolderColor
+                                      : sc.muted.withValues(alpha: 0.4),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -3363,7 +3633,9 @@ class _RightSideSelectionPane extends StatelessWidget {
                               final folder = subfolders[showRoot ? index - 1 : index];
                               final isEnabled = isFolderEnabled(folder);
                               return _ActionChip(
-                                label: folder,
+                                label: displayFolderName(folder),
+                                isQueue: isQueueFolderName(folder),
+                                hasSubfolders: hasSubfolders?.call(folder) ?? false,
                                 isEnabled: isEnabled,
                                 tooltip: getFolderTooltip(folder),
                                 onTap: isEnabled ? () => onMoveToFolder(folder) : null,
@@ -3630,6 +3902,8 @@ class _ActionChip extends StatefulWidget {
   final String label;
   final VoidCallback? onTap;
   final bool isRoot;
+  final bool isQueue;
+  final bool hasSubfolders;
   final bool isEnabled;
   final String? tooltip;
   final void Function(Offset?)? onRename;
@@ -3638,6 +3912,8 @@ class _ActionChip extends StatefulWidget {
     required this.label,
     required this.onTap,
     this.isRoot = false,
+    this.isQueue = false,
+    this.hasSubfolders = false,
     this.isEnabled = true,
     this.tooltip,
     this.onRename,
@@ -3649,10 +3925,31 @@ class _ActionChip extends StatefulWidget {
 
 class _ActionChipState extends State<_ActionChip> {
   bool _isHovered = false;
+  bool _showClickedTick = false;
+  Timer? _tickTimer;
+
+  @override
+  void dispose() {
+    _tickTimer?.cancel();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    if (locator.isRegistered<FeedbackService>()) {
+      unawaited(locator<FeedbackService>().onTagClick());
+    }
+    _tickTimer?.cancel();
+    setState(() => _showClickedTick = true);
+    _tickTimer = Timer(const Duration(milliseconds: 700), () {
+      if (mounted) setState(() => _showClickedTick = false);
+    });
+    widget.onTap?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isPcOrWeb = kIsWeb || defaultTargetPlatform != TargetPlatform.android;
     final bool isEnabled = widget.isEnabled && widget.onTap != null;
 
     final Color defaultBg;
@@ -3699,10 +3996,15 @@ class _ActionChipState extends State<_ActionChip> {
       onExit: (_) {
         if (isEnabled) setState(() => _isHovered = false);
       },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(6),
+        child: AnimatedScale(
+          scale: _isHovered && isEnabled ? 1.03 : 1.0,
+          duration: const Duration(milliseconds: 220),
+          curve: AppSprings.spatialFastCurve,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: AppSprings.spatialFastCurve,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6),
           border: Border.all(
             color: _isHovered ? hoverBorder : defaultBorder,
           ),
@@ -3723,8 +4025,8 @@ class _ActionChipState extends State<_ActionChip> {
           borderRadius: BorderRadius.circular(6),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: isEnabled ? widget.onTap : null,
-            onLongPress: (!widget.isRoot && widget.onRename != null)
+            onTap: isEnabled ? _handleTap : null,
+            onLongPress: (!isPcOrWeb && !widget.isRoot && widget.onRename != null)
                 ? () {
                     final box = context.findRenderObject() as RenderBox?;
                     final offset = box?.localToGlobal(Offset(0, box.size.height + 6));
@@ -3735,7 +4037,7 @@ class _ActionChipState extends State<_ActionChip> {
             highlightColor: const Color(0xFFf89838).withValues(alpha: 0.18),
             hoverColor: Colors.transparent,
             child: GestureDetector(
-              onSecondaryTapUp: (!widget.isRoot && widget.onRename != null)
+              onSecondaryTapUp: (isPcOrWeb && !widget.isRoot && widget.onRename != null)
                   ? (details) => widget.onRename!(details.globalPosition)
                   : null,
               child: Padding(
@@ -3745,9 +4047,13 @@ class _ActionChipState extends State<_ActionChip> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      widget.isRoot ? SnapSymbols.home_outlined : SnapSymbols.folder_outlined,
+                      widget.isRoot
+                          ? SnapSymbols.home_outlined
+                          : (widget.isQueue ? SnapSymbols.folder : SnapSymbols.folder_outlined),
                       size: 14,
-                      color: contentColor,
+                      color: widget.isQueue
+                          ? (isEnabled ? kQueueFolderColor : kQueueFolderColor.withValues(alpha: 0.35))
+                          : contentColor,
                     ),
                     const SizedBox(width: 6),
                     Flexible(
@@ -3763,11 +4069,38 @@ class _ActionChipState extends State<_ActionChip> {
                         ),
                       ),
                     ),
+                    if (_showClickedTick) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 14,
+                        height: 14,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF3B82F6),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          SnapSymbols.check,
+                          size: 10,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ] else if (widget.hasSubfolders) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFF59E0B),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
           ),
+        ),
         ),
       ),
     );
@@ -3923,6 +4256,86 @@ class _ErrorPlaceholder extends StatelessWidget {
     return Container(
       color: sc.surfaceMuted,
       child: Center(child: Icon(SnapSymbols.broken_image, color: sc.muted)),
+    );
+  }
+}
+
+/// 1-second tonal skeleton dust-fade shown when moved/deleted tiles settle.
+class _DustFadeSkeletonTile extends StatefulWidget {
+  final DustFadeKind kind;
+
+  const _DustFadeSkeletonTile({required this.kind});
+
+  @override
+  State<_DustFadeSkeletonTile> createState() => _DustFadeSkeletonTileState();
+}
+
+class _DustFadeSkeletonTileState extends State<_DustFadeSkeletonTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isMove = widget.kind == DustFadeKind.move;
+    final colors = isMove
+        ? const [Color(0xFFDCFCE7), Color(0xFF4ADE80), Color(0xFF16A34A)]
+        : const [Color(0xFFFFE4E6), Color(0xFFFB7185), Color(0xFFE11D48)];
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = _controller.value;
+        final fade = (1.0 - Curves.easeInCubic.transform(t)).clamp(0.0, 1.0);
+        final scale = 1.0 - (0.10 * AppSprings.spatialDefaultCurve.transform(t));
+        return Transform.scale(
+          scale: scale,
+          child: Opacity(
+            opacity: fade,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                gradient: LinearGradient(
+                  begin: Alignment(-1.0 + (t * 2.0), -1.0),
+                  end: Alignment(1.0 + (t * 2.0), 1.0),
+                  colors: [
+                    colors[0].withValues(alpha: 0.45),
+                    colors[1].withValues(alpha: 0.55),
+                    colors[2].withValues(alpha: 0.35),
+                  ],
+                ),
+                border: Border.all(
+                  color: colors[2].withValues(alpha: 0.45),
+                  width: 1,
+                ),
+              ),
+              child: Center(
+                child: Icon(
+                  isMove
+                      ? SnapSymbols.drive_file_move_outlined
+                      : SnapSymbols.delete_outline_rounded,
+                  size: 24,
+                  color: colors[2].withValues(alpha: 0.85),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

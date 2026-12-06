@@ -11,6 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../core/app_constants.dart';
 import '../core/locator.dart';
+import '../core/queue_utils.dart';
+import '../services/feedback_service.dart';
 import '../core/system_ui_util.dart';
 import '../models/folder_node.dart';
 import '../models/move_transaction.dart';
@@ -20,6 +22,7 @@ import '../services/notification_service.dart';
 import '../services/settings_service.dart';
 import '../services/share/share_service.dart';
 import '../theme/app_blur.dart';
+import '../theme/app_springs.dart';
 import '../theme/app_theme.dart';
 import '../theme/snap_symbols.dart';
 import '../viewmodels/gallery_view_model.dart';
@@ -125,6 +128,14 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
       _updateTagsScrollIndicators();
       _preloadAdjacent(_currentIndex);
     });
+
+    if (widget.directoryPath != null && widget.directoryPath!.isNotEmpty) {
+      locator<FileService>().getFolderTree(widget.directoryPath!).then((tree) {
+        if (mounted && tree != null) {
+          setState(() => _cachedFolderTree = tree);
+        }
+      });
+    }
 
     if (widget.directoryPath != null && widget.directoryPath!.isNotEmpty) {
       _loadSubfolders();
@@ -311,6 +322,18 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     }
   }
 
+  Future<void> _openWithCurrentImage() async {
+    if (_files.isEmpty) return;
+    final currentPath = _files[_currentIndex];
+    final ok = await locator<FileService>().openImageWith(currentPath);
+    if (!ok && mounted) {
+      locator<NotificationService>().showSnackBar(
+        'No app available to open this image',
+        isError: true,
+      );
+    }
+  }
+
   Future<void> _showPreviewMoreMenu(BuildContext context) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     await showGeneralDialog<void>(
@@ -387,6 +410,16 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                             _shareCurrentImage();
                           },
                         ),
+                        if (!kIsWeb)
+                          _PreviewMoreMenuItem(
+                            icon: SnapSymbols.open_in_new,
+                            label: 'Open with',
+                            isDark: isDark,
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              _openWithCurrentImage();
+                            },
+                          ),
                         _PreviewMoreMenuItem(
                           icon: SnapSymbols.print_outlined,
                           label: 'Print',
@@ -536,6 +569,8 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
       },
     );
 
+    controller.dispose();
+
     if (folderName != null && folderName.isNotEmpty) {
       bool success = false;
       if (widget.onFolderCreated != null) {
@@ -544,7 +579,9 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
         success = await locator<FileService>().createSubfolder(widget.directoryPath!, folderName);
       }
 
+      if (!mounted) return;
       if (success) {
+        _cachedFolderTree = null;
         if (!_subfolders.contains(folderName)) {
           setState(() {
             _subfolders.add(folderName);
@@ -864,6 +901,9 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
           anchorNextPath: anchorNextPath,
           fallbackIndex: currentIndex,
         ));
+        if (!isMovingToRoot && locator.isRegistered<SettingsService>()) {
+          unawaited(locator<SettingsService>().incrementFolderFrequency(folderName));
+        }
         _recordMoveFeedback();
         if (_files.isEmpty) {
           Navigator.of(context).pop();
@@ -920,7 +960,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
       context,
       title: 'Delete image?',
       message: message,
-      binLabel: Platform.isWindows ? 'Recycle Bin' : 'Bin',
+      binLabel: !kIsWeb && Platform.isWindows ? 'Recycle Bin' : 'Bin',
     );
 
     if ((choice == 'bin' || choice == 'permanent') && mounted) {
@@ -1167,6 +1207,8 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                 },
               );
 
+              renameController.dispose();
+
               if (newName != null && newName.isNotEmpty && newName != currentFileName) {
                 final renamedPath = await locator<FileService>().renameFile(currentPath, newName);
                 if (renamedPath != null) {
@@ -1273,7 +1315,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                   }
                 } catch (_) {}
 
-                setDialogState(() {});
+                if (ctx.mounted) setDialogState(() {});
                 locator<NotificationService>().showSnackBar('EXIF metadata removed');
               } else {
                 locator<NotificationService>().showSnackBar('Failed to remove EXIF data', isError: true);
@@ -1889,10 +1931,14 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                                                 }
                                                 final tag = _subfolders[showRoot ? index - 1 : index];
                                                 final isEnabled = currentTag == null || currentTag.toLowerCase() != tag.toLowerCase();
+                                                final hasSub = _cachedFolderTree?.findByRelPath(tag)?.hasChildren ?? false;
+                                                final isQueue = isQueueFolderName(tag);
                                                 return _CategoryPillChip(
-                                                  label: tag,
+                                                  label: displayFolderName(tag),
                                                   isEnabled: isEnabled,
-                                                  tooltip: isEnabled ? null : 'This image is already in $tag',
+                                                  isQueue: isQueue,
+                                                  hasSubfolders: hasSub,
+                                                  tooltip: isEnabled ? null : 'This image is already in ${displayFolderName(tag)}',
                                                   onTap: isEnabled ? () => _moveImageToFolder(tag) : null,
                                                   onRename: (pos) => _showTagSubfoldersMenu(context, tag, pos),
                                                 );
@@ -2091,10 +2137,14 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                   }
                   final tag = _subfolders[showRoot ? index - 1 : index];
                   final isEnabled = currentTag == null || currentTag.toLowerCase() != tag.toLowerCase();
+                  final hasSub = _cachedFolderTree?.findByRelPath(tag)?.hasChildren ?? false;
+                  final isQueue = isQueueFolderName(tag);
                   return _CategoryPillChip(
-                    label: tag,
+                    label: displayFolderName(tag),
                     isEnabled: isEnabled,
-                    tooltip: isEnabled ? null : 'This image is already in $tag',
+                    isQueue: isQueue,
+                    hasSubfolders: hasSub,
+                    tooltip: isEnabled ? null : 'This image is already in ${displayFolderName(tag)}',
                     onTap: isEnabled ? () => _moveImageToFolder(tag) : null,
                     onRename: (pos) => _showTagSubfoldersMenu(context, tag, pos),
                   );
@@ -2247,6 +2297,19 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                         icon: SnapSymbols.drive_file_move_outlined,
                         label: 'Move',
                         onTap: _openMoveToTreePicker,
+                      ),
+                    ),
+                    Expanded(
+                      child: _BottomBarAction(
+                        icon: SnapSymbols.folder_outlined,
+                        iconColorOverride:
+                            Theme.of(context).extension<SnapgroveColors>()?.accent ??
+                                const Color(0xFFF59E0B),
+                        label: 'Queue',
+                        onTap: () => _moveImageToFolder(
+                          kQueueFolderName,
+                          skipSubfolderPrompt: true,
+                        ),
                       ),
                     ),
                     Expanded(
@@ -2797,6 +2860,8 @@ class _CategoryPillChip extends StatefulWidget {
   final String label;
   final VoidCallback? onTap;
   final bool isRoot;
+  final bool isQueue;
+  final bool hasSubfolders;
   final bool isEnabled;
   final String? tooltip;
   final void Function(Offset?)? onRename;
@@ -2805,6 +2870,8 @@ class _CategoryPillChip extends StatefulWidget {
     required this.label,
     required this.onTap,
     this.isRoot = false,
+    this.isQueue = false,
+    this.hasSubfolders = false,
     this.isEnabled = true,
     this.tooltip,
     this.onRename,
@@ -2816,9 +2883,30 @@ class _CategoryPillChip extends StatefulWidget {
 
 class _CategoryPillChipState extends State<_CategoryPillChip> {
   bool _isHovered = false;
+  bool _showClickedTick = false;
+  Timer? _tickTimer;
+
+  @override
+  void dispose() {
+    _tickTimer?.cancel();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    if (locator.isRegistered<FeedbackService>()) {
+      unawaited(locator<FeedbackService>().onTagClick());
+    }
+    _tickTimer?.cancel();
+    setState(() => _showClickedTick = true);
+    _tickTimer = Timer(const Duration(milliseconds: 700), () {
+      if (mounted) setState(() => _showClickedTick = false);
+    });
+    widget.onTap?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final isPcOrWeb = kIsWeb || defaultTargetPlatform != TargetPlatform.android;
     final bool isEnabled = widget.isEnabled && widget.onTap != null;
     final Color bgColor;
     final Color borderColor;
@@ -2856,21 +2944,26 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
       onExit: (_) {
         if (isEnabled) setState(() => _isHovered = false);
       },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: borderColor,
+      child: AnimatedScale(
+        scale: _isHovered && isEnabled ? 1.03 : 1.0,
+        duration: const Duration(milliseconds: 220),
+        curve: AppSprings.spatialFastCurve,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: AppSprings.spatialFastCurve,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: borderColor,
+            ),
           ),
-        ),
         child: Material(
           color: bgColor,
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: isEnabled ? widget.onTap : null,
-            onLongPress: (!widget.isRoot && widget.onRename != null)
+            onTap: isEnabled ? _handleTap : null,
+            onLongPress: (!isPcOrWeb && !widget.isRoot && widget.onRename != null)
                 ? () {
                     final box = context.findRenderObject() as RenderBox?;
                     final offset = box?.localToGlobal(Offset(0, box.size.height + 6));
@@ -2881,7 +2974,7 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
             highlightColor: const Color(0xFFf89838).withValues(alpha: 0.15),
             hoverColor: Colors.transparent,
             child: GestureDetector(
-              onSecondaryTapUp: (!widget.isRoot && widget.onRename != null)
+              onSecondaryTapUp: (isPcOrWeb && !widget.isRoot && widget.onRename != null)
                   ? (details) => widget.onRename!(details.globalPosition)
                   : null,
               child: Padding(
@@ -2890,9 +2983,13 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      widget.isRoot ? SnapSymbols.home_outlined : SnapSymbols.folder_outlined,
+                      widget.isRoot
+                          ? SnapSymbols.home_outlined
+                          : (widget.isQueue ? SnapSymbols.folder : SnapSymbols.folder_outlined),
                       size: 13,
-                      color: widget.isRoot ? contentColor : (isEnabled ? Colors.white70 : contentColor),
+                      color: widget.isQueue
+                          ? (isEnabled ? kQueueFolderColor : kQueueFolderColor.withValues(alpha: 0.35))
+                          : (widget.isRoot ? contentColor : (isEnabled ? Colors.white70 : contentColor)),
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -2904,11 +3001,38 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
                         color: contentColor,
                       ),
                     ),
+                    if (_showClickedTick) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 14,
+                        height: 14,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF3B82F6),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          SnapSymbols.check,
+                          size: 10,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ] else if (widget.hasSubfolders) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFF59E0B),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
           ),
+        ),
         ),
       ),
     );
