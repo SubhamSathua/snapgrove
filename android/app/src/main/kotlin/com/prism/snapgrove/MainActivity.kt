@@ -3,6 +3,7 @@ package com.prism.snapgrove
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.BatteryManager
@@ -78,10 +79,87 @@ class MainActivity: FlutterFragmentActivity() {
                 } else {
                     result.success(false)
                 }
+            } else if (call.method == "openInFileManager") {
+                val uriStr = call.argument<String>("uri")
+                if (uriStr != null) {
+                    result.success(openInFileManager(uriStr))
+                } else {
+                    result.success(false)
+                }
+            } else if (call.method == "openWith") {
+                val pathStr = call.argument<String>("path")
+                if (pathStr != null) {
+                    result.success(openImageWith(pathStr))
+                } else {
+                    result.success(false)
+                }
             } else {
                 result.notImplemented()
             }
         }
+    }
+
+    private fun openImageWith(pathStr: String): Boolean {
+        return try {
+            val contentUri = if (pathStr.startsWith("content://")) {
+                Uri.parse(pathStr)
+            } else {
+                val file = File(pathStr)
+                if (!file.exists()) return false
+                FileProvider.getUriForFile(
+                    this,
+                    "${applicationContext.packageName}.snapgrove_fileprovider",
+                    file
+                )
+            }
+            val lower = pathStr.lowercase()
+            val mimeType = when {
+                lower.endsWith(".png") -> "image/png"
+                lower.endsWith(".webp") -> "image/webp"
+                lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
+                else -> "image/*"
+            }
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(viewIntent, "Open with").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(chooser)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openInFileManager(uriStr: String): Boolean {
+        val uri = try {
+            Uri.parse(uriStr)
+        } catch (_: Exception) {
+            return false
+        }
+
+        val intents = listOf(
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent(Intent.ACTION_VIEW).apply {
+                data = uri
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
+
+        for (intent in intents) {
+            try {
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+                // Try next fallback
+            }
+        }
+        return false
     }
 
     private fun getThumbnail(uriStr: String, width: Int, height: Int): ByteArray? {

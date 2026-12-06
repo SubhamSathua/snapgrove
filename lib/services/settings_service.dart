@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../core/queue_utils.dart';
 import '../models/folder_node.dart';
 import 'storage_service.dart';
 
@@ -23,6 +24,10 @@ class SettingsService extends ChangeNotifier {
   static const String keyBinPasswordHint = 'bin_password_hint';
   static const String keyBinFirstMoveDone = 'bin_first_move_done';
   static const String keyDebugModeEnabled = 'debug_mode_enabled';
+  static const String keySoundEnabled = 'sound_enabled';
+  static const String keyVibrationEnabled = 'vibration_enabled';
+  static const String keyAndroidTagPosition = 'android_tag_position';
+  static const String keyFolderFrequency = 'folder_frequency';
 
   ThemeMode _themeMode = ThemeMode.system;
   String _folderSortOrder = 'name_asc';
@@ -34,6 +39,10 @@ class SettingsService extends ChangeNotifier {
        defaultTargetPlatform != TargetPlatform.linux &&
        defaultTargetPlatform != TargetPlatform.macOS);
   bool _debugModeEnabled = false;
+  bool _soundEnabled = true;
+  bool _vibrationEnabled = true;
+  String _androidTagPosition = 'top';
+  Map<String, int> _folderFrequency = {};
 
   // PC bin password state
   String? _binPasswordHash;
@@ -55,6 +64,13 @@ class SettingsService extends ChangeNotifier {
   /// Debug mode getters
   bool get isDebugAvailable => kDebugMode;
   bool get debugModeEnabled => kDebugMode && _debugModeEnabled;
+
+  bool get soundEnabled => _soundEnabled;
+  bool get vibrationEnabled => _vibrationEnabled;
+  String get androidTagPosition => _androidTagPosition;
+  bool get isAndroidTagsAtBottom => _androidTagPosition == 'bottom';
+  Map<String, int> get folderFrequency => Map.unmodifiable(_folderFrequency);
+  int getFolderFrequency(String folderKey) => _folderFrequency[folderKey] ?? 0;
 
   /// Whether a PC bin password has been created.
   bool get isBinPasswordSet => _binPasswordHash != null && _binPasswordHash!.isNotEmpty;
@@ -170,6 +186,41 @@ class SettingsService extends ChangeNotifier {
       }
     } catch (_) {}
 
+    try {
+      final savedSound = await _storage.read(storeName, keySoundEnabled);
+      if (savedSound is bool) {
+        _soundEnabled = savedSound;
+      }
+    } catch (_) {}
+
+    try {
+      final savedVibration = await _storage.read(storeName, keyVibrationEnabled);
+      if (savedVibration is bool) {
+        _vibrationEnabled = savedVibration;
+      }
+    } catch (_) {}
+
+    try {
+      final savedTagPos = await _storage.read(storeName, keyAndroidTagPosition);
+      if (savedTagPos == 'top' || savedTagPos == 'bottom') {
+        _androidTagPosition = savedTagPos as String;
+      }
+    } catch (_) {}
+
+    try {
+      final savedFreq = await _storage.read(storeName, keyFolderFrequency);
+      if (savedFreq is String && savedFreq.isNotEmpty) {
+        final decoded = jsonDecode(savedFreq);
+        if (decoded is Map) {
+          _folderFrequency = {
+            for (final entry in decoded.entries)
+              if (entry.key is String && entry.value is num && (entry.value as num) > 0)
+                entry.key as String: (entry.value as num).toInt(),
+          };
+        }
+      }
+    } catch (_) {}
+
     notifyListeners();
   }
 
@@ -178,6 +229,43 @@ class SettingsService extends ChangeNotifier {
     _debugModeEnabled = value;
     notifyListeners();
     await _storage.write(storeName, keyDebugModeEnabled, value);
+  }
+
+  Future<void> setSoundEnabled(bool value) async {
+    if (_soundEnabled == value) return;
+    _soundEnabled = value;
+    notifyListeners();
+    await _storage.write(storeName, keySoundEnabled, value);
+  }
+
+  Future<void> setVibrationEnabled(bool value) async {
+    if (_vibrationEnabled == value) return;
+    _vibrationEnabled = value;
+    notifyListeners();
+    await _storage.write(storeName, keyVibrationEnabled, value);
+  }
+
+  Future<void> setAndroidTagPosition(String position) async {
+    final normalized = position == 'bottom' ? 'bottom' : 'top';
+    if (_androidTagPosition == normalized) return;
+    _androidTagPosition = normalized;
+    notifyListeners();
+    await _storage.write(storeName, keyAndroidTagPosition, normalized);
+  }
+
+  Future<void> incrementFolderFrequency(String folderKey, {int delta = 1}) async {
+    final trimmed = folderKey.trim();
+    if (trimmed.isEmpty || delta <= 0) return;
+    _folderFrequency[trimmed] = (_folderFrequency[trimmed] ?? 0) + delta;
+    notifyListeners();
+    await _storage.write(storeName, keyFolderFrequency, jsonEncode(_folderFrequency));
+  }
+
+  Future<void> resetFolderFrequency() async {
+    if (_folderFrequency.isEmpty) return;
+    _folderFrequency.clear();
+    notifyListeners();
+    await _storage.write(storeName, keyFolderFrequency, '{}');
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -294,11 +382,22 @@ class SettingsService extends ChangeNotifier {
           return da.compareTo(db);
         });
         break;
+      case 'frequent_desc':
+        nodes.sort((a, b) {
+          final fa = getFolderFrequency(a.name);
+          final fb = getFolderFrequency(b.name);
+          final cmp = fb.compareTo(fa);
+          return cmp != 0
+              ? cmp
+              : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+        break;
       case 'name_asc':
       default:
         nodes.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
         break;
     }
+    pinQueueFirst(nodes, (n) => n.name);
   }
 
   static String getFolderSortLabel(String order) {
@@ -313,6 +412,8 @@ class SettingsService extends ChangeNotifier {
         return 'Date (Newest first)';
       case 'date_asc':
         return 'Date (Oldest first)';
+      case 'frequent_desc':
+        return 'Most Frequent';
       case 'name_asc':
       default:
         return 'Name (A to Z)';

@@ -6,6 +6,7 @@ import '../services/notification_service.dart';
 import '../services/share/share_service.dart';
 import '../services/bin_service.dart';
 import '../services/battery_service.dart';
+import '../services/feedback_service.dart';
 import '../viewmodels/app_view_model.dart';
 import '../viewmodels/gallery_view_model.dart';
 import '../viewmodels/bin_view_model.dart';
@@ -27,6 +28,7 @@ Future<void> setupLocator() async {
   locator.registerLazySingleton<ShareService>(() => getShareService());
   locator.registerLazySingleton<BinService>(() => BinService());
   locator.registerLazySingleton<BatteryService>(() => BatteryService());
+  locator.registerLazySingleton<FeedbackService>(() => FeedbackService(locator<SettingsService>()));
 
   // ViewModels
   locator.registerLazySingleton<AppViewModel>(() => AppViewModel(

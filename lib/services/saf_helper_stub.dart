@@ -23,4 +23,7 @@ abstract class SafHelper {
   static Future<bool> createNestedFolder(String parentUri, String folderName) async => false;
   static Future<bool> renameFolderNode(String currentUri, String newName) async => false;
   static Future<bool> deleteFolderNode(String folderUri) async => false;
+  static Future<List<String>> listNonImageFiles(String folderUri) async => [];
+  static Future<bool> openInFileManager(String folderUri) async => false;
+  static Future<bool> openImageWith(String imagePath) async => false;
 }

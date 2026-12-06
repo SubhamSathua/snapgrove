@@ -559,33 +559,29 @@ class BinService {
 
       if (targetDirectory != null && targetDirectory.isNotEmpty) {
         if (targetDirectory.startsWith('content://')) {
-          // Write back using SAF Stream
-          final mime = _getMimeType(originalName);
-          final newFile = await SafStream().writeFileBytes(
-            targetDirectory,
-            originalName,
-            mime,
-            decryptedBytes,
-            overwrite: false,
-          );
-
+          // Resolve target folder URI BEFORE writing so file lands directly in subfolder
+          String destUri = targetDirectory;
           if (folderName.isNotEmpty &&
               folderName != 'Screenshots' &&
               folderName != 'ROOT' &&
               folderName != originParentBreadcrumb) {
             try {
-              final subDoc = await SafUtil().mkdirp(targetDirectory, folderName.split('/'));
-              final newFileUri = newFile.uri.toString();
-              try {
-                await SafUtil().moveTo(newFileUri, false, targetDirectory, subDoc.uri);
-              } catch (_) {
-                try {
-                  await SafUtil().copyTo(newFileUri, false, subDoc.uri);
-                  await SafUtil().delete(newFileUri, false);
-                } catch (_) {}
+              final segs = folderName.split('/').where((s) => s.isNotEmpty).toList();
+              if (segs.isNotEmpty) {
+                final subDoc = await SafUtil().mkdirp(targetDirectory, segs);
+                destUri = subDoc.uri;
               }
             } catch (_) {}
           }
+
+          final mime = _getMimeType(originalName);
+          await SafStream().writeFileBytes(
+            destUri,
+            originalName,
+            mime,
+            decryptedBytes,
+            overwrite: false,
+          );
 
           await file.delete();
           return true;
@@ -602,7 +598,7 @@ class BinService {
             if (!await destDir.exists()) {
               await destDir.create(recursive: true);
             }
-            final destFile = File(p.join(destDir.path, originalName));
+            final destFile = _resolveUniqueDestFile(destDir, originalName);
             await destFile.writeAsBytes(decryptedBytes, flush: true);
             await file.delete();
             return true;
@@ -637,7 +633,7 @@ class BinService {
             if (!await destDir.exists()) {
               await destDir.create(recursive: true);
             }
-            final destFile = File(p.join(destDir.path, originalName));
+            final destFile = _resolveUniqueDestFile(destDir, originalName);
             await destFile.writeAsBytes(decryptedBytes, flush: true);
             await file.delete();
             return true;
@@ -657,7 +653,7 @@ class BinService {
           if (!await destDir.exists()) {
             await destDir.create(recursive: true);
           }
-          final destFile = File(p.join(destDir.path, originalName));
+          final destFile = _resolveUniqueDestFile(destDir, originalName);
           await destFile.writeAsBytes(decryptedBytes, flush: true);
           await file.delete();
           return true;
@@ -763,5 +759,19 @@ class BinService {
       debugPrint('BinService: cleanOldBinFiles error: $e');
       return 0;
     }
+  }
+
+  static File _resolveUniqueDestFile(Directory destDir, String fileName) {
+    File candidate = File(p.join(destDir.path, fileName));
+    if (!candidate.existsSync()) return candidate;
+
+    final ext = p.extension(fileName);
+    final baseName = p.basenameWithoutExtension(fileName);
+    int counter = 1;
+    while (candidate.existsSync()) {
+      candidate = File(p.join(destDir.path, '$baseName ($counter)$ext'));
+      counter++;
+    }
+    return candidate;
   }
 }

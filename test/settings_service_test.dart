@@ -176,6 +176,33 @@ void main() {
       settings.sortFolderNodes(nodes);
       expect(nodes.map((e) => e.name).toList(), equals(['Mango', 'Zebra', 'Apple']));
     });
+
+    test('Persists soundEnabled, vibrationEnabled, androidTagPosition, and folderFrequency', () async {
+      expect(settings.soundEnabled, isTrue);
+      expect(settings.vibrationEnabled, isTrue);
+      expect(settings.androidTagPosition, equals('top'));
+      expect(settings.isAndroidTagsAtBottom, isFalse);
+      expect(settings.folderFrequency, isEmpty);
+
+      await settings.setSoundEnabled(false);
+      await settings.setVibrationEnabled(false);
+      await settings.setAndroidTagPosition('bottom');
+      await settings.incrementFolderFrequency('Work/Receipts', delta: 2);
+      await settings.incrementFolderFrequency('Memes');
+
+      final reloaded = SettingsService(storage);
+      await reloaded.init();
+
+      expect(reloaded.soundEnabled, isFalse);
+      expect(reloaded.vibrationEnabled, isFalse);
+      expect(reloaded.androidTagPosition, equals('bottom'));
+      expect(reloaded.isAndroidTagsAtBottom, isTrue);
+      expect(reloaded.getFolderFrequency('Work/Receipts'), equals(2));
+      expect(reloaded.getFolderFrequency('Memes'), equals(1));
+
+      await reloaded.resetFolderFrequency();
+      expect(reloaded.folderFrequency, isEmpty);
+    });
   });
 
   group('SettingsView Widget Tests', () {

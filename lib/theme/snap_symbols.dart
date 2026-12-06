@@ -221,4 +221,14 @@ abstract final class SnapSymbols {
   static const IconData select_check_box = IconData(0xf1fe, fontFamily: _family);
   static const IconData print = IconData(0xe8ad, fontFamily: _family);
   static const IconData print_outlined = print;
+  static const IconData volume_up = IconData(0xe050, fontFamily: _family);
+  static const IconData vibration = IconData(0xe62d, fontFamily: _family);
+  static const IconData movie = IconData(0xe02c, fontFamily: _family);
+  static const IconData audio_file = IconData(0xeb82, fontFamily: _family);
+  static const IconData picture_as_pdf = IconData(0xe415, fontFamily: _family);
+  static const IconData description = IconData(0xe873, fontFamily: _family);
+  static const IconData folder_zip = IconData(0xeb2c, fontFamily: _family);
+  static const IconData insert_drive_file = IconData(0xe24d, fontFamily: _family);
+  static const IconData animation = IconData(0xe7ab, fontFamily: _family);
+  static const IconData call_merge = IconData(0xe0b6, fontFamily: _family);
 }

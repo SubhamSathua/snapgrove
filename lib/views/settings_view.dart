@@ -7,6 +7,7 @@ import '../services/notification_service.dart';
 import '../services/picker_service.dart';
 import '../services/settings_service.dart';
 import '../theme/app_blur.dart';
+import '../theme/app_springs.dart';
 import '../theme/app_theme.dart';
 import '../theme/snap_symbols.dart';
 import '../viewmodels/app_view_model.dart';
@@ -85,17 +86,11 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
       barrierColor: Colors.black.withValues(
         alpha: Theme.of(context).brightness == Brightness.dark ? 0.45 : 0.25,
       ),
-      transitionDuration: const Duration(milliseconds: 240),
+      transitionDuration: const Duration(milliseconds: 280),
       pageBuilder: (ctx, anim1, anim2) => _CreateBinPasswordDialog(
         settings: _settingsService,
       ),
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        final curve = Curves.easeOutBack.transform(anim1.value);
-        return Transform.scale(
-          scale: 0.9 + 0.1 * curve,
-          child: Opacity(opacity: anim1.value, child: child),
-        );
-      },
+      transitionBuilder: AppSprings.dialogTransitionBuilder,
     ) ?? false;
   }
 
@@ -181,7 +176,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
       barrierColor: Colors.black.withValues(
         alpha: Theme.of(context).brightness == Brightness.dark ? 0.45 : 0.2,
       ),
-      transitionDuration: const Duration(milliseconds: 250),
+      transitionDuration: const Duration(milliseconds: 280),
       pageBuilder: (ctx, anim1, anim2) => ThemeDialog(
         currentTheme: _settingsService.themeMode,
         onThemeChanged: (mode) {
@@ -189,16 +184,155 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
           _appViewModel.setThemeMode(mode);
         },
       ),
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        final curve = Curves.easeOutBack.transform(anim1.value);
-        return Transform.scale(
-          scale: 0.9 + (0.1 * curve),
-          child: Opacity(
-            opacity: anim1.value,
-            child: child,
+      transitionBuilder: AppSprings.dialogTransitionBuilder,
+    );
+  }
+
+  void _showAndroidTagPositionPicker(BuildContext context) {
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final positionOptions = <Map<String, dynamic>>[
+      {
+        'key': 'top',
+        'title': 'Top Header',
+        'subtitle': 'Show folder tags below the top gallery header',
+        'icon': SnapSymbols.keyboard_arrow_up_rounded,
+      },
+      {
+        'key': 'bottom',
+        'title': 'Bottom Bar',
+        'subtitle': 'Merge folder tags into the bottom navigation blur bar',
+        'icon': SnapSymbols.keyboard_arrow_down_rounded,
+      },
+    ];
+
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.25),
+      transitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (ctx, anim1, anim2) {
+        return Center(
+          child: Material(
+            color: Colors.transparent,
+            child: AppBlur(
+              borderRadius: BorderRadius.circular(14),
+              sigmaX: 20,
+              sigmaY: 20,
+              solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+              blurOpacity: 0.85,
+              width: 340,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Tag Bar Position',
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? Colors.white : Colors.black,
+                        ),
+                      ),
+                      IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: Icon(SnapSymbols.close_rounded, size: 20, color: sc.muted),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  for (int i = 0; i < positionOptions.length; i++) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 1,
+                        color: isDark ? const Color(0x14FFFFFF) : const Color(0x0F000000),
+                      ),
+                    Builder(
+                      builder: (_) {
+                        final opt = positionOptions[i];
+                        final isSelected = opt['key'] == _settingsService.androidTagPosition;
+                        return InkWell(
+                          onTap: () {
+                            _settingsService.setAndroidTagPosition(opt['key'] as String);
+                            Navigator.of(ctx).pop();
+                          },
+                          borderRadius: BorderRadius.circular(10),
+                          hoverColor: sc.menuHover,
+                          splashColor: sc.rippleColor,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  opt['icon'] as IconData,
+                                  size: 19,
+                                  color: isSelected ? sc.accent : sc.muted,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        opt['title'] as String,
+                                        style: TextStyle(
+                                          fontFamily: 'JetBrains Mono',
+                                          fontSize: 13,
+                                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                          color: isSelected
+                                              ? sc.accent
+                                              : (isDark ? Colors.white : Colors.black),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        opt['subtitle'] as String,
+                                        style: TextStyle(
+                                          fontFamily: 'Lora',
+                                          fontSize: 11,
+                                          color: sc.muted.withValues(alpha: 0.8),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (isSelected)
+                                  Icon(SnapSymbols.check_rounded, size: 18, color: sc.accent),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         );
       },
+      transitionBuilder: AppSprings.dialogTransitionBuilder,
     );
   }
 
@@ -242,6 +376,12 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
         'title': 'Date (Oldest first)',
         'subtitle': 'Oldest modified folders first',
         'icon': SnapSymbols.history_rounded,
+      },
+      {
+        'key': 'frequent_desc',
+        'title': 'Most Frequent',
+        'subtitle': 'Folders you organize into most often first',
+        'icon': SnapSymbols.star,
       },
     ];
 
@@ -403,6 +543,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     final sc = context.snapgroveColors;
     final isPc = !kIsWeb && (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.macOS);
     final isWindows = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     // Filter checks
     final showTheme = _matchesQuery(['theme', 'dark mode', 'light mode', 'appearance', 'color']);
@@ -410,13 +551,18 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     final showBatterySaver = _matchesQuery(['battery', 'blur', 'battery saver', 'low battery', 'performance', 'power']);
     final showBatterySlider = showBatterySaver;
     final showFolderSort = _matchesQuery(['folder', 'sort', 'folder sort order', 'tags', 'alphabetical', 'items', 'date']);
+    final showAndroidTagPosition = isAndroid &&
+        _matchesQuery(['tag', 'tags', 'position', 'top', 'bottom', 'navigation', 'layout']);
+    final showSound = _matchesQuery(['sound', 'audio', 'music', 'effects', 'feedback']);
+    final showVibration = _matchesQuery(['vibration', 'haptic', 'tactile', 'feedback']);
     final showBinAuth = !isWindows && _matchesQuery(['bin', 'security', 'auth', 'biometric', 'fingerprint', 'password', 'trash', 'lock']);
     final showStorage = _matchesQuery(['storage', 'folder', 'screenshot', 'permanent', 'path', 'browse']);
     final showDebug = kDebugMode && _matchesQuery(['debug', 'developer', 'tools', 'icons', 'diagnostics']);
 
     final hasAppearance = showTheme || showBlur;
     final hasPerformance = showBatterySaver || showBatterySlider;
-    final hasFolders = showFolderSort;
+    final hasFolders = showFolderSort || showAndroidTagPosition;
+    final hasFeedback = showSound || showVibration;
     final hasSecurity = showBinAuth;
     final hasStorage = showStorage;
     final hasDebug = showDebug;
@@ -674,6 +820,73 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                 ),
                                 onTap: () => _showFolderSortPicker(context),
                               ),
+                            if (showFolderSort && showAndroidTagPosition) _buildDivider(isDark),
+                            if (showAndroidTagPosition)
+                              _SettingsTile(
+                                icon: SnapSymbols.label,
+                                title: 'Tag Bar Position',
+                                subtitle: _settingsService.isAndroidTagsAtBottom
+                                    ? 'Bottom bar (merged with navigation)'
+                                    : 'Top header',
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _settingsService.isAndroidTagsAtBottom ? 'Bottom' : 'Top',
+                                      style: TextStyle(
+                                        fontFamily: 'JetBrains Mono',
+                                        fontSize: 12,
+                                        color: sc.muted,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      SnapSymbols.chevron_right_rounded,
+                                      size: 19,
+                                      color: sc.muted,
+                                    ),
+                                  ],
+                                ),
+                                onTap: () => _showAndroidTagPositionPicker(context),
+                              ),
+                          ],
+                        ),
+                      ],
+
+                      // ── SOUND & HAPTICS ─────────────────────────
+                      if (hasFeedback) ...[
+                        _buildSectionHeader('SOUND & HAPTICS', sc),
+                        _buildCardContainer(
+                          isDark: isDark,
+                          sc: sc,
+                          children: [
+                            if (showSound)
+                              _SettingsTile(
+                                icon: SnapSymbols.volume_up,
+                                title: 'Sound Effects',
+                                subtitle: 'Play subtle audio cues on organize actions',
+                                trailing: _buildSwitch(
+                                  value: _settingsService.soundEnabled,
+                                  sc: sc,
+                                  isDark: isDark,
+                                  onChanged: (val) => _settingsService.setSoundEnabled(val),
+                                ),
+                                onTap: () => _settingsService.setSoundEnabled(!_settingsService.soundEnabled),
+                              ),
+                            if (showSound && showVibration) _buildDivider(isDark),
+                            if (showVibration)
+                              _SettingsTile(
+                                icon: SnapSymbols.vibration,
+                                title: 'Vibration',
+                                subtitle: 'Tactile haptic feedback when moving or deleting',
+                                trailing: _buildSwitch(
+                                  value: _settingsService.vibrationEnabled,
+                                  sc: sc,
+                                  isDark: isDark,
+                                  onChanged: (val) => _settingsService.setVibrationEnabled(val),
+                                ),
+                                onTap: () => _settingsService.setVibrationEnabled(!_settingsService.vibrationEnabled),
+                              ),
                           ],
                         ),
                       ],
@@ -830,7 +1043,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                         ),
                       ],
 
-                      if (!hasAppearance && !hasPerformance && !hasFolders && !hasSecurity && !hasStorage && !(kDebugMode && hasDebug))
+                      if (!hasAppearance && !hasPerformance && !hasFolders && !hasFeedback && !hasSecurity && !hasStorage && !(kDebugMode && hasDebug))
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 40),
                           child: Center(
