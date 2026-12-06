@@ -229,6 +229,6 @@ abstract final class SnapSymbols {
   static const IconData description = IconData(0xe873, fontFamily: _family);
   static const IconData folder_zip = IconData(0xeb2c, fontFamily: _family);
   static const IconData insert_drive_file = IconData(0xe24d, fontFamily: _family);
-  static const IconData animation = IconData(0xe7ab, fontFamily: _family);
+  static const IconData animation = image;
   static const IconData call_merge = IconData(0xe0b6, fontFamily: _family);
 }
