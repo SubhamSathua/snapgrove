@@ -210,8 +210,8 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
               sigmaY: 20,
               solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
               blurOpacity: 0.88,
-              width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 340.0),
-              padding: const EdgeInsets.all(20),
+              width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 430.0),
+              padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
                 border: Border.all(color: sc.border),
                 boxShadow: [
@@ -228,42 +228,53 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                 children: [
                   Row(
                     children: [
-                      Icon(SnapSymbols.info_outline, size: 18, color: sc.accent),
-                      const SizedBox(width: 8),
+                      Icon(SnapSymbols.info_outline, size: 19, color: sc.accent),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           'Folder Tap Behavior',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                          style: AppTypography.heading(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w600,
                             color: isDark ? Colors.white : Colors.black,
                           ),
                         ),
                       ),
-                      IconButton(
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        icon: Icon(SnapSymbols.close_rounded, size: 19, color: sc.muted),
-                        onPressed: () => Navigator.of(ctx).pop(),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: sc.iconBg,
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => Navigator.of(ctx).pop(),
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: sc.iconBorder),
+                            ),
+                            child: Icon(SnapSymbols.close_rounded, size: 18, color: sc.muted),
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Text(
                     'Choose whether tapping a folder that contains subfolders opens its subfolder list or moves items immediately:',
-                    style: AppTypography.body(fontSize: 13, color: sc.muted, height: 1.45),
+                    style: AppTypography.body(fontSize: 13.5, color: sc.muted, height: 1.55),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Text(
                     '• Show Subfolder Picker: Display subfolders inside as a Folder Tree so you can select a specific location.\n'
                     '• Move Immediately: Move items straight into the tapped folder. $gestureLabel to see subfolders.',
                     style: AppTypography.body(
-                      fontSize: 12.5,
-                      color: isDark ? Colors.white70 : Colors.black87,
-                      height: 1.5,
+                      fontSize: 13,
+                      color: sc.muted,
+                      height: 1.55,
                     ),
                   ),
                 ],
@@ -280,11 +291,16 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-    final baseBodyStyle = AppTypography.body(fontSize: 11.5, color: sc.muted);
+    final baseBodyStyle = AppTypography.body(
+      fontSize: 13,
+      color: sc.muted,
+      height: 1.55,
+    );
     final boldBodyStyle = AppTypography.body(
-      fontSize: 11.5,
-      fontWeight: FontWeight.w600,
-      color: isDark ? Colors.white : Colors.black,
+      fontSize: 13,
+      fontWeight: FontWeight.w700,
+      color: sc.muted,
+      height: 1.55,
     );
 
     final options = <Map<String, dynamic>>[
@@ -337,8 +353,8 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
               sigmaY: 20,
               solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
               blurOpacity: 0.85,
-              width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 360.0),
-              padding: const EdgeInsets.all(20),
+              width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 430.0),
+              padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
                 border: Border.all(color: sc.border),
                 boxShadow: [
@@ -361,42 +377,53 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                           'Folder Tap Behavior',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                          style: AppTypography.heading(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w600,
                             color: isDark ? Colors.white : Colors.black,
                           ),
                         ),
                       ),
-                      IconButton(
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        icon: Icon(SnapSymbols.close_rounded, size: 20, color: sc.muted),
-                        onPressed: () => Navigator.of(ctx).pop(),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: sc.iconBg,
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => Navigator.of(ctx).pop(),
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: sc.iconBorder),
+                            ),
+                            child: Icon(SnapSymbols.close_rounded, size: 18, color: sc.muted),
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   ...options.map((opt) {
                     final key = opt['key'] as String;
                     final isSelected = _settingsService.tagTapSubfolderAction == key;
                     return Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                         onTap: () {
                           _settingsService.setTagTapSubfolderAction(key);
                           Navigator.of(ctx).pop();
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                          margin: const EdgeInsets.symmetric(vertical: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                          margin: const EdgeInsets.symmetric(vertical: 4),
                           decoration: BoxDecoration(
                             color: isSelected
                                 ? sc.accent.withValues(alpha: 0.1)
                                 : Colors.transparent,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                             border: isSelected
                                 ? Border.all(color: sc.accent.withValues(alpha: 0.35))
                                 : null,
@@ -408,29 +435,30 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                 size: 20,
                                 color: isSelected ? sc.accent : sc.muted,
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 14),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       opt['title'] as String,
-                                      style: TextStyle(
-                                        fontFamily: 'JetBrains Mono',
-                                        fontSize: 13,
-                                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                      style: AppTypography.heading(
+                                        fontSize: 15.5,
+                                        fontWeight: FontWeight.w600,
                                         color: isSelected
                                             ? sc.accent
                                             : (isDark ? Colors.white : Colors.black),
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
+                                    const SizedBox(height: 5),
                                     Text.rich(opt['subtitle'] as TextSpan),
                                   ],
                                 ),
                               ),
-                              if (isSelected)
+                              if (isSelected) ...[
+                                const SizedBox(width: 10),
                                 Icon(SnapSymbols.check_rounded, size: 18, color: sc.accent),
+                              ],
                             ],
                           ),
                         ),
@@ -1486,9 +1514,8 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                 Expanded(
                   child: Text(
                     'Low Battery Threshold',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 13,
+                    style: AppTypography.heading(
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                       color: effectiveColor,
                     ),
@@ -1661,9 +1688,8 @@ class _SettingsTile extends StatelessWidget {
                           title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 13,
+                          style: AppTypography.heading(
+                            fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: isDark ? Colors.white : Colors.black,
                           ),
