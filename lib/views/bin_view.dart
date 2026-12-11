@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'widgets/esc_back_scope.dart';
 import '../core/locator.dart';
 import '../services/bin_service.dart';
 import '../theme/app_theme.dart';
@@ -266,7 +267,17 @@ class _BinViewState extends State<BinView> {
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (context, _) {
-        return Scaffold(
+        return EscBackScope(
+          onBack: _viewModel.isRestoring
+              ? null
+              : () {
+                  if (_viewModel.isSelectionMode) {
+                    _viewModel.clearSelection();
+                  } else {
+                    Navigator.of(context).pop();
+                  }
+                },
+          child: Scaffold(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           appBar: PreferredSize(
             preferredSize: const Size.fromHeight(60),
@@ -387,6 +398,7 @@ class _BinViewState extends State<BinView> {
           bottomNavigationBar: _viewModel.isSelectionMode
               ? _buildSelectionBottomBar(sc, isDark)
               : null,
+        ),
         );
       },
     );

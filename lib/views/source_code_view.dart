@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'widgets/esc_back_scope.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -89,7 +90,8 @@ class _SourceCodeViewState extends State<SourceCodeView> {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Scaffold(
+    return EscBackScope(
+      child: Scaffold(
       backgroundColor: isDark ? Theme.of(context).scaffoldBackgroundColor : const Color(0xFFF9F9FB),
       body: SafeArea(
         child: Column(
@@ -145,6 +147,7 @@ class _SourceCodeViewState extends State<SourceCodeView> {
           ],
         ),
       ),
+    ),
     );
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'widgets/esc_back_scope.dart';
 import '../data/privacy_policy_content.dart';
 import '../theme/app_blur.dart';
 import '../theme/app_theme.dart';
@@ -17,27 +18,29 @@ class PrivacyPolicyView extends StatelessWidget {
     final contentMax =
         width >= 900 ? 760.0 : (width >= 600 ? 640.0 : double.infinity);
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopBar(context, sc, isDark),
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: contentMax),
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: const XmdRenderer(
-                      source: PrivacyPolicyContent.document,
-                      padding: EdgeInsets.fromLTRB(20, 24, 20, 36),
+    return EscBackScope(
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildTopBar(context, sc, isDark),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: contentMax),
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      child: const XmdRenderer(
+                        source: PrivacyPolicyContent.document,
+                        padding: EdgeInsets.fromLTRB(20, 24, 20, 36),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
