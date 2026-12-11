@@ -155,7 +155,7 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
               color: Colors.transparent,
               child: AppBlur(
                 borderRadius: BorderRadius.circular(18),
-                solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
                 blurOpacity: 0.88,
                 sigmaX: 20,
                 sigmaY: 20,

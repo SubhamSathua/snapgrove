@@ -173,7 +173,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     width: menuWidth,
                     decoration: BoxDecoration(
                       color: AppBlur.getBackgroundColor(
-                        (isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.85),
+                        (isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.85),
                       ),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
@@ -341,7 +341,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                 padding: const EdgeInsets.only(top: 52, right: 14),
                 child: AppBlur(
                   borderRadius: BorderRadius.circular(12),
-                  solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                  solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
                   blurOpacity: 0.85,
                   sigmaX: 20,
                   sigmaY: 20,
@@ -526,7 +526,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     padding: const EdgeInsets.only(top: 54, right: 16),
                     child: AppBlur(
                       borderRadius: BorderRadius.circular(14),
-                      solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                      solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
                       blurOpacity: 0.85,
                       sigmaX: 20,
                       sigmaY: 20,
@@ -756,7 +756,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     width: 340,
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.80)),
+                      color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000)),
                       boxShadow: [
@@ -979,7 +979,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     width: 310,
                     padding: const EdgeInsets.all(22),
                     decoration: BoxDecoration(
-                      color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.80)),
+                      color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000)),
                       boxShadow: [
@@ -1127,7 +1127,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                   width: 320,
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.80)),
+                    color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
@@ -1250,7 +1250,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                   width: 320,
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.80)),
+                    color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
@@ -2054,7 +2054,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                       width: 320,
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
-                        color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.80)),
+                        color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
                           color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
@@ -2349,7 +2349,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
             constraints: const BoxConstraints(maxWidth: 380),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: (isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.95),
+              color: (isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.95),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: sc.accent.withValues(alpha: 0.4),
@@ -3631,7 +3631,7 @@ class _RightSideSelectionPane extends StatelessWidget {
                               child: SizedBox(
                                 height: 38,
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -3799,20 +3799,24 @@ class _CreateFolderButtonState extends State<_CreateFolderButton> {
             highlightColor: Colors.black.withValues(alpha: 0.12),
             hoverColor: Colors.transparent,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: Row(
                 mainAxisSize: widget.fullWidth ? MainAxisSize.max : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: const [
-                  Icon(SnapSymbols.create_new_folder, size: 16, color: Color(0xFF000000)),
-                  SizedBox(width: 8),
-                  Text(
-                    'Create Folder',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF000000),
+                  Icon(SnapSymbols.create_new_folder, size: 15, color: Color(0xFF000000)),
+                  SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Create Folder',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF000000),
+                      ),
                     ),
                   ),
                 ],
@@ -4073,8 +4077,8 @@ class _ActionChipState extends State<_ActionChip> {
       }
     } else {
       if (!isEnabled) {
-        defaultBg = isDark ? const Color(0xFF141414).withValues(alpha: 0.4) : const Color(0xFFF0F0F0).withValues(alpha: 0.4);
-        hoverBg = isDark ? const Color(0xFF141414).withValues(alpha: 0.4) : const Color(0xFFF0F0F0).withValues(alpha: 0.4);
+        defaultBg = isDark ? const Color(0xFF0A0A0B).withValues(alpha: 0.4) : const Color(0xFFF0F0F0).withValues(alpha: 0.4);
+        hoverBg = isDark ? const Color(0xFF0A0A0B).withValues(alpha: 0.4) : const Color(0xFFF0F0F0).withValues(alpha: 0.4);
         defaultBorder = isDark ? const Color(0x10FFFFFF) : const Color(0x0C000000);
         hoverBorder = isDark ? const Color(0x10FFFFFF) : const Color(0x0C000000);
         contentColor = (isDark ? Colors.white70 : Colors.black87).withValues(alpha: 0.3);

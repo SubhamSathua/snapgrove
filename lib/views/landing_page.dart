@@ -275,7 +275,7 @@ class _LandingPageState extends State<LandingPage> {
                   child: Container(
                     width: menuWidth,
                     decoration: BoxDecoration(
-                      color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.80)),
+                      color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
                       borderRadius: BorderRadius.circular(14),
                       boxShadow: [
                         BoxShadow(
@@ -881,7 +881,7 @@ class FolderPromptDialog extends StatelessWidget {
               width: screenWidth * 0.92 > 360 ? 360 : screenWidth * 0.92,
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.80)),
+                color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
@@ -1082,7 +1082,7 @@ class _NoScreenLockDialog extends StatelessWidget {
               width: screenWidth * 0.92 > 360 ? 360 : screenWidth * 0.92,
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.85)),
+                color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.85)),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
@@ -1231,7 +1231,7 @@ class _PcBinPasswordPromptDialogState extends State<_PcBinPasswordPromptDialog> 
               width: screenWidth * 0.92 > 380 ? 380 : screenWidth * 0.92,
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.85)),
+                color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.85)),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),

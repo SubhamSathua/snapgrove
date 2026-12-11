@@ -133,7 +133,7 @@ class _DeleteConfirmationContentState
     final borderColor =
         isDark ? const Color(0xFF222222) : const Color(0xFFE4E4E7);
     final hairlineColor =
-        isDark ? const Color(0xFF1E1E1E) : const Color(0xFFE4E4E7);
+        isDark ? const Color(0xFF1E1E22) : const Color(0xFFE4E4E7);
     final rowHairlineColor =
         isDark ? const Color(0xFF161616) : const Color(0xFFF4F4F5);
     final headlineColor = isDark ? const Color(0xFFF5F5F7) : Colors.black;
@@ -325,7 +325,7 @@ class _DeleteConfirmationContentState
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         backgroundColor: isDark
-                            ? const Color(0xFF141414)
+                            ? const Color(0xFF0A0A0B)
                             : const Color(0xFFF4F4F5),
                         foregroundColor: isDark ? Colors.white : Colors.black,
                         side: BorderSide(

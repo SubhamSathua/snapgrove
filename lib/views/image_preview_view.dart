@@ -370,7 +370,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                 child: AppBlur(
                   width: 210,
                   borderRadius: BorderRadius.circular(12),
-                  solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                  solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
                   blurOpacity: 0.88,
                   sigmaX: 20,
                   sigmaY: 20,
@@ -2189,7 +2189,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
             constraints: const BoxConstraints(maxWidth: 380),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: const Color(0xFF1E1E1E).withValues(alpha: 0.95),
+              color: const Color(0xFF0A0A0B).withValues(alpha: 0.95),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: const Color(0xFFf89838).withValues(alpha: 0.4),
@@ -2943,7 +2943,7 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
       }
     } else {
       if (!isEnabled) {
-        bgColor = const Color(0xFF1E1E1E).withValues(alpha: 0.4);
+        bgColor = const Color(0xFF0A0A0B).withValues(alpha: 0.4);
         borderColor = const Color(0x18FFFFFF);
         contentColor = Colors.white.withValues(alpha: 0.3);
       } else {

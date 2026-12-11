@@ -111,7 +111,7 @@ class AppBlur extends StatelessWidget {
             : decoration!.color!;
       } else {
         final isDark = Theme.of(context).brightness == Brightness.dark;
-        final base = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+        final base = isDark ? const Color(0xFF0A0A0B) : Colors.white;
         effectiveColor = blurDisabled ? base : base.withValues(alpha: blurOpacity);
       }
 

@@ -90,7 +90,7 @@ class _SourceCodeViewState extends State<SourceCodeView> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0D0D0D) : const Color(0xFFF9F9FB),
+      backgroundColor: isDark ? Theme.of(context).scaffoldBackgroundColor : const Color(0xFFF9F9FB),
       body: SafeArea(
         child: Column(
           children: [
@@ -105,7 +105,7 @@ class _SourceCodeViewState extends State<SourceCodeView> {
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF141414) : Colors.white,
+                      color: isDark ? const Color(0xFF0A0A0B) : Colors.white,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
@@ -152,7 +152,7 @@ class _SourceCodeViewState extends State<SourceCodeView> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: (isDark ? const Color(0xFF141414) : Colors.white).withValues(alpha: 0.85),
+        color: (isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.85),
         border: Border(
           bottom: BorderSide(
             color: isDark ? const Color(0x1FFFFFFF) : const Color(0x12000000),

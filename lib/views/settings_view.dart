@@ -9,6 +9,7 @@ import '../services/settings_service.dart';
 import '../theme/app_blur.dart';
 import '../theme/app_springs.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/snap_symbols.dart';
 import '../viewmodels/app_view_model.dart';
 import 'theme_dialog.dart';
@@ -599,10 +600,9 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                       const SizedBox(width: 14),
                       Text(
                         'Settings',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
+                        style: AppTypography.heading(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
                           color: isDark ? Colors.white : Colors.black,
                         ),
                       ),
@@ -640,7 +640,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                       color: sc.surfaceElevated,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: isDark ? const Color(0x1FFFFFFF) : const Color(0x14000000),
+                        color: sc.border,
                       ),
                     ),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1097,7 +1097,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
         color: sc.surfaceElevated,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isDark ? const Color(0x1FFFFFFF) : const Color(0x14000000),
+          color: sc.border,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1114,7 +1114,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
       thickness: 1,
       indent: 52,
       endIndent: 12,
-      color: isDark ? const Color(0x14FFFFFF) : const Color(0x0E000000),
+      color: isDark ? const Color(0xFF1A1A1E) : const Color(0x0E000000),
     );
   }
 
@@ -1314,15 +1314,18 @@ class _SettingsTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? Colors.white : Colors.black,
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white : Colors.black,
+                          ),
                         ),
                       ),
                       if (titleSuffix != null) ...[
@@ -1334,8 +1337,7 @@ class _SettingsTile extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     subtitle,
-                    style: TextStyle(
-                      fontFamily: 'Lora',
+                    style: AppTypography.body(
                       fontSize: 12,
                       color: sc.muted,
                     ),

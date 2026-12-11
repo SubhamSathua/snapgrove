@@ -47,7 +47,7 @@ class ThemeDialog extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                       sigmaX: 20,
                       sigmaY: 20,
-                      solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                      solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
                       blurOpacity: 0.80,
                       width: screenWidth * 0.92 > 360 ? 360 : screenWidth * 0.92,
                       padding: const EdgeInsets.all(20),

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/app_constants.dart';
+import '../theme/app_blur.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/snap_symbols.dart';
-import 'privacy_policy_view.dart';
 import 'licenses_view.dart';
+import 'privacy_policy_view.dart';
 import 'source_code_view.dart';
 
 class AboutView extends StatelessWidget {
@@ -22,62 +24,38 @@ class AboutView extends StatelessWidget {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final width = MediaQuery.of(context).size.width;
-    final contentMax = width >= 900 ? 760.0 : (width >= 600 ? 640.0 : double.infinity);
+    final contentMax =
+        width >= 900 ? 760.0 : (width >= 600 ? 640.0 : double.infinity);
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0D0D0D) : const Color(0xFFF9F9FB),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: [
-            // Top Bar
             _buildTopBar(context, sc, isDark),
-
-            // Content Area
             Expanded(
               child: Center(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: contentMax),
                   child: ListView(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 20,
+                    ),
                     physics: const BouncingScrollPhysics(),
                     children: [
-                      // Hero Branding Card
-                      _buildHeroBranding(context, sc, isDark),
+                      _buildHeroBlock(sc, isDark),
+                      const SizedBox(height: 24),
+                      _buildSectionTitle('Core Highlights', isDark),
+                      const SizedBox(height: 10),
+                      _buildHighlightsCard(sc, isDark),
+                      const SizedBox(height: 24),
+                      _buildSectionTitle('Documents & Code', isDark),
+                      const SizedBox(height: 10),
+                      _buildDocumentsCard(context, sc, isDark),
                       const SizedBox(height: 20),
-
-                      // Highlights Title
-                      const Padding(
-                        padding: EdgeInsets.only(left: 4, bottom: 10),
-                        child: Text(
-                          'Core Highlights',
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.1,
-                          ),
-                        ),
-                      ),
-
-                      // Key Feature Cards Grid / Column
-                      ...AppConstants.keyFeatures.map((feat) {
-                        return _buildFeatureCard(
-                          sc: sc,
-                          isDark: isDark,
-                          title: feat.title,
-                          description: feat.description,
-                          icon: feat.icon,
-                        );
-                      }),
-                      const SizedBox(height: 12),
-
-                      // Quick Navigation Section
-                      _buildQuickLinksCard(context, sc, isDark),
-                      const SizedBox(height: 16),
-
-                      // Creator & Credits Card
-                      _buildAuthorCard(sc, isDark),
-                      const SizedBox(height: 32),
+                      _buildFooterCreditCard(sc, isDark),
+                      const SizedBox(height: 28),
                     ],
                   ),
                 ),
@@ -89,321 +67,79 @@ class AboutView extends StatelessWidget {
     );
   }
 
-  Widget _buildTopBar(BuildContext context, SnapgroveColors sc, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: (isDark ? const Color(0xFF141414) : Colors.white).withValues(alpha: 0.85),
-        border: Border(
-          bottom: BorderSide(
-            color: isDark ? const Color(0x1FFFFFFF) : const Color(0x12000000),
+  Widget _buildTopBar(
+    BuildContext context,
+    SnapgroveColors sc,
+    bool isDark,
+  ) {
+    final textPrimary = isDark ? Colors.white : Colors.black;
+    return AppBlur(
+      sigmaX: 12,
+      sigmaY: 12,
+      solidColor: isDark ? const Color(0xFF000000) : Colors.white,
+      borderRadius: BorderRadius.zero,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppBlur.getBackgroundColor(
+            (isDark ? const Color(0xFF000000) : Colors.white)
+                .withValues(alpha: 0.85),
           ),
+          border: Border(bottom: BorderSide(color: sc.hairline)),
         ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF222222) : const Color(0xFFF0F0F0),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: isDark ? const Color(0xFF2E2E2E) : const Color(0xFFE0E0E0),
-              ),
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: () => Navigator.of(context).pop(),
-                splashColor: sc.rippleColor,
-                child: Center(
-                  child: Icon(
-                    SnapSymbols.arrow_back_ios_new,
-                    size: 20,
-                    color: isDark ? Colors.white : Colors.black,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Text(
-              'About Snapgrove',
-              style: TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontSize: 16.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-              ),
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: sc.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: sc.accent.withValues(alpha: 0.3)),
-            ),
-            child: Text(
-              AppConstants.appVersionName,
-              style: TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: sc.accent,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroBranding(BuildContext context, SnapgroveColors sc, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF161616) : Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isDark ? const Color(0x22FFFFFF) : const Color(0x14000000),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.05),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          // App Logo (assets/logo/logo.png - already has corner radius)
-          Image.asset(
-            'assets/logo/logo.png',
-            width: 72,
-            height: 72,
-            errorBuilder: (context, error, stackTrace) => Icon(
-              SnapSymbols.photo_library_outlined,
-              size: 48,
-              color: sc.accent,
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            AppConstants.appName,
-            style: TextStyle(
-              fontFamily: 'JetBrains Mono',
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            AppConstants.appTagline,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'Lora',
-              fontSize: 14,
-              color: isDark ? const Color(0xFFCCCCCC) : const Color(0xFF555555),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _buildBadge(AppConstants.appVersionName, sc, isDark),
-              const SizedBox(width: 8),
-              _buildBadge('Open Source', sc, isDark),
-              const SizedBox(width: 8),
-              _buildBadge(AppConstants.licenseType, sc, isDark),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFeatureCard({
-    required SnapgroveColors sc,
-    required bool isDark,
-    required String title,
-    required String description,
-    required IconData icon,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF161616) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDark ? const Color(0x1FFFFFFF) : const Color(0x10000000),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: sc.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              icon,
-              size: 20,
-              color: sc.accent,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  description,
-                  style: TextStyle(
-                    fontFamily: 'Lora',
-                    fontSize: 12.5,
-                    height: 1.45,
-                    color: isDark ? const Color(0xFFBBBBBB) : const Color(0xFF555555),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuickLinksCard(BuildContext context, SnapgroveColors sc, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF161616) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDark ? const Color(0x1FFFFFFF) : const Color(0x10000000),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Documents & Code',
-            style: TextStyle(
-              fontFamily: 'JetBrains Mono',
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
-          _buildLinkTile(
-            title: 'Privacy Policy',
-            subtitle: '100% offline & local data handling details',
-            icon: SnapSymbols.shield_person,
-            sc: sc,
-            isDark: isDark,
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const PrivacyPolicyView()),
-              );
-            },
-          ),
-          const Divider(height: 12, thickness: 0.5),
-          _buildLinkTile(
-            title: 'Open Source Licenses',
-            subtitle: 'Third-party libraries & license attributions',
-            icon: SnapSymbols.license,
-            sc: sc,
-            isDark: isDark,
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const LicensesView()),
-              );
-            },
-          ),
-          const Divider(height: 12, thickness: 0.5),
-          _buildLinkTile(
-            title: 'Source Code & Architecture',
-            subtitle: 'GitHub repository, clone URLs, and modules',
-            icon: SnapSymbols.code,
-            sc: sc,
-            isDark: isDark,
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const SourceCodeView()),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLinkTile({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required SnapgroveColors sc,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
         child: Row(
           children: [
-            Icon(
-              icon,
-              size: 18,
-              color: isDark ? Colors.white70 : Colors.black87,
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: sc.iconBg,
+                shape: BoxShape.circle,
+                border: Border.all(color: sc.iconBorder),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => Navigator.of(context).pop(),
+                  splashColor: sc.rippleColor,
+                  child: Center(
+                    child: Icon(
+                      SnapSymbols.arrow_back_ios_new,
+                      size: 16,
+                      color: isDark ? const Color(0xFFD4D4D8) : textPrimary,
+                    ),
+                  ),
+                ),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontFamily: 'Lora',
-                      fontSize: 11.5,
-                      color: sc.muted,
-                    ),
-                  ),
-                ],
+              child: Text(
+                'About Snapgrove',
+                style: AppTypography.heading(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w600,
+                  color: textPrimary,
+                  height: 1.1,
+                ),
               ),
             ),
-            Icon(
-              SnapSymbols.chevron_right_rounded,
-              size: 20,
-              color: sc.muted,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: sc.surfaceElevated,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: sc.border),
+              ),
+              child: Text(
+                AppConstants.appVersionName,
+                style: AppTypography.mono(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: sc.accent,
+                ),
+              ),
             ),
           ],
         ),
@@ -411,93 +147,343 @@ class AboutView extends StatelessWidget {
     );
   }
 
-  Widget _buildAuthorCard(SnapgroveColors sc, bool isDark) {
+  Widget _buildHeroBlock(SnapgroveColors sc, bool isDark) {
+    final textPrimary = isDark ? Colors.white : Colors.black;
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF161616) : Colors.white,
+        color: sc.surfaceElevated,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDark ? const Color(0x1FFFFFFF) : const Color(0x10000000),
-        ),
+        border: Border.all(color: sc.border),
       ),
-      child: Row(
+      child: Column(
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
-              color: sc.accent.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: sc.accent.withValues(alpha: 0.3),
-              ),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: isDark ? null : Border.all(color: sc.border),
             ),
-            child: Center(
-              child: Text(
-                'SS',
-                style: TextStyle(
-                  fontFamily: 'JetBrains Mono',
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: sc.accent,
-                ),
+            padding: const EdgeInsets.all(10),
+            child: Image.asset(
+              'assets/images/logo-black.png',
+              fit: BoxFit.contain,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            AppConstants.appName,
+            style: AppTypography.heading(
+              fontSize: 28,
+              fontWeight: FontWeight.w600,
+              color: textPrimary,
+              height: 1.15,
+            ),
+          ),
+          const SizedBox(height: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: Text(
+              AppConstants.appTagline,
+              textAlign: TextAlign.center,
+              style: AppTypography.body(
+                fontSize: 13,
+                color: sc.muted,
+                height: 1.5,
               ),
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Created by Subham Sathua',
-                  style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Crafted with focus on speed, aesthetics, and privacy.',
-                  style: TextStyle(
-                    fontFamily: 'Lora',
-                    fontSize: 12,
-                    color: sc.muted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: 'GitHub Profile',
-            icon: Icon(
-              SnapSymbols.open_in_new,
-              size: 20,
-              color: isDark ? Colors.white : Colors.black,
-            ),
-            onPressed: () => _launchUrl(AppConstants.authorGithub),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _buildMetaPill(AppConstants.appVersionName, sc, isDark),
+              _buildMetaPill('Open Source', sc, isDark),
+              _buildMetaPill(AppConstants.licenseType, sc, isDark),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildBadge(String text, SnapgroveColors sc, bool isDark) {
+  Widget _buildMetaPill(String label, SnapgroveColors sc, bool isDark) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF242424) : const Color(0xFFECECEC),
+        color: sc.surfaceMuted,
         borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: sc.border),
       ),
       child: Text(
-        text,
-        style: TextStyle(
-          fontFamily: 'JetBrains Mono',
-          fontSize: 10.5,
+        label,
+        style: AppTypography.mono(
+          fontSize: 10,
+          color: isDark ? const Color(0xFFA1A1AA) : sc.muted,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title, bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Text(
+        title,
+        style: AppTypography.heading(
+          fontSize: 18,
           fontWeight: FontWeight.w600,
-          color: isDark ? const Color(0xFFDCDCDC) : const Color(0xFF444444),
+          color: isDark ? Colors.white : Colors.black,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHighlightsCard(SnapgroveColors sc, bool isDark) {
+    final textPrimary = isDark ? Colors.white : Colors.black;
+    final features = AppConstants.keyFeatures;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: sc.surfaceElevated,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: sc.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < features.length; i++) ...[
+            if (i > 0) Container(height: 1, color: sc.hairline),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(
+                      features[i].icon,
+                      size: 18,
+                      color: sc.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          features[i].title,
+                          style: AppTypography.body(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          features[i].description,
+                          style: AppTypography.body(
+                            fontSize: 12,
+                            color: sc.muted,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDocumentsCard(
+    BuildContext context,
+    SnapgroveColors sc,
+    bool isDark,
+  ) {
+    return Container(
+      decoration: BoxDecoration(
+        color: sc.surfaceElevated,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: sc.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          _buildDocRow(
+            icon: SnapSymbols.shield_outlined,
+            title: 'Privacy Policy',
+            subtitle: '100% offline & local data handling details',
+            sc: sc,
+            isDark: isDark,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PrivacyPolicyView()),
+            ),
+          ),
+          Container(height: 1, color: sc.hairline),
+          _buildDocRow(
+            icon: SnapSymbols.description,
+            title: 'Open Source Licenses',
+            subtitle: 'Third-party libraries & license attributions',
+            sc: sc,
+            isDark: isDark,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const LicensesView()),
+            ),
+          ),
+          Container(height: 1, color: sc.hairline),
+          _buildDocRow(
+            icon: SnapSymbols.code,
+            title: 'Source Code & Architecture',
+            subtitle: 'GitHub repository, clone URLs, and modules',
+            sc: sc,
+            isDark: isDark,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SourceCodeView()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDocRow({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required SnapgroveColors sc,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    final textPrimary = isDark ? Colors.white : Colors.black;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        hoverColor: sc.surfaceMuted,
+        splashColor: sc.rippleColor,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: sc.muted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: AppTypography.body(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: AppTypography.body(
+                        fontSize: 12,
+                        color: sc.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                SnapSymbols.chevron_right_rounded,
+                size: 18,
+                color: sc.dim,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFooterCreditCard(SnapgroveColors sc, bool isDark) {
+    final textPrimary = isDark ? Colors.white : Colors.black;
+    return Material(
+      color: sc.surfaceElevated,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _launchUrl(AppConstants.authorGithub),
+        hoverColor: sc.surfaceMuted,
+        splashColor: sc.rippleColor,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: sc.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: sc.surfaceMuted,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: sc.border),
+                ),
+                child: Center(
+                  child: Text(
+                    'SS',
+                    style: AppTypography.mono(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: sc.accent,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Created by ${AppConstants.authorName}',
+                      style: AppTypography.mono(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Crafted with focus on speed, aesthetics, and privacy.',
+                      style: AppTypography.body(
+                        fontSize: 12,
+                        color: sc.muted,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                SnapSymbols.open_in_new_rounded,
+                size: 16,
+                color: sc.dim,
+              ),
+            ],
+          ),
         ),
       ),
     );

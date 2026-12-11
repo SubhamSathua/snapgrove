@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:snapgrove/views/widgets/m3_switch.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapgrove/core/locator.dart';
 import 'package:snapgrove/services/battery_service.dart';
@@ -162,7 +163,7 @@ void main() {
 
       expect(settings.debugModeEnabled, isFalse);
 
-      final switchFinder = find.byType(Switch);
+      final switchFinder = find.byType(M3Switch);
       expect(switchFinder, findsOneWidget);
 
       await tester.tap(switchFinder);
