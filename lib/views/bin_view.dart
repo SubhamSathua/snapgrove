@@ -270,7 +270,7 @@ class _BinViewState extends State<BinView> {
           appBar: PreferredSize(
             preferredSize: const Size.fromHeight(60),
             child: AppBar(
-              backgroundColor: isDark ? const Color(0xFF141414) : Colors.white,
+              backgroundColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
               elevation: 0,
               surfaceTintColor: Colors.transparent,
               leading: IconButton(
@@ -591,7 +591,7 @@ class _BinViewState extends State<BinView> {
                     decoration: BoxDecoration(
                       color: isSelected
                           ? (isDark ? Colors.white : Colors.black)
-                          : (isDark ? const Color(0xFF1E1E1E) : const Color(0xFFF3F3F3)),
+                          : (isDark ? const Color(0xFF0A0A0B) : const Color(0xFFF3F3F3)),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color: isSelected
@@ -728,7 +728,7 @@ class _BinViewState extends State<BinView> {
             constraints: const BoxConstraints(maxWidth: 380),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: (isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.95),
+              color: (isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.95),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: sc.accent.withValues(alpha: 0.5),

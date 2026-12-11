@@ -88,7 +88,7 @@ class _PcBinPasswordPromptDialogState extends State<PcBinPasswordPromptDialog> {
             color: Colors.transparent,
             child: AppBlur(
               borderRadius: BorderRadius.circular(14),
-              solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+              solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
               blurOpacity: 0.85,
               sigmaX: 20,
               sigmaY: 20,
@@ -138,7 +138,7 @@ class _PcBinPasswordPromptDialogState extends State<PcBinPasswordPromptDialog> {
                   const SizedBox(height: 18),
                   Container(
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF141414) : const Color(0xFFF7F7F7),
+                      color: isDark ? const Color(0xFF111112) : const Color(0xFFF7F7F7),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: _hasError

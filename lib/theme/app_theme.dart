@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'app_typography.dart';
 
 Color rippleColor(Color bg) {
   return bg.computeLuminance() > 0.5
@@ -11,7 +12,10 @@ Color rippleColor(Color bg) {
 class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
   const SnapgroveColors({
     required this.muted,
+    required this.dim,
+    required this.hairline,
     required this.surfaceMuted,
+    required this.surfaceSubtle,
     required this.surfaceElevated,
     required this.iconBg,
     required this.iconBorder,
@@ -27,7 +31,10 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
   });
 
   final Color muted;
+  final Color dim;
+  final Color hairline;
   final Color surfaceMuted;
+  final Color surfaceSubtle;
   final Color surfaceElevated;
   final Color iconBg;
   final Color iconBorder;
@@ -43,7 +50,10 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
 
   static const light = SnapgroveColors(
     muted: Color(0xFF2e2e2e),
+    dim: Color(0xFF6e6e73),
+    hairline: Color(0x14000000),
     surfaceMuted: Color(0xFFf3f3f3),
+    surfaceSubtle: Color(0xFFf7f7f9),
     surfaceElevated: Color(0xFFffffff),
     iconBg: Color(0xFFefefef),
     iconBorder: Color(0xFFe1e1e1),
@@ -59,12 +69,15 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
   );
 
   static const dark = SnapgroveColors(
-    muted: Color(0xFFc7c7c7),
-    surfaceMuted: Color(0xFF242424),
-    surfaceElevated: Color(0xFF1f1f1f),
-    iconBg: Color(0xFF222222),
-    iconBorder: Color(0xFF2f2f2f),
-    border: Color(0x1fffffff),
+    muted: Color(0xFF8E8E93),
+    dim: Color(0xFF5A5A62),
+    hairline: Color(0xFF1A1A1E),
+    surfaceMuted: Color(0xFF111112),
+    surfaceSubtle: Color(0xFF050506),
+    surfaceElevated: Color(0xFF0A0A0B),
+    iconBg: Color(0xFF0A0A0B),
+    iconBorder: Color(0xFF1E1E22),
+    border: Color(0xFF1E1E22),
     overlay: Color(0x73000000),
     accent: Color(0xFFff2a7b),
     accentDark: Color(0xFFe01966),
@@ -78,7 +91,10 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
   @override
   SnapgroveColors copyWith({
     Color? muted,
+    Color? dim,
+    Color? hairline,
     Color? surfaceMuted,
+    Color? surfaceSubtle,
     Color? surfaceElevated,
     Color? iconBg,
     Color? iconBorder,
@@ -94,7 +110,10 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
   }) {
     return SnapgroveColors(
       muted: muted ?? this.muted,
+      dim: dim ?? this.dim,
+      hairline: hairline ?? this.hairline,
       surfaceMuted: surfaceMuted ?? this.surfaceMuted,
+      surfaceSubtle: surfaceSubtle ?? this.surfaceSubtle,
       surfaceElevated: surfaceElevated ?? this.surfaceElevated,
       iconBg: iconBg ?? this.iconBg,
       iconBorder: iconBorder ?? this.iconBorder,
@@ -115,7 +134,10 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
     if (other is! SnapgroveColors) return this;
     return SnapgroveColors(
       muted: Color.lerp(muted, other.muted, t)!,
+      dim: Color.lerp(dim, other.dim, t)!,
+      hairline: Color.lerp(hairline, other.hairline, t)!,
       surfaceMuted: Color.lerp(surfaceMuted, other.surfaceMuted, t)!,
+      surfaceSubtle: Color.lerp(surfaceSubtle, other.surfaceSubtle, t)!,
       surfaceElevated: Color.lerp(surfaceElevated, other.surfaceElevated, t)!,
       iconBg: Color.lerp(iconBg, other.iconBg, t)!,
       iconBorder: Color.lerp(iconBorder, other.iconBorder, t)!,
@@ -156,7 +178,7 @@ class AppTheme {
           systemNavigationBarIconBrightness: Brightness.dark,
         ),
       ),
-      fontFamily: 'Lora',
+      fontFamily: AppTypography.bodyFont,
       extensions: const [SnapgroveColors.light],
       colorScheme: const ColorScheme.light(
         primary: Color(0xFFd6005b),
@@ -184,7 +206,7 @@ class AppTheme {
           systemNavigationBarIconBrightness: Brightness.light,
         ),
       ),
-      fontFamily: 'Lora',
+      fontFamily: AppTypography.bodyFont,
       extensions: const [SnapgroveColors.dark],
       colorScheme: const ColorScheme.dark(
         primary: Color(0xFFff2a7b),

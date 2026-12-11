@@ -46,7 +46,7 @@ class NotificationService {
             constraints: BoxConstraints(maxWidth: isPc ? 380 : double.infinity),
             child: AppBlur(
               borderRadius: BorderRadius.circular(12),
-              solidColor: isError ? const Color(0xFFC62828) : const Color(0xFF1E1E1E),
+              solidColor: isError ? const Color(0xFFC62828) : const Color(0xFF0A0A0B),
               blurOpacity: 0.82,
               sigmaX: 16,
               sigmaY: 16,

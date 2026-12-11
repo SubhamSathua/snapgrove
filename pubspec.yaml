@@ -82,6 +82,12 @@ flutter:
     - assets/licenses/
 
   fonts:
+    - family: Playfair Display
+      fonts:
+        - asset: assets/fonts/PlayfairDisplay-VariableFont_wght.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-VariableFont_opsz,wght.ttf
     - family: Lora
       fonts:
         - asset: assets/fonts/Lora-VariableFont_wght.ttf
