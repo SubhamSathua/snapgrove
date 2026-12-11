@@ -17,6 +17,7 @@ class FolderTreePickerModal extends StatefulWidget {
   final bool showRootOption;
   final String? title;
   final String? confirmLabel;
+  final int minSelectionCount;
   final ValueChanged<List<String>>? onMultiSelected;
 
   const FolderTreePickerModal({
@@ -29,6 +30,7 @@ class FolderTreePickerModal extends StatefulWidget {
     this.showRootOption = true,
     this.title,
     this.confirmLabel,
+    this.minSelectionCount = 1,
     this.onMultiSelected,
   });
 
@@ -56,6 +58,7 @@ class FolderTreePickerModal extends StatefulWidget {
     required FolderNode? rootNode,
     String title = 'Select Folders to Merge',
     String confirmLabel = 'Merge',
+    int minSelectionCount = 2,
   }) {
     return showModalBottomSheet<List<String>>(
       context: context,
@@ -67,6 +70,7 @@ class FolderTreePickerModal extends StatefulWidget {
         showRootOption: false,
         title: title,
         confirmLabel: confirmLabel,
+        minSelectionCount: minSelectionCount,
         onMultiSelected: (relPaths) => Navigator.of(ctx).pop(relPaths),
       ),
     );
@@ -267,67 +271,95 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                       color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
                     ),
 
-                    // Bottom Actions: Cancel (TextButton) & Move (Tonal button, no outline)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: TextButton.styleFrom(
-                              foregroundColor: sc.muted,
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                    // Bottom Actions: Cancel & Move/Merge
+                    Builder(
+                      builder: (_) {
+                        final dedupedMulti = widget.multiSelect
+                            ? FolderTreePickerModal.deduplicateSelectedRelPaths(
+                                _selectedRelPaths,
+                              )
+                            : const <String>[];
+                        final canConfirmMulti =
+                            dedupedMulti.length >= widget.minSelectionCount;
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                          child: Row(
+                            children: [
+                              if (widget.multiSelect && !canConfirmMulti)
+                                Expanded(
+                                  child: Text(
+                                    'Select at least ${widget.minSelectionCount} folders',
+                                    style: TextStyle(
+                                      fontFamily: 'JetBrains Mono',
+                                      fontSize: 11,
+                                      color: sc.muted,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                )
+                              else
+                                const Spacer(),
+                              TextButton(
+                                onPressed: () => Navigator.of(context).pop(),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: sc.muted,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 10),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Cancel',
+                                  style: TextStyle(
+                                    fontFamily: 'JetBrains Mono',
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
                               ),
-                            ),
-                            child: const Text(
-                              'Cancel',
-                              style: TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13.5,
+                              const SizedBox(width: 8),
+                              FilledButton.tonal(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor:
+                                      sc.accent.withValues(alpha: 0.18),
+                                  foregroundColor: sc.accent,
+                                  disabledBackgroundColor:
+                                      sc.muted.withValues(alpha: 0.10),
+                                  disabledForegroundColor:
+                                      sc.muted.withValues(alpha: 0.4),
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 20, vertical: 10),
+                                ),
+                                onPressed: widget.multiSelect
+                                    ? (canConfirmMulti
+                                        ? () => widget.onMultiSelected
+                                            ?.call(dedupedMulti)
+                                        : null)
+                                    : (_selectedRelPath != null
+                                        ? () => widget.onFolderSelected
+                                            ?.call(_selectedRelPath!)
+                                        : null),
+                                child: Text(
+                                  widget.multiSelect
+                                      ? '${widget.confirmLabel ?? 'Merge'}${dedupedMulti.isNotEmpty ? ' (${dedupedMulti.length})' : ''}'
+                                      : (widget.confirmLabel ?? 'Move'),
+                                  style: const TextStyle(
+                                    fontFamily: 'JetBrains Mono',
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          FilledButton.tonal(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: sc.accent.withValues(alpha: 0.18),
-                              foregroundColor: sc.accent,
-                              disabledBackgroundColor: sc.muted.withValues(alpha: 0.10),
-                              disabledForegroundColor: sc.muted.withValues(alpha: 0.4),
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                            ),
-                            onPressed: widget.multiSelect
-                                ? (_selectedRelPaths.isNotEmpty
-                                    ? () => widget.onMultiSelected?.call(
-                                          FolderTreePickerModal.deduplicateSelectedRelPaths(
-                                            _selectedRelPaths,
-                                          ),
-                                        )
-                                    : null)
-                                : (_selectedRelPath != null
-                                    ? () => widget.onFolderSelected?.call(_selectedRelPath!)
-                                    : null),
-                            child: Text(
-                              widget.multiSelect
-                                  ? '${widget.confirmLabel ?? 'Merge'}${_selectedRelPaths.isNotEmpty ? ' (${_selectedRelPaths.length})' : ''}'
-                                  : (widget.confirmLabel ?? 'Move'),
-                              style: const TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -505,7 +537,9 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
             Icon(
               isRoot
                   ? SnapSymbols.home_outlined
-                  : (hasChildren ? SnapSymbols.folder : SnapSymbols.folder_outlined),
+                  : (isQueue
+                      ? SnapSymbols.snooze
+                      : (hasChildren ? SnapSymbols.folder : SnapSymbols.folder_outlined)),
               size: 18,
               color: folderIconColor,
             ),

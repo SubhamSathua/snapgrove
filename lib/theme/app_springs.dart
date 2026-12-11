@@ -27,10 +27,19 @@ abstract final class AppSprings {
     damping: 80.0,
   );
 
-  static final Curve spatialFastCurve = SpringCurve(spatialFast);
-  static final Curve spatialDefaultCurve = SpringCurve(spatialDefault);
-  static final Curve spatialSlowCurve = SpringCurve(spatialSlow);
-  static final Curve effectsCurve = SpringCurve(effectsDefault);
+  /// Clamped curves safe for BoxDecoration/BoxShadow/Opacity interpolation.
+  static final Curve spatialFastCurve = SpringCurve(spatialFast, clamp: true);
+  static final Curve spatialDefaultCurve =
+      SpringCurve(spatialDefault, clamp: true);
+  static final Curve spatialSlowCurve = SpringCurve(spatialSlow, clamp: true);
+
+  /// Unclamped bouncy curves safe for Transform.scale / AnimatedScale / position.
+  static final Curve spatialFastBouncyCurve =
+      SpringCurve(spatialFast, clamp: false);
+  static final Curve spatialDefaultBouncyCurve =
+      SpringCurve(spatialDefault, clamp: false);
+
+  static final Curve effectsCurve = SpringCurve(effectsDefault, clamp: true);
 
   /// Standard M3-Expressive spring scale + fade dialog transition.
   static Widget dialogTransitionBuilder(
@@ -39,7 +48,7 @@ abstract final class AppSprings {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final scaleVal = spatialDefaultCurve.transform(animation.value);
+    final scaleVal = spatialDefaultBouncyCurve.transform(animation.value);
     final opacityVal = effectsCurve.transform(animation.value).clamp(0.0, 1.0);
     return Transform.scale(
       scale: 0.90 + (0.10 * scaleVal),
@@ -55,9 +64,10 @@ abstract final class AppSprings {
 /// animations, `CurvedAnimation`, and `TweenAnimationBuilder`.
 class SpringCurve extends Curve {
   final SpringDescription spring;
+  final bool clamp;
   late final SpringSimulation _sim;
 
-  SpringCurve(this.spring) {
+  SpringCurve(this.spring, {this.clamp = true}) {
     _sim = SpringSimulation(spring, 0.0, 1.0, 0.0);
   }
 
@@ -66,6 +76,7 @@ class SpringCurve extends Curve {
     if (t <= 0.0) return 0.0;
     if (t >= 1.0) return 1.0;
     // Map normalized [0, 1] progress across a 0.55s spring settling window.
-    return _sim.x(t * 0.55);
+    final val = _sim.x(t * 0.55);
+    return clamp ? val.clamp(0.0, 1.0) : val;
   }
 }
