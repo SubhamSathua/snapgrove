@@ -35,17 +35,13 @@ void main() {
   });
 
   group('Consolidated License Assets Tests', () {
-    test('assets/licenses directory contains all 3 font license files', () {
+    test('assets/licenses directory contains font license files', () {
       final licensesDir = Directory('assets/licenses');
       expect(licensesDir.existsSync(), isTrue);
 
       final materialLicense = File('assets/licenses/LICENSE-MaterialSymbols.txt');
       expect(materialLicense.existsSync(), isTrue);
       expect(materialLicense.readAsStringSync().contains('Apache License'), isTrue);
-
-      final loraLicense = File('assets/licenses/OFL-Lora.txt');
-      expect(loraLicense.existsSync(), isTrue);
-      expect(loraLicense.readAsStringSync().contains('SIL OPEN FONT LICENSE'), isTrue);
 
       final jbLicense = File('assets/licenses/OFL-JetBrains.txt');
       expect(jbLicense.existsSync(), isTrue);
@@ -58,10 +54,11 @@ void main() {
       expect(File('assets/fonts/OFL-JetBrains.txt').existsSync(), isFalse);
     });
 
-    test('openSourcePackages includes Material Symbols, Lora, and JetBrains Mono', () {
+    test('openSourcePackages includes Material Symbols, Playfair Display, Inter, and JetBrains Mono', () {
       final names = AppConstants.openSourcePackages.map((p) => p['name']).toList();
       expect(names, contains('Material Symbols Rounded'));
-      expect(names, contains('Lora Font'));
+      expect(names, contains('Playfair Display Font'));
+      expect(names, contains('Inter Font'));
       expect(names, contains('JetBrains Mono Font'));
     });
   });
@@ -87,11 +84,11 @@ void main() {
 
       expect(find.text('Material Symbols Rounded'), findsOneWidget);
 
-      // Clear search and search for Lora
-      await tester.enterText(find.byType(TextField), 'Lora');
+      // Clear search and search for Playfair Display
+      await tester.enterText(find.byType(TextField), 'Playfair');
       await tester.pumpAndSettle();
 
-      expect(find.text('Lora Font'), findsOneWidget);
+      expect(find.text('Playfair Display Font'), findsOneWidget);
     });
   });
 }

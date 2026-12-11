@@ -212,7 +212,7 @@ class _DeleteConfirmationContentState
               Text(
                 widget.title,
                 style: TextStyle(
-                  fontFamily: 'Lora',
+                  fontFamily: 'Playfair Display',
                   fontSize: isMobile ? 22 : 24,
                   fontWeight: FontWeight.w600,
                   height: 1.18,
@@ -256,7 +256,7 @@ class _DeleteConfirmationContentState
                               style: TextStyle(
                                 fontFamily: 'Playfair Display',
                                 fontFamilyFallback: const [
-                                  'Lora',
+                                  'Playfair Display',
                                   'Georgia',
                                   'serif',
                                 ],

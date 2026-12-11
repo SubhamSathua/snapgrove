@@ -93,7 +93,7 @@ class _NewRiseEmptyStateState extends State<NewRiseEmptyState>
                     'Every screenshot has found its home. Fresh horizon ahead.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontFamily: 'Lora',
+                      fontFamily: 'Playfair Display',
                       fontSize: 14,
                       height: 1.45,
                       color: sc.muted,

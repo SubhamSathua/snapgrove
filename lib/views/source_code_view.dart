@@ -321,7 +321,7 @@ class _SourceCodeViewState extends State<SourceCodeView> {
                 AppConstants.appTagline,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontFamily: 'Lora',
+                  fontFamily: 'Playfair Display',
                   fontSize: 14,
                   color: isDark ? const Color(0xFFCCCCCC) : const Color(0xFF555555),
                 ),

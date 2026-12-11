@@ -150,7 +150,7 @@ class _LicensesViewState extends State<LicensesView> {
                 Text(
                   '${AppConstants.openSourcePackages.length} dependencies listed',
                   style: TextStyle(
-                    fontFamily: 'Lora',
+                    fontFamily: 'Playfair Display',
                     fontSize: 12,
                     color: sc.muted,
                   ),
@@ -213,7 +213,7 @@ class _LicensesViewState extends State<LicensesView> {
               decoration: InputDecoration(
                 hintText: 'Search packages or licenses...',
                 hintStyle: TextStyle(
-                  fontFamily: 'Lora',
+                  fontFamily: 'Playfair Display',
                   fontSize: 13,
                   color: sc.muted.withValues(alpha: 0.8),
                 ),
@@ -336,7 +336,7 @@ class _LicensesViewState extends State<LicensesView> {
                         Text(
                           description,
                           style: TextStyle(
-                            fontFamily: 'Lora',
+                            fontFamily: 'Playfair Display',
                             fontSize: 12.5,
                             color: isDark ? const Color(0xFFBBBBBB) : const Color(0xFF555555),
                           ),
@@ -346,7 +346,7 @@ class _LicensesViewState extends State<LicensesView> {
                           Text(
                             'By $author',
                             style: TextStyle(
-                              fontFamily: 'Lora',
+                              fontFamily: 'Playfair Display',
                               fontSize: 11,
                               color: sc.muted,
                               fontStyle: FontStyle.italic,
@@ -460,7 +460,7 @@ class _LicensesViewState extends State<LicensesView> {
               'Try searching with a different package name or license keyword.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: 'Lora',
+                fontFamily: 'Playfair Display',
                 fontSize: 12.5,
                 color: sc.muted,
               ),
@@ -497,7 +497,7 @@ class _LicensesViewState extends State<LicensesView> {
             'All third-party libraries and fonts remain the property of their respective authors and copyright holders.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: 'Lora',
+              fontFamily: 'Playfair Display',
               fontSize: 11.5,
               color: sc.muted,
             ),

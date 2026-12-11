@@ -1211,7 +1211,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                             Text(
                               'Name your merged folder',
                               style: TextStyle(
-                                fontFamily: 'Lora',
+                                fontFamily: 'Playfair Display',
                                 fontSize: 22,
                                 fontWeight: FontWeight.w600,
                                 color: isDark
@@ -3207,7 +3207,7 @@ class _InfoRow extends StatelessWidget {
           child: Text(
             value,
             style: TextStyle(
-              fontFamily: isMonospace ? 'JetBrains Mono' : 'Lora',
+              fontFamily: isMonospace ? 'JetBrains Mono' : 'Playfair Display',
               fontSize: isMonospace ? 11 : 13,
               color: null,
             ),

@@ -401,13 +401,23 @@ You may obtain a copy of the License at
     http://www.apache.org/licenses/LICENSE-2.0''',
     },
     {
-      'name': 'Lora Font',
+      'name': 'Playfair Display Font',
       'version': 'Variable Font',
       'license': 'OFL-1.1',
-      'author': 'Cyreal',
-      'description': 'Contemporary serif typeface designed for text and digital typography.',
-      'url': 'https://github.com/cyrealtype/Lora-Cyrillic',
-      'text': '''Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name "Lora".
+      'author': 'Claus Eggers Sørensen',
+      'description': 'High-contrast editorial serif typeface used for display headings.',
+      'url': 'https://github.com/clauseggers/Playfair',
+      'text': '''Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair).
+Licensed under the SIL Open Font License, Version 1.1.''',
+    },
+    {
+      'name': 'Inter Font',
+      'version': 'Variable Font',
+      'license': 'OFL-1.1',
+      'author': 'Rasmus Andersson',
+      'description': 'Clean, legible sans-serif typeface crafted for user interfaces and body text.',
+      'url': 'https://github.com/rsms/inter',
+      'text': '''Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter).
 Licensed under the SIL Open Font License, Version 1.1.''',
     },
     {

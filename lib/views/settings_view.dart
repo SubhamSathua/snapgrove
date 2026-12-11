@@ -310,7 +310,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                       Text(
                                         opt['subtitle'] as String,
                                         style: TextStyle(
-                                          fontFamily: 'Lora',
+                                          fontFamily: 'Playfair Display',
                                           fontSize: 11,
                                           color: sc.muted.withValues(alpha: 0.8),
                                         ),
@@ -491,7 +491,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                           Text(
                                             opt['subtitle'] as String,
                                             style: TextStyle(
-                                              fontFamily: 'Lora',
+                                              fontFamily: 'Playfair Display',
                                               fontSize: 11,
                                               color: sc.muted.withValues(alpha: 0.8),
                                             ),
@@ -1588,7 +1588,7 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
               Text(
                 'Set a password to protect deleted screenshots in Bin.',
                 style: TextStyle(
-                  fontFamily: 'Lora',
+                  fontFamily: 'Playfair Display',
                   fontSize: 13,
                   color: sc.muted,
                 ),
