@@ -2525,7 +2525,9 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           crossAxisCount: crossAxisCount,
           crossAxisSpacing: 8,
           mainAxisSpacing: 8,
-          mainAxisExtent: 98,
+          mainAxisExtent:
+              (98 * MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35))
+                  .ceilToDouble(),
         ),
         delegate: SliverChildBuilderDelegate(
           (context, index) {

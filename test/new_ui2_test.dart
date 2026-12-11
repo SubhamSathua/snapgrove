@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snapgrove/core/xmd/xmd_document.dart';
 import 'package:snapgrove/core/xmd/xmd_parser.dart';
 import 'package:snapgrove/data/privacy_policy_content.dart';
+import 'package:snapgrove/services/settings_service.dart';
+import 'package:snapgrove/services/storage_service.dart';
 import 'package:snapgrove/theme/app_theme.dart';
 import 'package:snapgrove/views/about_view.dart';
 import 'package:snapgrove/views/privacy_policy_view.dart';
@@ -113,5 +115,50 @@ final x = 1;
       await tester.pumpAndSettle();
       expect(val, isTrue);
     });
+
+    test('SettingsService fontScalePreset maps normal, medium, large and persists', () async {
+      final storage = _InMemoryStorageService();
+      final service = SettingsService(storage);
+      await service.init();
+      expect(service.fontScalePreset, 'normal');
+      expect(service.fontScaleFactor, 1.0);
+
+      await service.setFontScalePreset('medium');
+      expect(service.fontScalePreset, 'medium');
+      expect(service.fontScaleFactor, 1.10);
+
+      await service.setFontScalePreset('large');
+      expect(service.fontScalePreset, 'large');
+      expect(service.fontScaleFactor, 1.20);
+
+      final reloaded = SettingsService(storage);
+      await reloaded.init();
+      expect(reloaded.fontScalePreset, 'large');
+      expect(reloaded.fontScaleFactor, 1.20);
+    });
   });
+}
+
+class _InMemoryStorageService implements StorageService {
+  final Map<String, dynamic> _data = {};
+  @override
+  Future<void> init() async {}
+  @override
+  Future<ThemeMode> getThemeMode() async => ThemeMode.system;
+  @override
+  Future<void> saveThemeMode(ThemeMode mode) async {}
+  @override
+  Future<String?> getScreenshotDir() async => null;
+  @override
+  Future<void> saveScreenshotDir(String path) async {}
+  @override
+  Future<String?> getPermanentScreenshotDir() async => null;
+  @override
+  Future<void> savePermanentScreenshotDir(String path) async {}
+  @override
+  Future<void> write(String store, String key, dynamic value) async {
+    _data['$store:$key'] = value;
+  }
+  @override
+  Future<dynamic> read(String store, String key) async => _data['$store:$key'];
 }
