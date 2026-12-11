@@ -192,6 +192,8 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
   void _showSubfolderTapInfo(BuildContext context) {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final gestureLabel = isAndroid ? 'Touch and hold' : 'Right-click';
     showGeneralDialog(
       context: context,
       barrierDismissible: true,
@@ -230,7 +232,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Folders with Subfolders',
+                          'Folder Tap Behavior',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -251,13 +253,13 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Choose what happens when you tap a folder button that has other folders inside it:',
+                    'Choose whether tapping a folder that contains subfolders opens its subfolder list or moves items immediately:',
                     style: AppTypography.body(fontSize: 13, color: sc.muted, height: 1.45),
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    '• Show Subfolders: Opens a list of the folders inside so you can pick the exact spot.\n'
-                    '• Move Directly: Moves your photos straight into that folder. You can still right-click (PC/Web) or press and hold (Mobile) anytime to see its subfolders.',
+                    '• Show Subfolder Picker: Display subfolders inside as a Folder Tree so you can select a specific location.\n'
+                    '• Move Immediately: Move items straight into the tapped folder. $gestureLabel to see subfolders.',
                     style: AppTypography.body(
                       fontSize: 12.5,
                       color: isDark ? Colors.white70 : Colors.black87,
@@ -277,18 +279,44 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
   void _showTagTapActionPicker(BuildContext context) {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final baseBodyStyle = AppTypography.body(fontSize: 11.5, color: sc.muted);
+    final boldBodyStyle = AppTypography.body(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+      color: isDark ? Colors.white : Colors.black,
+    );
 
     final options = <Map<String, dynamic>>[
       {
         'key': 'tree',
-        'title': 'Show Subfolders',
-        'subtitle': 'Let me pick a subfolder inside it first',
+        'title': 'Show Subfolder Picker',
+        'subtitle': TextSpan(
+          style: baseBodyStyle,
+          children: [
+            const TextSpan(text: 'Display subfolders inside as a '),
+            TextSpan(text: 'Folder Tree', style: boldBodyStyle),
+            const TextSpan(text: ' so you can select a '),
+            TextSpan(text: 'specific location', style: boldBodyStyle),
+            const TextSpan(text: '.'),
+          ],
+        ),
         'icon': SnapSymbols.snippet_folder_outlined,
       },
       {
         'key': 'move',
-        'title': 'Move Directly',
-        'subtitle': 'Put photos straight into that folder (right-click or hold to see subfolders)',
+        'title': 'Move Immediately',
+        'subtitle': TextSpan(
+          style: baseBodyStyle,
+          children: [
+            const TextSpan(text: 'Move items straight into the tapped folder. '),
+            TextSpan(
+              text: isAndroid ? 'Touch and hold' : 'Right-click',
+              style: boldBodyStyle,
+            ),
+            const TextSpan(text: ' to see subfolders.'),
+          ],
+        ),
         'icon': SnapSymbols.drive_file_move_outlined,
       },
     ];
@@ -309,7 +337,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
               sigmaY: 20,
               solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
               blurOpacity: 0.85,
-              width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 340.0),
+              width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 360.0),
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 border: Border.all(color: sc.border),
@@ -330,7 +358,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                     children: [
                       Expanded(
                         child: Text(
-                          'Folders with Subfolders',
+                          'Folder Tap Behavior',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -397,13 +425,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                       ),
                                     ),
                                     const SizedBox(height: 2),
-                                    Text(
-                                      opt['subtitle'] as String,
-                                      style: AppTypography.body(
-                                        fontSize: 11.5,
-                                        color: sc.muted,
-                                      ),
-                                    ),
+                                    Text.rich(opt['subtitle'] as TextSpan),
                                   ],
                                 ),
                               ),
@@ -1085,7 +1107,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                             if (showTagTapAction)
                               _SettingsTile(
                                 icon: SnapSymbols.snippet_folder_outlined,
-                                title: 'Folders with Subfolders',
+                                title: 'Folder Tap Behavior (if contains subfolder)',
                                 titleSuffix: Tooltip(
                                   message: 'How this works',
                                   child: InkWell(
@@ -1101,15 +1123,13 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                     ),
                                   ),
                                 ),
-                                subtitle: _settingsService.isTagTapShowsTree
-                                    ? 'Ask where inside to move'
-                                    : 'Move straight into folder',
+                                subtitle: 'Choose whether to open subfolders list or move immediately',
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Flexible(
                                       child: Text(
-                                        _settingsService.isTagTapShowsTree ? 'Ask' : 'Direct',
+                                        _settingsService.isTagTapShowsTree ? 'Picker' : 'Move',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -1639,7 +1659,7 @@ class _SettingsTile extends StatelessWidget {
                       Flexible(
                         child: Text(
                           title,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: 'JetBrains Mono',
