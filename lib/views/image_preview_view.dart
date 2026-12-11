@@ -2167,11 +2167,12 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                       .toList();
                   return GridView.builder(
                     padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       mainAxisSpacing: 8,
                       crossAxisSpacing: 8,
-                      childAspectRatio: 2.6,
+                      childAspectRatio:
+                          2.6 / MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35),
                     ),
                     itemCount: wideTags.length + (showRoot ? 1 : 0),
                     itemBuilder: (context, index) {

@@ -190,6 +190,223 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     );
   }
 
+  void _showFontSizePicker(BuildContext context) {
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    const options = <Map<String, String>>[
+      {
+        'key': 'normal',
+        'title': 'Normal',
+        'subtitle': 'Default balanced sizing (1.0×)',
+      },
+      {
+        'key': 'medium',
+        'title': 'Medium',
+        'subtitle': 'Slightly larger text for comfortable reading (1.10×)',
+      },
+      {
+        'key': 'large',
+        'title': 'Large',
+        'subtitle': 'Maximum size across titles, labels, and documents (1.20×)',
+      },
+    ];
+
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.25),
+      transitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (ctx, anim1, anim2) {
+        return ListenableBuilder(
+          listenable: _settingsService,
+          builder: (ctx, _) {
+            final activePreset = _settingsService.fontScalePreset;
+            final previewScale = _settingsService.fontScaleFactor;
+            return Center(
+              child: Material(
+                color: Colors.transparent,
+                child: AppBlur(
+                  borderRadius: BorderRadius.circular(14),
+                  sigmaX: 20,
+                  sigmaY: 20,
+                  solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
+                  blurOpacity: 0.88,
+                  width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 420.0),
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: sc.border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.2),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Text Size',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.heading(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? Colors.white : Colors.black,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Material(
+                            color: sc.iconBg,
+                            borderRadius: BorderRadius.circular(8),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => Navigator.of(ctx).pop(),
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: sc.iconBorder),
+                                ),
+                                child: Icon(
+                                  SnapSymbols.close_rounded,
+                                  size: 18,
+                                  color: sc.muted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      // Live preview box
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: sc.surfaceMuted,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: sc.border),
+                        ),
+                        child: MediaQuery(
+                          data: MediaQuery.of(ctx).copyWith(
+                            textScaler: TextScaler.linear(previewScale),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Preview Heading',
+                                style: AppTypography.heading(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark ? Colors.white : Colors.black,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Organize screenshots effortlessly with comfortable reading.',
+                                style: AppTypography.body(
+                                  fontSize: 13,
+                                  color: sc.muted,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      ...options.map((opt) {
+                        final key = opt['key']!;
+                        final isSelected = activePreset == key;
+                        return Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _settingsService.setFontScalePreset(key),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              margin: const EdgeInsets.symmetric(vertical: 3),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? sc.accent.withValues(alpha: 0.1)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(12),
+                                border: isSelected
+                                    ? Border.all(
+                                        color: sc.accent.withValues(alpha: 0.35),
+                                      )
+                                    : null,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          opt['title']!,
+                                          style: AppTypography.heading(
+                                            fontSize: 15.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: isSelected
+                                                ? sc.accent
+                                                : (isDark
+                                                    ? Colors.white
+                                                    : Colors.black),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          opt['subtitle']!,
+                                          style: AppTypography.body(
+                                            fontSize: 12.5,
+                                            color: sc.muted,
+                                            height: 1.45,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (isSelected) ...[
+                                    const SizedBox(width: 10),
+                                    Icon(
+                                      SnapSymbols.check_rounded,
+                                      size: 18,
+                                      color: sc.accent,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+      transitionBuilder: AppSprings.dialogTransitionBuilder,
+    );
+  }
+
   void _showSubfolderTapInfo(BuildContext context) {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -845,6 +1062,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
 
     // Filter checks
     final showTheme = _matchesQuery(['theme', 'dark mode', 'light mode', 'appearance', 'color']);
+    final showFontSize = _matchesQuery(['font', 'size', 'text', 'scale', 'normal', 'medium', 'large', 'appearance', 'readability']);
     final showBlur = _matchesQuery(['blur', 'effects', 'transparency', 'disable blur', 'performance']);
     final showBatterySaver = _matchesQuery(['battery', 'blur', 'battery saver', 'low battery', 'performance', 'power']);
     final showBatterySlider = showBatterySaver;
@@ -858,7 +1076,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     final showStorage = _matchesQuery(['storage', 'folder', 'screenshot', 'permanent', 'path', 'browse']);
     final showDebug = kDebugMode && _matchesQuery(['debug', 'developer', 'tools', 'icons', 'diagnostics']);
 
-    final hasAppearance = showTheme || showBlur;
+    final hasAppearance = showTheme || showFontSize || showBlur;
     final hasPerformance = showBatterySaver || showBatterySlider;
     final hasFolders = showFolderSort || showTagTapAction || showAndroidTagPosition;
     final hasFeedback = showSound || showVibration;
@@ -1045,7 +1263,40 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                 ),
                                 onTap: () => _showThemePicker(context),
                               ),
-                            if (showTheme && showBlur) _buildDivider(isDark),
+                            if (showTheme && (showFontSize || showBlur)) _buildDivider(isDark),
+                            if (showFontSize)
+                              _SettingsTile(
+                                icon: SnapSymbols.display_settings,
+                                title: 'Text Size',
+                                subtitle: 'Adjust text readability across the app',
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        SettingsService.getFontScaleLabel(
+                                          _settingsService.fontScalePreset,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'JetBrains Mono',
+                                          fontSize: 12,
+                                          color: sc.muted,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      SnapSymbols.chevron_right_rounded,
+                                      size: 19,
+                                      color: sc.muted,
+                                    ),
+                                  ],
+                                ),
+                                onTap: () => _showFontSizePicker(context),
+                              ),
+                            if (showFontSize && showBlur) _buildDivider(isDark),
                             if (showBlur)
                               _SettingsTile(
                                 icon: SnapSymbols.blur_on_rounded,

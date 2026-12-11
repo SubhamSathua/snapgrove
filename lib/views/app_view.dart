@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../viewmodels/app_view_model.dart';
 import '../theme/app_theme.dart';
 import '../services/notification_service.dart';
+import '../services/settings_service.dart';
 import '../core/locator.dart';
 import 'landing_page.dart';
 
@@ -31,7 +32,7 @@ class SnapgroveApp extends StatelessWidget {
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           builder: (context, child) {
-            return AnnotatedRegion<SystemUiOverlayStyle>(
+            final appShell = AnnotatedRegion<SystemUiOverlayStyle>(
               value: SystemUiOverlayStyle(
                 statusBarColor: Colors.transparent,
                 statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
@@ -47,6 +48,24 @@ class SnapgroveApp extends StatelessWidget {
                 curve: Curves.easeInOutQuart,
                 child: child!,
               ),
+            );
+
+            if (!locator.isRegistered<SettingsService>()) {
+              return appShell;
+            }
+            final settings = locator<SettingsService>();
+            return ListenableBuilder(
+              listenable: settings,
+              builder: (ctx, _) {
+                final mq = MediaQuery.of(ctx);
+                final combined = mq.textScaler.scale(1.0) * settings.fontScaleFactor;
+                return MediaQuery(
+                  data: mq.copyWith(
+                    textScaler: TextScaler.linear(combined.clamp(0.85, 1.45)),
+                  ),
+                  child: appShell,
+                );
+              },
             );
           },
           home: Stack(
