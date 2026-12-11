@@ -10,32 +10,42 @@ abstract final class PrivacyPolicyContent {
 @title: Your Data Stays On Your Device
 @icon: shield
 @tags: NO CLOUD · NO TRACKING · NO ACCOUNTS
-@info: Snapgrove is engineered with privacy as a foundational principle. We believe photo and screenshot organizers should never require an internet connection or send telemetry home. Everything happens directly on your machine.
+@info: Snapgrove organizes your screenshots and images directly on your device. It does not require an account, does not upload your files, and does not include ads or analytics.
 
-## [01] Core Philosophy: Offline-First {#offline-first}
+## [01] Local-First Operation {#local-first}
 
-Snapgrove is built from the ground up as a **strictly local-first application**. We believe your screenshots, captures, and personal photos belong exclusively to you. Snapgrove does not collect, transmit, store, or sell any of your media or personal information to external servers.
-
----
-
-## [02] Device Storage & Scoped Access {#device-storage}
-
-Snapgrove requires permission to read and manage selected folders solely to display, organize, move, and categorize your screenshots.
-
-| Android: Snapgrove uses Google's Storage Access Framework (SAF) to request scoped permission only for the directories you explicitly choose.
-
-| Windows & Desktop: Snapgrove reads and writes only inside the folders you pick, without scanning unrelated system directories.
+All image browsing, thumbnail generation, folder sorting, and file moves happen locally on your device. Snapgrove does not collect, transmit, store, or sell your media or personal information to any external server.
 
 ---
 
-## [03] Zero Analytics & Zero Telemetry {#zero-telemetry}
+## [02] Folder Access & Permissions {#folder-access}
 
-Snapgrove contains **no analytics SDKs**, no crash-reporting trackers, and no advertising identifiers. Your preferences (such as theme, grid columns, and haptic feedback) are stored locally on your device.
+Snapgrove only accesses the directories you explicitly select so it can display, move, rename, or delete images inside them.
+
+| Android: Uses Android's Storage Access Framework (SAF) to access only the folders you pick through the system folder picker.
+
+| Windows: Reads and writes only within the folders you choose, and moves deleted items to the Recycle Bin or the app's bin folder.
+
+| Web: Uses the browser File System Access API for the directory handle you grant during your session.
 
 ---
 
-## [04] Open Source Transparency {#open-source}
+## [03] Preferences, Bin Lock & EXIF Cleaning {#preferences-exif}
 
-Snapgrove is open-source software. You can inspect the full codebase, verify how files are handled, or review dependencies on [GitHub](https://github.com/SubhamSathua/Snapgrove).
+App settings (such as theme, grid columns, sort order, sound, and haptic preferences) are saved locally on your device.
+
+If you enable Bin Protection, Android uses your device's system biometrics/PIN prompt, and desktop stores a locally hashed password on your device. When you clean EXIF metadata on an image, the metadata is stripped locally in memory before saving or sharing.
+
+---
+
+## [04] No Telemetry & External Links {#telemetry-links}
+
+Snapgrove includes **no analytics SDKs**, no crash-reporting trackers, and no advertising identifiers. Tapping external links (such as the GitHub repository or license pages) opens your default browser; Snapgrove does not make background network requests.
+
+---
+
+## [05] Open Source {#open-source}
+
+Snapgrove is open-source software under the MIT License. You can inspect the source code and dependencies on [GitHub](https://github.com/SubhamSathua/snapgrove).
 ''';
 }
