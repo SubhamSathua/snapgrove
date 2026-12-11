@@ -189,7 +189,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     );
   }
 
-  void _showParentTagTapInfo(BuildContext context) {
+  void _showSubfolderTapInfo(BuildContext context) {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showGeneralDialog(
@@ -230,7 +230,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Parent Tag Tap',
+                          'Folders with Subfolders',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -251,13 +251,13 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Controls what happens when you tap a folder tag that contains subfolders:',
+                    'Choose what happens when you tap a folder button that has other folders inside it:',
                     style: AppTypography.body(fontSize: 13, color: sc.muted, height: 1.45),
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    '• Show folder tree: Opens a tree scoped to that folder and its subfolders.\n'
-                    '• Move directly: Moves straight into the tapped folder. Right-click (PC/Web) or long-press (Mobile) still opens the subfolder tree.',
+                    '• Show Subfolders: Opens a list of the folders inside so you can pick the exact spot.\n'
+                    '• Move Directly: Moves your photos straight into that folder. You can still right-click (PC/Web) or press and hold (Mobile) anytime to see its subfolders.',
                     style: AppTypography.body(
                       fontSize: 12.5,
                       color: isDark ? Colors.white70 : Colors.black87,
@@ -281,14 +281,14 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     final options = <Map<String, dynamic>>[
       {
         'key': 'tree',
-        'title': 'Show Folder Tree',
-        'subtitle': 'Open the folder tree scoped to that folder and its subfolders',
+        'title': 'Show Subfolders',
+        'subtitle': 'Let me pick a subfolder inside it first',
         'icon': SnapSymbols.snippet_folder_outlined,
       },
       {
         'key': 'move',
         'title': 'Move Directly',
-        'subtitle': 'Move into the tapped folder (right-click / hold still opens tree)',
+        'subtitle': 'Put photos straight into that folder (right-click or hold to see subfolders)',
         'icon': SnapSymbols.drive_file_move_outlined,
       },
     ];
@@ -330,7 +330,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                     children: [
                       Expanded(
                         child: Text(
-                          'Parent Tag Tap',
+                          'Folders with Subfolders',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1085,12 +1085,12 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                             if (showTagTapAction)
                               _SettingsTile(
                                 icon: SnapSymbols.snippet_folder_outlined,
-                                title: 'Parent Tag Tap',
+                                title: 'Folders with Subfolders',
                                 titleSuffix: Tooltip(
-                                  message: 'About Parent Tag Tap',
+                                  message: 'How this works',
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(999),
-                                    onTap: () => _showParentTagTapInfo(context),
+                                    onTap: () => _showSubfolderTapInfo(context),
                                     child: Padding(
                                       padding: const EdgeInsets.all(2),
                                       child: Icon(
@@ -1102,14 +1102,14 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                   ),
                                 ),
                                 subtitle: _settingsService.isTagTapShowsTree
-                                    ? 'Show folder tree for subfolders'
-                                    : 'Move directly to tapped folder',
+                                    ? 'Ask where inside to move'
+                                    : 'Move straight into folder',
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Flexible(
                                       child: Text(
-                                        _settingsService.isTagTapShowsTree ? 'Show tree' : 'Move',
+                                        _settingsService.isTagTapShowsTree ? 'Ask' : 'Direct',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
