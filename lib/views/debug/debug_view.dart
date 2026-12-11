@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../widgets/esc_back_scope.dart';
 import '../../core/locator.dart';
 import '../../services/battery_service.dart';
 import '../../services/settings_service.dart';
@@ -56,7 +57,8 @@ class _DebugViewState extends State<DebugView> {
     final width = MediaQuery.of(context).size.width;
     final contentMax = width >= 900 ? 760.0 : (width >= 600 ? 640.0 : double.infinity);
 
-    return Scaffold(
+    return EscBackScope(
+      child: Scaffold(
       backgroundColor: isDark ? const Color(0xFF0D0D0D) : const Color(0xFFF9F9FB),
       body: SafeArea(
         child: Column(
@@ -171,6 +173,7 @@ class _DebugViewState extends State<DebugView> {
           ],
         ),
       ),
+    ),
     );
   }
 

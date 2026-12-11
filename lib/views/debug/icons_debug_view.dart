@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../widgets/esc_back_scope.dart';
 import 'package:flutter/services.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/snap_symbols.dart';
@@ -1677,8 +1678,9 @@ class _IconsDebugViewState extends State<IconsDebugView> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
+    return EscBackScope(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
         final isPC = constraints.maxWidth >= 900;
 
         if (isPC) {
@@ -1799,6 +1801,7 @@ class _IconsDebugViewState extends State<IconsDebugView> {
           );
         }
       },
+    ),
     );
   }
 }

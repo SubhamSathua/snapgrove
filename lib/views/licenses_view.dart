@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'widgets/esc_back_scope.dart';
 import 'package:flutter/services.dart';
 import '../core/app_constants.dart';
 import '../theme/app_theme.dart';
@@ -53,7 +54,8 @@ class _LicensesViewState extends State<LicensesView> {
       return name.contains(q) || desc.contains(q) || lic.contains(q) || author.contains(q);
     }).toList();
 
-    return Scaffold(
+    return EscBackScope(
+      child: Scaffold(
       backgroundColor: isDark ? const Color(0xFF0D0D0D) : const Color(0xFFF9F9FB),
       body: SafeArea(
         child: SelectionArea(
@@ -91,6 +93,7 @@ class _LicensesViewState extends State<LicensesView> {
           ),
         ),
       ),
+    ),
     );
   }
 

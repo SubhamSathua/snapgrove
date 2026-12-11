@@ -139,16 +139,25 @@ class _M3SwitchState extends State<M3Switch>
                     decoration: BoxDecoration(
                       color: trackColor,
                       borderRadius: BorderRadius.circular(_trackHeight / 2),
-                      border: outlineWidth > 0.05
-                          ? Border.all(
-                              color: outlineColor,
-                              width: outlineWidth,
-                            )
-                          : null,
                     ),
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
+                        if (outlineWidth > 0.05)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius:
+                                      BorderRadius.circular(_trackHeight / 2),
+                                  border: Border.all(
+                                    color: outlineColor,
+                                    width: outlineWidth,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         Positioned(
                           left: thumbLeft,
                           top: thumbTop,

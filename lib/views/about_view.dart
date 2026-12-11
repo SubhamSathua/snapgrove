@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'widgets/esc_back_scope.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/app_constants.dart';
 import '../theme/app_blur.dart';
@@ -27,41 +28,43 @@ class AboutView extends StatelessWidget {
     final contentMax =
         width >= 900 ? 760.0 : (width >= 600 ? 640.0 : double.infinity);
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopBar(context, sc, isDark),
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: contentMax),
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 20,
+    return EscBackScope(
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildTopBar(context, sc, isDark),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: contentMax),
+                    child: ListView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 20,
+                      ),
+                      physics: const BouncingScrollPhysics(),
+                      children: [
+                        _buildHeroBlock(sc, isDark),
+                        const SizedBox(height: 24),
+                        _buildSectionTitle('Core Highlights', isDark),
+                        const SizedBox(height: 10),
+                        _buildHighlightsCard(sc, isDark),
+                        const SizedBox(height: 24),
+                        _buildSectionTitle('Documents & Code', isDark),
+                        const SizedBox(height: 10),
+                        _buildDocumentsCard(context, sc, isDark),
+                        const SizedBox(height: 20),
+                        _buildFooterCreditCard(sc, isDark),
+                        const SizedBox(height: 28),
+                      ],
                     ),
-                    physics: const BouncingScrollPhysics(),
-                    children: [
-                      _buildHeroBlock(sc, isDark),
-                      const SizedBox(height: 24),
-                      _buildSectionTitle('Core Highlights', isDark),
-                      const SizedBox(height: 10),
-                      _buildHighlightsCard(sc, isDark),
-                      const SizedBox(height: 24),
-                      _buildSectionTitle('Documents & Code', isDark),
-                      const SizedBox(height: 10),
-                      _buildDocumentsCard(context, sc, isDark),
-                      const SizedBox(height: 20),
-                      _buildFooterCreditCard(sc, isDark),
-                      const SizedBox(height: 28),
-                    ],
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

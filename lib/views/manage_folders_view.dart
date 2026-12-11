@@ -17,6 +17,7 @@ import '../theme/app_springs.dart';
 import '../theme/app_typography.dart';
 import '../theme/snap_symbols.dart';
 import 'widgets/delete_confirmation_sheet.dart';
+import 'widgets/esc_back_scope.dart';
 import 'widgets/folder_tree_picker_modal.dart';
 import 'image_preview_view.dart';
 
@@ -1605,7 +1606,9 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       locator<SettingsService>().sortFolderNodes(childFolders);
     }
 
-    return PopScope(
+    return EscBackScope(
+      onBack: _navigateBack,
+      child: PopScope(
       canPop: !_isSelectionMode && _navigationStack.length <= 1,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
@@ -1975,6 +1978,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
               )
             : null,
       ),
+    ),
     );
   }
 
@@ -2482,8 +2486,8 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                 }),
                 if (!isLast)
                   FractionallySizedBox(
-                    widthFactor: 0.78,
-                    child: Container(height: 1, color: sc.border),
+                    widthFactor: MediaQuery.sizeOf(context).width >= 600 ? 1.0 : 0.78,
+                    child: Container(height: 1, color: sc.hairline),
                   ),
               ],
             );

@@ -15,6 +15,7 @@ import '../viewmodels/app_view_model.dart';
 import 'theme_dialog.dart';
 import 'debug/debug_view.dart';
 import 'widgets/bin_password_prompt_dialog.dart';
+import 'widgets/esc_back_scope.dart';
 import 'widgets/m3_switch.dart';
 
 class SettingsView extends StatefulWidget {
@@ -865,7 +866,8 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     final hasStorage = showStorage;
     final hasDebug = showDebug;
 
-    return Scaffold(
+    return EscBackScope(
+      child: Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
@@ -1424,6 +1426,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
       ),
     ],
   ),
+),
 ),
 );
   }
