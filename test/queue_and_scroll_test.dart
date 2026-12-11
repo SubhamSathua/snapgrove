@@ -33,9 +33,13 @@ void main() {
     test('detects _queue case-insensitively and formats as Later', () {
       expect(isQueueFolderName('_queue'), isTrue);
       expect(isQueueFolderName('_QUEUE'), isTrue);
+      expect(isQueueFolderName('Queue'), isTrue);
       expect(isQueueFolderName('Work'), isFalse);
-      expect(displayFolderName('_queue'), equals('Later'));
+      expect(displayFolderName('_queue'), equals('Queue'));
+      expect(displayFolderName('Queue'), equals('Queue'));
       expect(displayFolderName('Work'), equals('Work'));
+      expect(resolveExistingQueueFolderName(['Work', '_queue']), equals('_queue'));
+      expect(resolveExistingQueueFolderName(['Work']), equals('Queue'));
     });
 
     test('SettingsService.sortFolderNodes pins _queue at index 0 for all sort orders', () async {

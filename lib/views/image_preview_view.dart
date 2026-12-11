@@ -881,6 +881,9 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
           folderName,
           [currentPath],
         );
+        if (result.totalMoved > 0 && locator.isRegistered<FeedbackService>()) {
+          unawaited(locator<FeedbackService>().onMoveComplete());
+        }
       } else {
         result = MoveResult(succeededRecords: const [], failedSources: [currentPath]);
       }
@@ -990,12 +993,18 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
           success = await widget.onFileDeleted!(currentPath);
         } else {
           success = await locator<FileService>().deleteFilesPermanently([currentPath]);
+          if (success && locator.isRegistered<FeedbackService>()) {
+            unawaited(locator<FeedbackService>().onDeleteComplete());
+          }
         }
       } else {
         if (widget.onFileMoveToBin != null) {
           success = await widget.onFileMoveToBin!(currentPath);
         } else {
           success = await locator<FileService>().moveToBin(widget.directoryPath ?? '', [currentPath]);
+          if (success && locator.isRegistered<FeedbackService>()) {
+            unawaited(locator<FeedbackService>().onDeleteComplete());
+          }
         }
       }
 
@@ -2301,13 +2310,11 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                     ),
                     Expanded(
                       child: _BottomBarAction(
-                        icon: SnapSymbols.folder_outlined,
-                        iconColorOverride:
-                            Theme.of(context).extension<SnapgroveColors>()?.accent ??
-                                const Color(0xFFF59E0B),
+                        icon: SnapSymbols.snooze,
+                        iconColorOverride: kQueueFolderColor,
                         label: 'Queue',
                         onTap: () => _moveImageToFolder(
-                          kQueueFolderName,
+                          resolveExistingQueueFolderName(_subfolders),
                           skipSubfolderPrompt: true,
                         ),
                       ),
@@ -2985,7 +2992,7 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
                     Icon(
                       widget.isRoot
                           ? SnapSymbols.home_outlined
-                          : (widget.isQueue ? SnapSymbols.folder : SnapSymbols.folder_outlined),
+                          : (widget.isQueue ? SnapSymbols.snooze : SnapSymbols.folder_outlined),
                       size: 13,
                       color: widget.isQueue
                           ? (isEnabled ? kQueueFolderColor : kQueueFolderColor.withValues(alpha: 0.35))

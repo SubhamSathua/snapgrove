@@ -71,10 +71,13 @@ class GalleryViewModel extends ChangeNotifier {
   bool _isInternalFileOperation = false;
   bool _isDisposed = false;
   final Map<String, DustFadeKind> _fadingOutPaths = {};
+  final Set<String> _restoringPaths = {};
   Duration dustFadeDuration = const Duration(milliseconds: 1000);
 
   DustFadeKind? fadingKindFor(String filePath) =>
       _fadingOutPaths[normalizePathKey(filePath)];
+  bool isRestoringPath(String filePath) =>
+      _restoringPaths.contains(normalizePathKey(filePath));
   bool get hasFadingOut => _fadingOutPaths.isNotEmpty;
 
   GalleryViewModel({
@@ -614,6 +617,28 @@ class GalleryViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Marks [restoredPaths] for a 1-second yellow tonal highlight overlay.
+  void markRestoredPaths(Iterable<String> restoredPaths) {
+    final fileKeys = _files.map(normalizePathKey).toSet();
+    final matchedKeys = <String>{};
+    for (final p in restoredPaths) {
+      final key = normalizePathKey(p);
+      if (fileKeys.contains(key)) {
+        matchedKeys.add(key);
+      }
+    }
+    if (matchedKeys.isEmpty) return;
+    _restoringPaths.addAll(matchedKeys);
+    notifyListeners();
+    unawaited(
+      Future<void>.delayed(dustFadeDuration).then((_) {
+        if (_isDisposed) return;
+        _restoringPaths.removeAll(matchedKeys);
+        notifyListeners();
+      }),
+    );
+  }
+
   void exitSelectionMode() {
     if (_isSelectionMode) {
       _isSelectionMode = false;
@@ -810,18 +835,21 @@ class GalleryViewModel extends ChangeNotifier {
         );
       }
 
+      // Trigger move feedback on every successful move (regardless of mode/target).
+      if (result.totalMoved > 0 && locator.isRegistered<FeedbackService>()) {
+        unawaited(locator<FeedbackService>().onMoveComplete());
+      }
+
       // Optimistic removal or 1s Dust-Fade skeleton: remove ONLY files that genuinely succeeded!
       if (!_includeSubfolders && !isMovingToRoot) {
         final movedKeys = result.succeededRecords.map((r) => normalizePathKey(r.originalSource)).toSet();
         _selectedPaths.removeWhere((p) => movedKeys.contains(p));
+        _restoringPaths.removeAll(movedKeys);
         if (animateDustFade && movedKeys.isNotEmpty) {
           for (final key in movedKeys) {
             _fadingOutPaths[key] = DustFadeKind.move;
           }
           notifyListeners();
-          if (locator.isRegistered<FeedbackService>()) {
-            unawaited(locator<FeedbackService>().onMoveComplete());
-          }
           unawaited(
             Future<void>.delayed(dustFadeDuration).then((_) {
               if (_isDisposed) return;
@@ -890,7 +918,11 @@ class GalleryViewModel extends ChangeNotifier {
 
     try {
       final success = await _fileService.deleteFile(filePath);
-      if (!success) {
+      if (success) {
+        if (locator.isRegistered<FeedbackService>()) {
+          unawaited(locator<FeedbackService>().onDeleteComplete());
+        }
+      } else {
         await loadFiles();
       }
       return success;
@@ -911,6 +943,7 @@ class GalleryViewModel extends ChangeNotifier {
   }) async {
     _isInternalFileOperation = true;
     final removedKeys = files.map(normalizePathKey).toSet();
+    _restoringPaths.removeAll(removedKeys);
 
     if (animateDustFade) {
       try {
@@ -951,7 +984,11 @@ class GalleryViewModel extends ChangeNotifier {
 
     try {
       final success = await runAction();
-      if (!success) {
+      if (success) {
+        if (locator.isRegistered<FeedbackService>()) {
+          unawaited(locator<FeedbackService>().onDeleteComplete());
+        }
+      } else {
         await loadFiles();
       }
       return success;

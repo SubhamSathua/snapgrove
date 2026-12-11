@@ -21,7 +21,7 @@ void main() {
       );
     });
 
-    testWidgets('allows selecting a subfolder without selecting its parent', (tester) async {
+    testWidgets('allows selecting a subfolder without selecting its parent and requires >= 2 folders', (tester) async {
       const rootNode = FolderNode(
         name: 'ROOT',
         path: '/root',
@@ -38,6 +38,11 @@ void main() {
                 relPath: 'Work/Receipts',
               ),
             ],
+          ),
+          FolderNode(
+            name: 'Personal',
+            path: '/root/Personal',
+            relPath: 'Personal',
           ),
         ],
       );
@@ -71,15 +76,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Receipts'), findsOneWidget);
 
-      // Tap leaf "Receipts" -> selects only "Work/Receipts"
+      // Tap leaf "Receipts" -> selects only "Work/Receipts"; still needs >= 2
       await tester.tap(find.text('Receipts'));
       await tester.pumpAndSettle();
+      expect(find.text('Select at least 2 folders'), findsOneWidget);
 
-      expect(find.text('Merge (1)'), findsOneWidget);
-      await tester.tap(find.text('Merge (1)'));
+      // Tap "Personal" -> now 2 folders selected -> Merge (2) enabled
+      await tester.tap(find.text('Personal'));
       await tester.pumpAndSettle();
 
-      expect(result, equals(['Work/Receipts']));
+      expect(find.text('Merge (2)'), findsOneWidget);
+      await tester.tap(find.text('Merge (2)'));
+      await tester.pumpAndSettle();
+
+      expect(result, equals(['Personal', 'Work/Receipts']));
     });
   });
 

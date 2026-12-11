@@ -17,6 +17,7 @@ import '../theme/app_blur.dart';
 import '../theme/app_springs.dart';
 import '../theme/snap_symbols.dart';
 import '../services/storage_service.dart';
+import '../services/file_service.dart';
 import '../services/settings_service.dart';
 import '../services/feedback_service.dart';
 import '../services/web_image_utils.dart';
@@ -602,6 +603,48 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 height: 1,
                               ),
                             ),
+                            if (widget.isRoot) ...[
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+                                child: Divider(
+                                  color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
+                                  height: 1,
+                                ),
+                              ),
+                              _DropdownMenuOptionTile(
+                                icon: SnapSymbols.snooze,
+                                iconColor: kQueueFolderColor,
+                                label: 'Open Queue',
+                                onTap: () {
+                                  Navigator.of(ctx).pop();
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => ManageFoldersView(
+                                        rootPath: widget.path,
+                                        rootTitle: widget.title,
+                                        initialRelPath: resolveExistingQueueFolderName(
+                                          _viewModel.subfolders,
+                                        ),
+                                      ),
+                                    ),
+                                  ).then((_) async {
+                                    if (!mounted) return;
+                                    await _viewModel.loadFiles();
+                                  });
+                                },
+                              ),
+                              if (!kIsWeb)
+                                _DropdownMenuOptionTile(
+                                  icon: SnapSymbols.folder_open_rounded,
+                                  label: (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
+                                      ? 'Open in Explorer'
+                                      : 'Open in File Manager',
+                                  onTap: () {
+                                    Navigator.of(ctx).pop();
+                                    locator<FileService>().openInFileManager(widget.path);
+                                  },
+                                ),
+                            ],
                             // Option 1: Grid Layout
                             _DropdownMenuOptionTile(
                               icon: SnapSymbols.grid_view,
@@ -1638,52 +1681,6 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (widget.isRoot) ...[
-                      Tooltip(
-                        message: 'Open Queue folder (Later)',
-                        child: Material(
-                          color: sc.accent,
-                          borderRadius: BorderRadius.circular(8),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => ManageFoldersView(
-                                    rootPath: widget.path,
-                                    rootTitle: widget.title,
-                                    initialRelPath: kQueueFolderName,
-                                  ),
-                                ),
-                              ).then((_) async {
-                                if (!mounted) return;
-                                await _viewModel.loadFiles();
-                              });
-                            },
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(SnapSymbols.folder, size: 15, color: Colors.black),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Queue',
-                                    style: TextStyle(
-                                      fontFamily: 'JetBrains Mono',
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.black,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
                     Tooltip(
                       message: 'Select images',
                       child: _IconSquare(
@@ -1747,9 +1744,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
 
                       final folderName = _getDisplayFolderName(widget.path, widget.title);
                       final double rightPad = !isLoading && _viewModel.files.isNotEmpty
-                          ? (widget.isRoot
-                              ? (width < 600 ? 228.0 : 248.0)
-                              : (width < 600 ? 152.0 : 172.0))
+                          ? (width < 600 ? 152.0 : 172.0)
                           : 48.0;
 
                       return IgnorePointer(
@@ -1880,6 +1875,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     isSelectionMode: _isSelectionMode,
                     isSelected: _viewModel.isPathSelected(path),
                     dustFadeKind: _viewModel.fadingKindFor(path),
+                    isRestoring: _viewModel.isRestoringPath(path),
                     onSelectionTap: () => _toggleSelection(path),
                     onOpenPreview: () {
                       Navigator.of(context).push(
@@ -2231,6 +2227,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
 
       if ((result.isSuccess || result.isPartial) && mounted) {
         final movedCount = result.totalMoved;
+        final movedSourcesSnapshot = result.movedSources;
         final msgText = result.isPartial
             ? 'Moved $movedCount ${movedCount == 1 ? "file" : "files"} to $displayTarget (${result.totalFailed} failed)'
             : 'Moved $movedCount ${movedCount == 1 ? "file" : "files"} to $displayTarget';
@@ -2257,8 +2254,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                 records: result.succeededRecords,
               );
               if (undoSuccess) {
-                // Preserve selection on Undo: re-enter selection mode and re-select restored images
-                _viewModel.selectRestoredPaths(result.movedSources);
+                // Preserve selection on Undo & play 1s yellow tonal restore highlight
+                _viewModel.selectRestoredPaths(movedSourcesSnapshot);
+                _viewModel.markRestoredPaths(movedSourcesSnapshot);
                 locator<NotificationService>().showSnackBar(
                   'Restored $movedCount ${movedCount == 1 ? "file" : "files"} from $displayTarget',
                   richMessage: NotificationService.buildBoldUnderlinedSpan(
@@ -2689,6 +2687,7 @@ class _GalleryItem extends StatefulWidget {
   final bool isSelectionMode;
   final bool isSelected;
   final DustFadeKind? dustFadeKind;
+  final bool isRestoring;
   final VoidCallback? onSelectionTap;
   final VoidCallback? onOpenPreview;
   final VoidCallback? onLongPress;
@@ -2702,6 +2701,7 @@ class _GalleryItem extends StatefulWidget {
     this.isSelectionMode = false,
     this.isSelected = false,
     this.dustFadeKind,
+    this.isRestoring = false,
     this.onSelectionTap,
     this.onOpenPreview,
     this.onLongPress,
@@ -2803,9 +2803,21 @@ class _GalleryItemState extends State<_GalleryItem> {
                     ),
                   ),
                 ),
+                if (widget.isRestoring)
+                  const Positioned.fill(
+                    child: IgnorePointer(
+                      child: _YellowRestoreGlowOverlay(),
+                    ),
+                  ),
                 if (activeSelection)
                   Container(
                     color: sc.accent.withValues(alpha: 0.25),
+                  ),
+                if (widget.isRestoring)
+                  const Positioned.fill(
+                    child: IgnorePointer(
+                      child: _YellowRestoreGlowOverlay(),
+                    ),
                   ),
                 if (activeSelection)
                   Positioned(
@@ -3087,11 +3099,11 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
                     ),
                     const Spacer(),
                     Tooltip(
-                      message: 'Queue (Later)',
+                      message: 'Move to Queue',
                       child: Material(
                         color: selectedCount > 0
-                            ? kQueueFolderColor.withValues(alpha: 0.16)
-                            : mutedColor.withValues(alpha: 0.08),
+                            ? kQueueFolderColor
+                            : mutedColor.withValues(alpha: 0.10),
                         borderRadius: BorderRadius.circular(8),
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
@@ -3099,14 +3111,33 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
                               ? () => onMoveToFolder(kQueueFolderName)
                               : null,
                           child: SizedBox(
-                            width: 34,
                             height: 34,
-                            child: Icon(
-                              SnapSymbols.folder_outlined,
-                              size: 18,
-                              color: selectedCount > 0
-                                  ? kQueueFolderColor
-                                  : mutedColor.withValues(alpha: 0.4),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    SnapSymbols.snooze,
+                                    size: 16,
+                                    color: selectedCount > 0
+                                        ? Colors.white
+                                        : mutedColor.withValues(alpha: 0.4),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Queue',
+                                    style: TextStyle(
+                                      fontFamily: 'JetBrains Mono',
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: selectedCount > 0
+                                          ? Colors.white
+                                          : mutedColor.withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -3548,11 +3579,11 @@ class _RightSideSelectionPane extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Tooltip(
-                          message: 'Queue (Later)',
+                          message: 'Move to Queue',
                           child: Material(
                             color: selectedCount > 0
-                                ? kQueueFolderColor.withValues(alpha: 0.16)
-                                : sc.muted.withValues(alpha: 0.08),
+                                ? kQueueFolderColor
+                                : sc.muted.withValues(alpha: 0.10),
                             borderRadius: BorderRadius.circular(10),
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
@@ -3560,14 +3591,33 @@ class _RightSideSelectionPane extends StatelessWidget {
                                   ? () => onMoveToFolder(kQueueFolderName)
                                   : null,
                               child: SizedBox(
-                                width: 42,
                                 height: 38,
-                                child: Icon(
-                                  SnapSymbols.folder_outlined,
-                                  size: 19,
-                                  color: selectedCount > 0
-                                      ? kQueueFolderColor
-                                      : sc.muted.withValues(alpha: 0.4),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        SnapSymbols.snooze,
+                                        size: 17,
+                                        color: selectedCount > 0
+                                            ? Colors.white
+                                            : sc.muted.withValues(alpha: 0.4),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        'Queue',
+                                        style: TextStyle(
+                                          fontFamily: 'JetBrains Mono',
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: selectedCount > 0
+                                              ? Colors.white
+                                              : sc.muted.withValues(alpha: 0.4),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -3999,10 +4049,10 @@ class _ActionChipState extends State<_ActionChip> {
         child: AnimatedScale(
           scale: _isHovered && isEnabled ? 1.03 : 1.0,
           duration: const Duration(milliseconds: 220),
-          curve: AppSprings.spatialFastCurve,
+          curve: AppSprings.spatialFastBouncyCurve,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            curve: AppSprings.spatialFastCurve,
+            curve: AppSprings.effectsCurve,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(6),
           border: Border.all(
@@ -4049,7 +4099,7 @@ class _ActionChipState extends State<_ActionChip> {
                     Icon(
                       widget.isRoot
                           ? SnapSymbols.home_outlined
-                          : (widget.isQueue ? SnapSymbols.folder : SnapSymbols.folder_outlined),
+                          : (widget.isQueue ? SnapSymbols.snooze : SnapSymbols.folder_outlined),
                       size: 14,
                       color: widget.isQueue
                           ? (isEnabled ? kQueueFolderColor : kQueueFolderColor.withValues(alpha: 0.35))
@@ -4118,11 +4168,13 @@ class _ActionChipState extends State<_ActionChip> {
 
 class _DropdownMenuOptionTile extends StatefulWidget {
   final IconData icon;
+  final Color? iconColor;
   final String label;
   final VoidCallback onTap;
 
   const _DropdownMenuOptionTile({
     required this.icon,
+    this.iconColor,
     required this.label,
     required this.onTap,
   });
@@ -4157,7 +4209,7 @@ class _DropdownMenuOptionTileState extends State<_DropdownMenuOptionTile> {
                 Icon(
                   widget.icon,
                   size: 19,
-                  color: isDark ? Colors.white70 : Colors.black87,
+                  color: widget.iconColor ?? (isDark ? Colors.white70 : Colors.black87),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -4331,6 +4383,62 @@ class _DustFadeSkeletonTileState extends State<_DustFadeSkeletonTile>
                   size: 24,
                   color: colors[2].withValues(alpha: 0.85),
                 ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 1-second yellow tonal gradient overlay played on Undo-restored tiles.
+class _YellowRestoreGlowOverlay extends StatefulWidget {
+  const _YellowRestoreGlowOverlay();
+
+  @override
+  State<_YellowRestoreGlowOverlay> createState() =>
+      _YellowRestoreGlowOverlayState();
+}
+
+class _YellowRestoreGlowOverlayState extends State<_YellowRestoreGlowOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = _controller.value;
+        final fade = (1.0 - Curves.easeOutCubic.transform(t)).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: fade,
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(-1.0 + (t * 2.0), -1.0),
+                end: Alignment(1.0 + (t * 2.0), 1.0),
+                colors: [
+                  const Color(0xFFFEF08A).withValues(alpha: 0.50),
+                  const Color(0xFFFACC15).withValues(alpha: 0.55),
+                  const Color(0xFFF59E0B).withValues(alpha: 0.38),
+                ],
               ),
             ),
           ),
