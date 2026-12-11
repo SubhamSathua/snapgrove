@@ -329,7 +329,7 @@ class _DebugViewState extends State<DebugView> {
                   Text(
                     subtitle,
                     style: TextStyle(
-                      fontFamily: 'Lora',
+                      fontFamily: 'Playfair Display',
                       fontSize: 12,
                       color: sc.muted,
                       height: 1.35,
@@ -395,7 +395,7 @@ class _DebugViewState extends State<DebugView> {
                   Text(
                     subtitle,
                     style: TextStyle(
-                      fontFamily: 'Lora',
+                      fontFamily: 'Playfair Display',
                       fontSize: 12,
                       color: sc.muted,
                       height: 1.3,

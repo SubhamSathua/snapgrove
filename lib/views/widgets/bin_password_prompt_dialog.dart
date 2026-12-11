@@ -130,7 +130,7 @@ class _PcBinPasswordPromptDialogState extends State<PcBinPasswordPromptDialog> {
                   Text(
                     widget.subtitle,
                     style: TextStyle(
-                      fontFamily: 'Lora',
+                      fontFamily: 'Playfair Display',
                       fontSize: 13,
                       color: sc.muted,
                     ),

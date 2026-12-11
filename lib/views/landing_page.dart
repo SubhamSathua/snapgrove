@@ -473,7 +473,7 @@ class _LandingPageState extends State<LandingPage> {
                           fontSize: instructionFontSize,
                           height: 1.35,
                           color: sc.muted,
-                          fontFamily: 'Lora',
+                          fontFamily: 'Playfair Display',
                         ),
                       ),
                     ),
@@ -911,7 +911,7 @@ class FolderPromptDialog extends StatelessWidget {
                 'Please select the folder where your screenshots are saved.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontFamily: 'Lora',
+                  fontFamily: 'Playfair Display',
                   fontSize: 14,
                   color: sc.muted,
                 ),
@@ -1133,7 +1133,7 @@ class _NoScreenLockDialog extends StatelessWidget {
                     'Your device does not have a screen lock (PIN, pattern, or biometric) configured. Please set up a screen lock in Android Settings to secure your Bin.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontFamily: 'Lora',
+                      fontFamily: 'Playfair Display',
                       fontSize: 13.5,
                       height: 1.45,
                       color: sc.muted,
@@ -1267,7 +1267,7 @@ class _PcBinPasswordPromptDialogState extends State<_PcBinPasswordPromptDialog> 
                   Text(
                     'Enter your Bin password to access deleted screenshots.',
                     style: TextStyle(
-                      fontFamily: 'Lora',
+                      fontFamily: 'Playfair Display',
                       fontSize: 13,
                       color: sc.muted,
                     ),

@@ -88,9 +88,6 @@ flutter:
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter-VariableFont_opsz,wght.ttf
-    - family: Lora
-      fonts:
-        - asset: assets/fonts/Lora-VariableFont_wght.ttf
     - family: JetBrains Mono
       fonts:
         - asset: assets/fonts/JetBrainsMono-VariableFont_wght.ttf

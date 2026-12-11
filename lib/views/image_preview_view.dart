@@ -1481,10 +1481,16 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     if (_files.isEmpty) {
-      return const Scaffold(
-        backgroundColor: Colors.black,
-        body: Center(child: Text('No images to display', style: TextStyle(color: Colors.white))),
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: Center(
+          child: Text(
+            'No images to display',
+            style: TextStyle(color: isDark ? Colors.white : Colors.black),
+          ),
+        ),
       );
     }
 
@@ -1513,7 +1519,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
         }
       },
       child: Scaffold(
-        backgroundColor: Colors.black,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         extendBody: true,
         bottomNavigationBar: (!_isFullScreen && !isWide) ? _buildBottomActionBar() : null,
         body: Focus(
@@ -1995,16 +2001,18 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
   }
 
   Widget _buildPcRightPane(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sc = context.snapgroveColors;
     final currentPath = _files.isNotEmpty && _currentIndex < _files.length ? _files[_currentIndex] : '';
     final currentTag = _getSubfolderTag(currentPath);
     final showRoot = currentTag != null;
 
     return Container(
       width: 300,
-      decoration: const BoxDecoration(
-        color: Color(0xFF161616),
+      decoration: BoxDecoration(
+        color: sc.surfaceElevated,
         border: Border(
-          left: BorderSide(color: Color(0x1FFFFFFF)),
+          left: BorderSide(color: sc.hairline),
         ),
       ),
       child: SafeArea(
@@ -2083,8 +2091,9 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                   const Spacer(),
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: isDark ? sc.surfaceMuted : sc.surfaceSubtle,
                       borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: sc.border),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: Row(
@@ -2094,19 +2103,21 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                           icon: _showUndoSuccessTick ? SnapSymbols.check_circle : SnapSymbols.undo,
                           iconColor: _showUndoSuccessTick
                               ? const Color(0xFF22C55E)
-                              : (_undoStack.isNotEmpty && !_isUndoing ? Colors.black87 : Colors.black26),
+                              : (_undoStack.isNotEmpty && !_isUndoing
+                                  ? (isDark ? Colors.white : Colors.black87)
+                                  : sc.dim.withValues(alpha: 0.45)),
                           tooltip: _showUndoSuccessTick ? 'Restored' : 'Undo',
                           onTap: (_undoStack.isNotEmpty && !_isUndoing && !_showUndoSuccessTick)
                               ? _undoLastMove
                               : null,
                         ),
-                        Container(width: 1, height: 20, color: const Color(0x22000000)),
+                        Container(width: 1, height: 20, color: sc.hairline),
                         _PcGroupedIconButton(
                           icon: SnapSymbols.drive_file_move_outlined,
                           tooltip: 'Move to folder',
                           onTap: _openMoveToTreePicker,
                         ),
-                        Container(width: 1, height: 20, color: const Color(0x22000000)),
+                        Container(width: 1, height: 20, color: sc.hairline),
                         _PcGroupedIconButton(
                           icon: SnapSymbols.fullscreen,
                           tooltip: 'Fullscreen (f)',
@@ -2119,7 +2130,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
               ),
             ),
 
-            const Divider(height: 1, color: Color(0x18FFFFFF)),
+            Divider(height: 1, color: sc.hairline),
 
             // Create Folder + 2-column folder grid
             Padding(
@@ -2251,13 +2262,15 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
   }
 
   Widget _buildBottomActionBar() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sc = context.snapgroveColors;
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF181818).withValues(alpha: 0.95),
-        border: const Border(top: BorderSide(color: Color(0x22FFFFFF))),
+        color: (isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.95),
+        border: Border(top: BorderSide(color: sc.hairline)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
+            color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.12),
             blurRadius: 16,
             offset: const Offset(0, -4),
           ),
@@ -2489,6 +2502,9 @@ class _RoundBackButtonState extends State<_RoundBackButton> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sc = context.snapgroveColors;
+    final iconColor = isDark ? Colors.white : Colors.black;
     final Widget button = MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _isHovered = true),
@@ -2498,10 +2514,9 @@ class _RoundBackButtonState extends State<_RoundBackButton> {
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: _isHovered
-              ? Colors.white.withValues(alpha: 0.22)
-              : const Color(0xFF242424).withValues(alpha: 0.9),
+          color: _isHovered ? sc.surfaceMuted : sc.iconBg,
           shape: BoxShape.circle,
+          border: Border.all(color: sc.iconBorder),
         ),
         child: Material(
           color: Colors.transparent,
@@ -2511,13 +2526,13 @@ class _RoundBackButtonState extends State<_RoundBackButton> {
             customBorder: const CircleBorder(),
             onTap: widget.onTap,
             hoverColor: Colors.transparent,
-            splashColor: Colors.white.withValues(alpha: 0.25),
-            highlightColor: Colors.white.withValues(alpha: 0.12),
-            child: const Center(
+            splashColor: sc.rippleColor,
+            highlightColor: sc.menuHover,
+            child: Center(
               child: Icon(
                 SnapSymbols.arrow_back_ios_new,
-                size: 20,
-                color: Colors.white,
+                size: 18,
+                color: iconColor,
               ),
             ),
           ),
@@ -2615,6 +2630,8 @@ class _NavArrowButtonState extends State<_NavArrowButton> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sc = context.snapgroveColors;
     return Tooltip(
       message: widget.tooltip,
       child: MouseRegion(
@@ -2627,15 +2644,15 @@ class _NavArrowButtonState extends State<_NavArrowButton> {
           height: 44,
           decoration: BoxDecoration(
             color: _isHovered
-                ? const Color(0xFF383838).withValues(alpha: 0.95)
-                : Colors.black.withValues(alpha: 0.55),
+                ? sc.surfaceMuted
+                : sc.iconBg.withValues(alpha: 0.9),
             shape: BoxShape.circle,
             border: Border.all(
-              color: _isHovered ? const Color(0x66FFFFFF) : const Color(0x22FFFFFF),
+              color: _isHovered ? sc.accent.withValues(alpha: 0.5) : sc.iconBorder,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.3),
+                color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.12),
                 blurRadius: 12,
                 offset: const Offset(0, 4),
               ),
@@ -2649,13 +2666,13 @@ class _NavArrowButtonState extends State<_NavArrowButton> {
               customBorder: const CircleBorder(),
               onTap: widget.onTap,
               hoverColor: Colors.transparent,
-              splashColor: Colors.white.withValues(alpha: 0.25),
-              highlightColor: Colors.white.withValues(alpha: 0.1),
+              splashColor: sc.rippleColor,
+              highlightColor: sc.menuHover,
               child: Center(
                 child: Icon(
                   widget.icon,
                   size: 26,
-                  color: Colors.white,
+                  color: isDark ? Colors.white : Colors.black,
                 ),
               ),
             ),
@@ -2923,6 +2940,8 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sc = context.snapgroveColors;
     final isPcOrWeb = kIsWeb || defaultTargetPlatform != TargetPlatform.android;
     final bool isEnabled = widget.isEnabled && widget.onTap != null;
     final Color bgColor;
@@ -2943,13 +2962,13 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
       }
     } else {
       if (!isEnabled) {
-        bgColor = const Color(0xFF0A0A0B).withValues(alpha: 0.4);
-        borderColor = const Color(0x18FFFFFF);
-        contentColor = Colors.white.withValues(alpha: 0.3);
+        bgColor = sc.surfaceElevated.withValues(alpha: 0.5);
+        borderColor = sc.hairline;
+        contentColor = sc.dim.withValues(alpha: 0.45);
       } else {
-        bgColor = _isHovered ? const Color(0xFF383838) : const Color(0xFF242424);
-        borderColor = _isHovered ? const Color(0x66FFFFFF) : const Color(0x33FFFFFF);
-        contentColor = Colors.white;
+        bgColor = _isHovered ? sc.surfaceMuted : sc.iconBg;
+        borderColor = _isHovered ? sc.accent.withValues(alpha: 0.45) : sc.border;
+        contentColor = isDark ? Colors.white : Colors.black;
       }
     }
 
@@ -3090,13 +3109,15 @@ class _BottomBarActionState extends State<_BottomBarAction> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sc = context.snapgroveColors;
     final bool isEnabled = widget.onTap != null;
     final Color iconColor = widget.iconColorOverride ??
         (!isEnabled
-            ? Colors.white.withValues(alpha: 0.3)
+            ? sc.dim.withValues(alpha: 0.45)
             : (widget.isDestructive
                 ? const Color(0xFFEF4444)
-                : (_isHovered ? const Color(0xFFf89838) : Colors.white)));
+                : (_isHovered ? const Color(0xFFf89838) : (isDark ? Colors.white : Colors.black))));
 
     return MouseRegion(
       cursor: isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -3422,23 +3443,25 @@ class _PcSquareIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sc = context.snapgroveColors;
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: const Color(0xFF242424),
+        color: sc.iconBg,
         borderRadius: BorderRadius.circular(8),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          hoverColor: Colors.white.withValues(alpha: 0.1),
+          hoverColor: sc.surfaceMuted,
           child: Container(
             width: 36,
             height: 36,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0x22FFFFFF)),
+              border: Border.all(color: sc.iconBorder),
             ),
-            child: Icon(icon, size: 18, color: Colors.white),
+            child: Icon(icon, size: 18, color: isDark ? Colors.white : Colors.black),
           ),
         ),
       ),
@@ -3461,14 +3484,21 @@ class _PcGroupedIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Tooltip(
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        hoverColor: onTap != null ? Colors.black.withValues(alpha: 0.08) : Colors.transparent,
+        hoverColor: onTap != null
+            ? (isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06))
+            : Colors.transparent,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Icon(icon, size: 18, color: iconColor ?? Colors.black87),
+          child: Icon(
+            icon,
+            size: 18,
+            color: iconColor ?? (isDark ? Colors.white : Colors.black87),
+          ),
         ),
       ),
     );

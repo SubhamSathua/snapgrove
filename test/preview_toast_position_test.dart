@@ -13,6 +13,7 @@ import 'package:snapgrove/services/storage_service.dart';
 import 'package:snapgrove/viewmodels/app_view_model.dart';
 import 'package:snapgrove/viewmodels/gallery_view_model.dart';
 import 'package:snapgrove/views/image_preview_view.dart';
+import 'package:snapgrove/theme/app_theme.dart';
 import 'package:snapgrove/theme/snap_symbols.dart';
 
 final Uint8List _transparentPng = Uint8List.fromList([
@@ -124,6 +125,7 @@ void main() {
   testWidgets('NotificationService showSnackBar applies bottomOffset when provided', (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.dark(),
         scaffoldMessengerKey: notificationService.messengerKey,
         home: const Scaffold(body: Center(child: Text('Home'))),
       ),
@@ -181,6 +183,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.dark(),
         scaffoldMessengerKey: notificationService.messengerKey,
         home: const ImagePreviewView(
           files: ['content://media/external/images/media/101'],
@@ -233,6 +236,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.dark(),
         scaffoldMessengerKey: notificationService.messengerKey,
         home: const ImagePreviewView(
           files: ['content://media/external/images/media/101', 'content://media/external/images/media/102'],

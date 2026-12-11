@@ -17,10 +17,6 @@ void main() async {
           ['Material Symbols Rounded'], materialSymbols);
     } catch (_) {}
     try {
-      final lora = await rootBundle.loadString('assets/licenses/OFL-Lora.txt');
-      yield LicenseEntryWithLineBreaks(['Lora'], lora);
-    } catch (_) {}
-    try {
       final jetbrains =
           await rootBundle.loadString('assets/licenses/OFL-JetBrains.txt');
       yield LicenseEntryWithLineBreaks(['JetBrains Mono'], jetbrains);

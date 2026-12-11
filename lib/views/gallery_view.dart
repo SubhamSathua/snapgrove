@@ -782,7 +782,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         Text(
                           'Choose the number of columns',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontFamily: 'Lora', fontSize: 14, color: sc.muted),
+                          style: TextStyle(fontFamily: 'Playfair Display', fontSize: 14, color: sc.muted),
                         ),
                         const SizedBox(height: 24),
                         Wrap(
@@ -1156,7 +1156,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         'Your current selection of ${_viewModel.selectedCount} item(s) will be lost.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontFamily: 'Lora',
+                          fontFamily: 'Playfair Display',
                           fontSize: 14,
                           color: sc.muted,
                         ),
@@ -1279,7 +1279,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                   'Your temporary selection will be lost.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: 'Lora',
+                    fontFamily: 'Playfair Display',
                     fontSize: 14,
                     color: sc.muted,
                   ),
@@ -1883,7 +1883,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         Text(
                           'No screenshots found.',
                           style: TextStyle(
-                              fontFamily: 'Lora', color: sc.muted, fontSize: 16),
+                              fontFamily: 'Playfair Display', color: sc.muted, fontSize: 16),
                         ),
                       ],
                     ),
@@ -2085,7 +2085,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                             textCapitalization: TextCapitalization.sentences,
                             decoration: InputDecoration(
                               hintText: 'Folder name',
-                              hintStyle: TextStyle(fontFamily: 'Lora', color: sc.muted),
+                              hintStyle: TextStyle(fontFamily: 'Playfair Display', color: sc.muted),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
                                 borderSide: BorderSide(color: sc.border),
@@ -2095,7 +2095,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 borderSide: BorderSide(color: sc.accent),
                               ),
                             ),
-                            style: const TextStyle(fontFamily: 'Lora'),
+                            style: const TextStyle(fontFamily: 'Playfair Display'),
                             onSubmitted: (value) => Navigator.of(ctx).pop(value.trim()),
                           ),
                           const SizedBox(height: 24),
