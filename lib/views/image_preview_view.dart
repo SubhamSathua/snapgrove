@@ -608,6 +608,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
       currentFolderName: folder,
       currentSelectedTags: [currentTag ?? 'ROOT'],
       scopeToCurrentFolder: true,
+      anchorPosition: position,
     );
     if (chosen == null || !mounted) return;
     await _moveImageToFolder(chosen, skipSubfolderPrompt: true);
@@ -787,7 +788,11 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     }
   }
 
-  Future<void> _moveImageToFolder(String folderName, {bool skipSubfolderPrompt = false}) async {
+  Future<void> _moveImageToFolder(
+    String folderName, {
+    bool skipSubfolderPrompt = false,
+    Offset? anchorPosition,
+  }) async {
     if (_files.isEmpty) return;
     final currentPath = _files[_currentIndex];
     final fileName = p.basename(currentPath).replaceAll('%2F', '/').split('/').last;
@@ -808,6 +813,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
           currentFolderName: folderName,
           currentSelectedTags: [currentTag ?? 'ROOT'],
           scopeToCurrentFolder: true,
+          anchorPosition: anchorPosition,
         );
         if (chosen == null || !mounted) return;
         return _moveImageToFolder(chosen, skipSubfolderPrompt: true);
@@ -1970,7 +1976,8 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                                                   isQueue: isQueue,
                                                   hasSubfolders: hasSub,
                                                   tooltip: isEnabled ? null : 'This image is already in ${displayFolderName(tag)}',
-                                                  onTap: isEnabled ? () => _moveImageToFolder(tag) : null,
+                                                  onTap: null,
+                        onTapAt: isEnabled ? (pos) => _moveImageToFolder(tag, anchorPosition: pos) : null,
                                                   onRename: (pos) => _showTagSubfoldersMenu(context, tag, pos),
                                                 );
                                               },
@@ -2186,7 +2193,8 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                         isQueue: isQueue,
                         hasSubfolders: hasSub,
                         tooltip: isEnabled ? null : 'This image is already in ${displayFolderName(tag)}',
-                        onTap: isEnabled ? () => _moveImageToFolder(tag) : null,
+                        onTap: null,
+                        onTapAt: isEnabled ? (pos) => _moveImageToFolder(tag, anchorPosition: pos) : null,
                         onRename: (pos) => _showTagSubfoldersMenu(context, tag, pos),
                       );
                     },
@@ -2910,6 +2918,7 @@ class _CreateFolderPillButtonState extends State<_CreateFolderPillButton> {
 class _CategoryPillChip extends StatefulWidget {
   final String label;
   final VoidCallback? onTap;
+  final void Function(Offset?)? onTapAt;
   final bool isRoot;
   final bool isQueue;
   final bool hasSubfolders;
@@ -2920,6 +2929,7 @@ class _CategoryPillChip extends StatefulWidget {
   const _CategoryPillChip({
     required this.label,
     required this.onTap,
+    this.onTapAt,
     this.isRoot = false,
     this.isQueue = false,
     this.hasSubfolders = false,
@@ -2936,6 +2946,7 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
   bool _isHovered = false;
   bool _showClickedTick = false;
   Timer? _tickTimer;
+  Offset? _lastTapGlobalPos;
 
   @override
   void dispose() {
@@ -2952,7 +2963,13 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
     _tickTimer = Timer(const Duration(milliseconds: 700), () {
       if (mounted) setState(() => _showClickedTick = false);
     });
-    widget.onTap?.call();
+    if (widget.onTapAt != null) {
+      final box = context.findRenderObject() as RenderBox?;
+      final anchor = _lastTapGlobalPos ?? box?.localToGlobal(Offset(0, box.size.height + 6));
+      widget.onTapAt!(anchor);
+    } else {
+      widget.onTap?.call();
+    }
   }
 
   @override
@@ -2960,7 +2977,7 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sc = context.snapgroveColors;
     final isPcOrWeb = kIsWeb || defaultTargetPlatform != TargetPlatform.android;
-    final bool isEnabled = widget.isEnabled && widget.onTap != null;
+    final bool isEnabled = widget.isEnabled && (widget.onTap != null || widget.onTapAt != null);
     final Color bgColor;
     final Color borderColor;
     final Color contentColor;
@@ -3020,6 +3037,7 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
             borderRadius: BorderRadius.circular(20),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
+              onTapDown: (details) => _lastTapGlobalPos = details.globalPosition,
               onTap: isEnabled ? _handleTap : null,
               onLongPress: (!isPcOrWeb && !widget.isRoot && widget.onRename != null)
                   ? () {

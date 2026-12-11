@@ -189,6 +189,91 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     );
   }
 
+  void _showParentTagTapInfo(BuildContext context) {
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.25),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (ctx, anim1, anim2) {
+        return Center(
+          child: Material(
+            color: Colors.transparent,
+            child: AppBlur(
+              borderRadius: BorderRadius.circular(14),
+              sigmaX: 20,
+              sigmaY: 20,
+              solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
+              blurOpacity: 0.88,
+              width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 340.0),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                border: Border.all(color: sc.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.2),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(SnapSymbols.info_outline, size: 18, color: sc.accent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Parent Tag Tap',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : Colors.black,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: Icon(SnapSymbols.close_rounded, size: 19, color: sc.muted),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Controls what happens when you tap a folder tag that contains subfolders:',
+                    style: AppTypography.body(fontSize: 13, color: sc.muted, height: 1.45),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '• Show folder tree: Opens a tree scoped to that folder and its subfolders.\n'
+                    '• Move directly: Moves straight into the tapped folder. Right-click (PC/Web) or long-press (Mobile) still opens the subfolder tree.',
+                    style: AppTypography.body(
+                      fontSize: 12.5,
+                      color: isDark ? Colors.white70 : Colors.black87,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: AppSprings.dialogTransitionBuilder,
+    );
+  }
+
   void _showTagTapActionPicker(BuildContext context) {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1001,6 +1086,21 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                               _SettingsTile(
                                 icon: SnapSymbols.snippet_folder_outlined,
                                 title: 'Parent Tag Tap',
+                                titleSuffix: Tooltip(
+                                  message: 'About Parent Tag Tap',
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: () => _showParentTagTapInfo(context),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(2),
+                                      child: Icon(
+                                        SnapSymbols.info_outline,
+                                        size: 15,
+                                        color: sc.muted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                                 subtitle: _settingsService.isTagTapShowsTree
                                     ? 'Show folder tree for subfolders'
                                     : 'Move directly to tapped folder',
