@@ -1139,7 +1139,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                     child: Material(
                       color: Colors.transparent,
                       child: AppBlur(
-                        width: 400,
+                        width: (MediaQuery.sizeOf(ctx).width - 32).clamp(0.0, 400.0),
                         borderRadius: BorderRadius.circular(12),
                         solidColor: surfaceColor,
                         blurOpacity: 0.72,
@@ -1651,6 +1651,8 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                   : (isRoot
                       ? 'Manage Folders'
                       : _currentRelPath.split('/').last),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: AppTypography.heading(
                 fontSize: 21,
                 fontWeight: FontWeight.w600,

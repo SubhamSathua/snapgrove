@@ -327,13 +327,13 @@ class _SourceCodeViewState extends State<SourceCodeView> {
                 ),
               ),
               const SizedBox(height: 18),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   _buildTag('main', sc, isDark),
-                  const SizedBox(width: 8),
                   _buildTag('MIT License', sc, isDark),
-                  const SizedBox(width: 8),
                   _buildTag(AppConstants.appVersionName, sc, isDark),
                 ],
               ),

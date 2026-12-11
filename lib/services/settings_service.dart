@@ -27,6 +27,7 @@ class SettingsService extends ChangeNotifier {
   static const String keySoundEnabled = 'sound_enabled';
   static const String keyVibrationEnabled = 'vibration_enabled';
   static const String keyAndroidTagPosition = 'android_tag_position';
+  static const String keyTagTapSubfolderAction = 'tag_tap_subfolder_action';
   static const String keyFolderFrequency = 'folder_frequency';
 
   ThemeMode _themeMode = ThemeMode.system;
@@ -42,6 +43,7 @@ class SettingsService extends ChangeNotifier {
   bool _soundEnabled = true;
   bool _vibrationEnabled = true;
   String _androidTagPosition = 'top';
+  String _tagTapSubfolderAction = 'tree'; // 'tree' | 'move'
   Map<String, int> _folderFrequency = {};
 
   // PC bin password state
@@ -69,6 +71,8 @@ class SettingsService extends ChangeNotifier {
   bool get vibrationEnabled => _vibrationEnabled;
   String get androidTagPosition => _androidTagPosition;
   bool get isAndroidTagsAtBottom => _androidTagPosition == 'bottom';
+  String get tagTapSubfolderAction => _tagTapSubfolderAction;
+  bool get isTagTapShowsTree => _tagTapSubfolderAction != 'move';
   Map<String, int> get folderFrequency => Map.unmodifiable(_folderFrequency);
   int getFolderFrequency(String folderKey) => _folderFrequency[folderKey] ?? 0;
 
@@ -121,6 +125,13 @@ class SettingsService extends ChangeNotifier {
       final savedSort = await _storage.read(storeName, keyFolderSortOrder);
       if (savedSort is String && savedSort.isNotEmpty) {
         _folderSortOrder = savedSort;
+      }
+    } catch (_) {}
+
+    try {
+      final savedTagTap = await _storage.read(storeName, keyTagTapSubfolderAction);
+      if (savedTagTap == 'tree' || savedTagTap == 'move') {
+        _tagTapSubfolderAction = savedTagTap as String;
       }
     } catch (_) {}
 
@@ -251,6 +262,14 @@ class SettingsService extends ChangeNotifier {
     _androidTagPosition = normalized;
     notifyListeners();
     await _storage.write(storeName, keyAndroidTagPosition, normalized);
+  }
+
+  Future<void> setTagTapSubfolderAction(String action) async {
+    final normalized = action == 'move' ? 'move' : 'tree';
+    if (_tagTapSubfolderAction == normalized) return;
+    _tagTapSubfolderAction = normalized;
+    notifyListeners();
+    await _storage.write(storeName, keyTagTapSubfolderAction, normalized);
   }
 
   Future<void> incrementFolderFrequency(String folderKey, {int delta = 1}) async {

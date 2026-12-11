@@ -189,6 +189,157 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     );
   }
 
+  void _showTagTapActionPicker(BuildContext context) {
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final options = <Map<String, dynamic>>[
+      {
+        'key': 'tree',
+        'title': 'Show Folder Tree',
+        'subtitle': 'Open the folder tree scoped to that folder and its subfolders',
+        'icon': SnapSymbols.snippet_folder_outlined,
+      },
+      {
+        'key': 'move',
+        'title': 'Move Directly',
+        'subtitle': 'Move into the tapped folder (right-click / hold still opens tree)',
+        'icon': SnapSymbols.drive_file_move_outlined,
+      },
+    ];
+
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.25),
+      transitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (ctx, anim1, anim2) {
+        return Center(
+          child: Material(
+            color: Colors.transparent,
+            child: AppBlur(
+              borderRadius: BorderRadius.circular(14),
+              sigmaX: 20,
+              sigmaY: 20,
+              solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
+              blurOpacity: 0.85,
+              width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 340.0),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                border: Border.all(color: sc.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Parent Tag Tap',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : Colors.black,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: Icon(SnapSymbols.close_rounded, size: 20, color: sc.muted),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ...options.map((opt) {
+                    final key = opt['key'] as String;
+                    final isSelected = _settingsService.tagTapSubfolderAction == key;
+                    return Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          _settingsService.setTagTapSubfolderAction(key);
+                          Navigator.of(ctx).pop();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                          margin: const EdgeInsets.symmetric(vertical: 2),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? sc.accent.withValues(alpha: 0.1)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            border: isSelected
+                                ? Border.all(color: sc.accent.withValues(alpha: 0.35))
+                                : null,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                opt['icon'] as IconData,
+                                size: 20,
+                                color: isSelected ? sc.accent : sc.muted,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      opt['title'] as String,
+                                      style: TextStyle(
+                                        fontFamily: 'JetBrains Mono',
+                                        fontSize: 13,
+                                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                        color: isSelected
+                                            ? sc.accent
+                                            : (isDark ? Colors.white : Colors.black),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      opt['subtitle'] as String,
+                                      style: AppTypography.body(
+                                        fontSize: 11.5,
+                                        color: sc.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (isSelected)
+                                Icon(SnapSymbols.check_rounded, size: 18, color: sc.accent),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: AppSprings.dialogTransitionBuilder,
+    );
+  }
+
   void _showAndroidTagPositionPicker(BuildContext context) {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -224,7 +375,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
               sigmaY: 20,
               solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
               blurOpacity: 0.85,
-              width: 340,
+              width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 340.0),
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 border: Border.all(
@@ -245,14 +396,18 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Tag Bar Position',
-                        style: TextStyle(
+                      Expanded(
+                        child: Text(
+                          'Tag Bar Position',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
                           fontFamily: 'JetBrains Mono',
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: isDark ? Colors.white : Colors.black,
                         ),
+                      ),
                       ),
                       IconButton(
                         padding: EdgeInsets.zero,
@@ -402,8 +557,10 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
               sigmaY: 20,
               solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
               blurOpacity: 0.85,
-              width: 360,
-              constraints: const BoxConstraints(maxHeight: 520),
+              width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 360.0),
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.85,
+              ),
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 border: Border.all(
@@ -424,13 +581,17 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Folder Sort Order',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: isDark ? Colors.white : Colors.black,
+                          Expanded(
+                            child: Text(
+                              'Folder Sort Order',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'JetBrains Mono',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.white : Colors.black,
+                              ),
                             ),
                           ),
                           IconButton(
@@ -552,6 +713,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     final showBatterySaver = _matchesQuery(['battery', 'blur', 'battery saver', 'low battery', 'performance', 'power']);
     final showBatterySlider = showBatterySaver;
     final showFolderSort = _matchesQuery(['folder', 'sort', 'folder sort order', 'tags', 'alphabetical', 'items', 'date']);
+    final showTagTapAction = _matchesQuery(['tag', 'tap', 'subfolder', 'sub-folder', 'tree', 'move', 'parent', 'folder']);
     final showAndroidTagPosition = isAndroid &&
         _matchesQuery(['tag', 'tags', 'position', 'top', 'bottom', 'navigation', 'layout']);
     final showSound = _matchesQuery(['sound', 'audio', 'music', 'effects', 'feedback']);
@@ -562,7 +724,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
 
     final hasAppearance = showTheme || showBlur;
     final hasPerformance = showBatterySaver || showBatterySlider;
-    final hasFolders = showFolderSort || showAndroidTagPosition;
+    final hasFolders = showFolderSort || showTagTapAction || showAndroidTagPosition;
     final hasFeedback = showSound || showVibration;
     final hasSecurity = showBinAuth;
     final hasStorage = showStorage;
@@ -598,22 +760,32 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                     onTap: () => Navigator.of(context).pop(),
                   ),
                       const SizedBox(width: 14),
-                      Text(
-                        'Settings',
-                        style: AppTypography.heading(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? Colors.white : Colors.black,
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'Settings',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.heading(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark ? Colors.white : Colors.black,
+                                ),
+                              ),
+                            ),
+                            if (isPc && !isWindows && !_settingsService.isBinPasswordSet) ...[
+                              const SizedBox(width: 8),
+                              Tooltip(
+                                message: 'Bin Password Not Set (Click to configure)',
+                                child: _BlinkingYellowDot(onTap: _scrollToAndPulseBinAuth),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                      if (isPc && !isWindows && !_settingsService.isBinPasswordSet) ...[
-                        const SizedBox(width: 8),
-                        Tooltip(
-                          message: 'Bin Password Not Set (Click to configure)',
-                          child: _BlinkingYellowDot(onTap: _scrollToAndPulseBinAuth),
-                        ),
-                      ],
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       // Close button (X) matching settings.png
                       _TopBarCircleButton(
                         icon: SnapSymbols.close_rounded,
@@ -802,12 +974,16 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(
-                                      SettingsService.getFolderSortLabel(_settingsService.folderSortOrder),
-                                      style: TextStyle(
-                                        fontFamily: 'JetBrains Mono',
-                                        fontSize: 12,
-                                        color: sc.muted,
+                                    Flexible(
+                                      child: Text(
+                                        SettingsService.getFolderSortLabel(_settingsService.folderSortOrder),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'JetBrains Mono',
+                                          fontSize: 12,
+                                          color: sc.muted,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 4),
@@ -820,7 +996,40 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                 ),
                                 onTap: () => _showFolderSortPicker(context),
                               ),
-                            if (showFolderSort && showAndroidTagPosition) _buildDivider(isDark),
+                            if (showFolderSort && (showTagTapAction || showAndroidTagPosition)) _buildDivider(isDark),
+                            if (showTagTapAction)
+                              _SettingsTile(
+                                icon: SnapSymbols.snippet_folder_outlined,
+                                title: 'Parent Tag Tap',
+                                subtitle: _settingsService.isTagTapShowsTree
+                                    ? 'Show folder tree for subfolders'
+                                    : 'Move directly to tapped folder',
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        _settingsService.isTagTapShowsTree ? 'Show tree' : 'Move',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'JetBrains Mono',
+                                          fontSize: 12,
+                                          color: sc.muted,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      SnapSymbols.chevron_right_rounded,
+                                      size: 19,
+                                      color: sc.muted,
+                                    ),
+                                  ],
+                                ),
+                                onTap: () => _showTagTapActionPicker(context),
+                              ),
+                            if (showTagTapAction && showAndroidTagPosition) _buildDivider(isDark),
                             if (showAndroidTagPosition)
                               _SettingsTile(
                                 icon: SnapSymbols.label,
@@ -1213,31 +1422,43 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Off (0%)',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 10,
-                      fontWeight: threshold == 0 ? FontWeight.w700 : FontWeight.normal,
-                      color: threshold == 0 ? sc.accent : sc.muted.withValues(alpha: 0.7),
+                  Flexible(
+                    child: Text(
+                      'Off (0%)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 10,
+                        fontWeight: threshold == 0 ? FontWeight.w700 : FontWeight.normal,
+                        color: threshold == 0 ? sc.accent : sc.muted.withValues(alpha: 0.7),
+                      ),
                     ),
                   ),
-                  Text(
-                    '${threshold.toInt()}%',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: sc.accent,
+                  Flexible(
+                    child: Text(
+                      '${threshold.toInt()}%',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: sc.accent,
+                      ),
                     ),
                   ),
-                  Text(
-                    'On (100%)',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 10,
-                      fontWeight: threshold == 100 ? FontWeight.w700 : FontWeight.normal,
-                      color: threshold == 100 ? sc.accent : sc.muted.withValues(alpha: 0.7),
+                  Flexible(
+                    child: Text(
+                      'On (100%)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 10,
+                        fontWeight: threshold == 100 ? FontWeight.w700 : FontWeight.normal,
+                        color: threshold == 100 ? sc.accent : sc.muted.withValues(alpha: 0.7),
+                      ),
                     ),
                   ),
                 ],
@@ -1347,7 +1568,13 @@ class _SettingsTile extends StatelessWidget {
             ),
             if (trailing != null) ...[
               const SizedBox(width: 10),
-              trailing!,
+              Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 160),
+                  child: trailing!,
+                ),
+              ),
             ],
           ],
         ),

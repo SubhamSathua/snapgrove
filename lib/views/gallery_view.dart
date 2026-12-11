@@ -26,7 +26,6 @@ import '../services/notification_service.dart';
 import 'image_preview_view.dart';
 import 'manage_folders_view.dart';
 import 'widgets/delete_confirmation_sheet.dart';
-import 'widgets/tag_subfolders_menu.dart';
 import 'widgets/folder_tree_picker_modal.dart';
 import 'widgets/gallery_scroll_overlay.dart';
 import 'widgets/new_rise_empty_state.dart';
@@ -1621,7 +1620,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (width >= 720) ...[
+                      if (width >= 820) ...[
                         _SelectionActionButton(
                           icon: SnapSymbols.done_all,
                           label: 'Select All',
@@ -2206,7 +2205,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     if (selectedFiles.isEmpty) return;
 
     // Check if the target folder has children
-    if (!skipSubfolderPrompt) {
+    if (!skipSubfolderPrompt && locator<SettingsService>().isTagTapShowsTree) {
       final tree = _viewModel.folderTree;
       final matchingNode = tree?.findByRelPath(folderName);
       if (matchingNode != null && matchingNode.hasChildren) {
@@ -2216,6 +2215,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
           rootNode: tree,
           currentFolderName: folderName,
           currentSelectedTags: currentTags,
+          scopeToCurrentFolder: true,
         );
         if (chosenRelPath == null) return;
         return _moveSelectedToFolder(chosenRelPath, skipSubfolderPrompt: true);
@@ -2410,15 +2410,19 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
   }
 
   Future<void> _showTagSubfoldersMenu(BuildContext context, String folder, Offset? position) async {
-    await TagSubfoldersMenu.show(
+    final selectedFiles = _viewModel.getSelectedFiles();
+    final currentTags = selectedFiles
+        .map((f) => _viewModel.getSubfolderTag(f) ?? 'ROOT')
+        .toList();
+    final chosenRelPath = await FolderTreePickerModal.show(
       context,
-      folder: folder,
-      position: position,
-      getRootNode: () => _viewModel.folderTree,
-      listenable: _viewModel,
-      isFolderEnabled: _isFolderActionEnabled,
-      onMoveToFolder: _moveSelectedToFolder,
+      rootNode: _viewModel.folderTree,
+      currentFolderName: folder,
+      currentSelectedTags: currentTags,
+      scopeToCurrentFolder: true,
     );
+    if (chosenRelPath == null || !mounted) return;
+    await _moveSelectedToFolder(chosenRelPath, skipSubfolderPrompt: true);
   }
 
   Future<void> _showDeleteConfirmationDialog() async {
@@ -3109,31 +3113,35 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
                   children: [
                     _RoundBackButton(onTap: onExit),
                     const SizedBox(width: 10),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: '$selectedCount ',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: textColor,
+                    Expanded(
+                      child: Text.rich(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '$selectedCount ',
+                              style: TextStyle(
+                                fontFamily: 'JetBrains Mono',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: textColor,
+                              ),
                             ),
-                          ),
-                          TextSpan(
-                            text: 'selected',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: mutedColor,
+                            TextSpan(
+                              text: 'selected',
+                              style: TextStyle(
+                                fontFamily: 'JetBrains Mono',
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: mutedColor,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     Tooltip(
                       message: 'Move to Queue',
                       child: Material(
