@@ -209,15 +209,16 @@ class _BinViewState extends State<BinView> {
                     ),
                   ),
                   const SizedBox(height: 22),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 10,
+                    runSpacing: 8,
                     children: [
                       _DialogBtn(
                         label: 'Cancel',
                         isPrimary: false,
                         onTap: () => Navigator.of(ctx).pop(false),
                       ),
-                      const SizedBox(width: 10),
                       _DialogBtn(
                         label: 'Delete Permanently',
                         isPrimary: true,

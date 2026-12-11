@@ -215,13 +215,17 @@ class _PcBinPasswordPromptDialogState extends State<PcBinPasswordPromptDialog> {
                               color: sc.muted.withValues(alpha: 0.8),
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              _showHint ? 'Hint: $hint' : 'Show Hint',
-                              style: TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontSize: 11,
-                                color: _showHint ? sc.accent : sc.muted.withValues(alpha: 0.8),
-                                fontWeight: _showHint ? FontWeight.w600 : FontWeight.normal,
+                            Expanded(
+                              child: Text(
+                                _showHint ? 'Hint: $hint' : 'Show Hint',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: 'JetBrains Mono',
+                                  fontSize: 11,
+                                  color: _showHint ? sc.accent : sc.muted.withValues(alpha: 0.8),
+                                  fontWeight: _showHint ? FontWeight.w600 : FontWeight.normal,
+                                ),
                               ),
                             ),
                           ],

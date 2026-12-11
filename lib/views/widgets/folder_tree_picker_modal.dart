@@ -19,6 +19,7 @@ class FolderTreePickerModal extends StatefulWidget {
   final String? confirmLabel;
   final int minSelectionCount;
   final ValueChanged<List<String>>? onMultiSelected;
+  final bool scopeToCurrentFolder;
 
   const FolderTreePickerModal({
     super.key,
@@ -32,6 +33,7 @@ class FolderTreePickerModal extends StatefulWidget {
     this.confirmLabel,
     this.minSelectionCount = 1,
     this.onMultiSelected,
+    this.scopeToCurrentFolder = false,
   });
 
   static Future<String?> show(
@@ -39,6 +41,8 @@ class FolderTreePickerModal extends StatefulWidget {
     required FolderNode? rootNode,
     String? currentFolderName,
     List<String> currentSelectedTags = const [],
+    bool scopeToCurrentFolder = false,
+    String? title,
   }) {
     return showModalBottomSheet<String>(
       context: context,
@@ -48,6 +52,8 @@ class FolderTreePickerModal extends StatefulWidget {
         rootNode: rootNode,
         currentFolderName: currentFolderName,
         currentSelectedTags: currentSelectedTags,
+        scopeToCurrentFolder: scopeToCurrentFolder,
+        title: title,
         onFolderSelected: (relPath) => Navigator.of(ctx).pop(relPath),
       ),
     );
@@ -280,20 +286,29 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                           : ListView(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                               shrinkWrap: true,
-                              children: [
-                                if (showRoot)
-                                  _buildTreeNode(
-                                    name: 'ROOT',
-                                    relPath: 'ROOT',
-                                    depth: 0,
-                                    isRoot: true,
-                                    hasChildren: false,
-                                    isExpanded: false,
-                                    sc: sc,
-                                    isDark: isDark,
-                                  ),
-                                ..._buildChildrenList(widget.rootNode!.children, 0, sc, isDark),
-                              ],
+                              children: () {
+                                final scopedNode = (widget.scopeToCurrentFolder &&
+                                        widget.currentFolderName != null)
+                                    ? widget.rootNode?.findByRelPath(widget.currentFolderName!)
+                                    : null;
+                                if (scopedNode != null) {
+                                  return _buildChildrenList([scopedNode], 0, sc, isDark);
+                                }
+                                return <Widget>[
+                                  if (showRoot)
+                                    _buildTreeNode(
+                                      name: 'ROOT',
+                                      relPath: 'ROOT',
+                                      depth: 0,
+                                      isRoot: true,
+                                      hasChildren: false,
+                                      isExpanded: false,
+                                      sc: sc,
+                                      isDark: isDark,
+                                    ),
+                                  ..._buildChildrenList(widget.rootNode!.children, 0, sc, isDark),
+                                ];
+                              }(),
                             ),
                     ),
 

@@ -1,6 +1,5 @@
 import 'widgets/delete_confirmation_sheet.dart';
 import 'widgets/folder_tree_picker_modal.dart';
-import 'widgets/tag_subfolders_menu.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -603,14 +602,15 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     final currentPath = _files.isNotEmpty && _currentIndex < _files.length ? _files[_currentIndex] : '';
     final currentTag = _getSubfolderTag(currentPath);
 
-    await TagSubfoldersMenu.show(
+    final chosen = await FolderTreePickerModal.show(
       context,
-      folder: folder,
-      position: position,
-      getRootNode: () => _cachedFolderTree,
-      isFolderEnabled: (relPath) => currentTag == null || currentTag.toLowerCase() != relPath.toLowerCase(),
-      onMoveToFolder: (targetRelPath) => _moveImageToFolder(targetRelPath),
+      rootNode: _cachedFolderTree,
+      currentFolderName: folder,
+      currentSelectedTags: [currentTag ?? 'ROOT'],
+      scopeToCurrentFolder: true,
     );
+    if (chosen == null || !mounted) return;
+    await _moveImageToFolder(chosen, skipSubfolderPrompt: true);
   }
   String? _getSubfolderTag(String filePath) {
     return GalleryViewModel.extractSubfolderTag(widget.directoryPath ?? '', filePath);
@@ -793,7 +793,10 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     final fileName = p.basename(currentPath).replaceAll('%2F', '/').split('/').last;
 
     // Check if target folder has nested subfolders (reusing cached tree when available)
-    if (!skipSubfolderPrompt && widget.directoryPath != null && widget.directoryPath!.isNotEmpty) {
+    if (!skipSubfolderPrompt &&
+        locator<SettingsService>().isTagTapShowsTree &&
+        widget.directoryPath != null &&
+        widget.directoryPath!.isNotEmpty) {
       _cachedFolderTree ??= await locator<FileService>().getFolderTree(widget.directoryPath!);
       final matchingNode = _cachedFolderTree?.findByRelPath(folderName);
       if (matchingNode != null && matchingNode.hasChildren) {
@@ -804,6 +807,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
           rootNode: _cachedFolderTree,
           currentFolderName: folderName,
           currentSelectedTags: [currentTag ?? 'ROOT'],
+          scopeToCurrentFolder: true,
         );
         if (chosen == null || !mounted) return;
         return _moveImageToFolder(chosen, skipSubfolderPrompt: true);
@@ -1357,19 +1361,25 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                Icon(SnapSymbols.info_outline, size: 20, color: isDark ? Colors.white : Colors.black),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  'Image Details',
-                                  style: TextStyle(
-                                    fontFamily: 'JetBrains Mono',
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Icon(SnapSymbols.info_outline, size: 20, color: isDark ? Colors.white : Colors.black),
+                                  const SizedBox(width: 8),
+                                  const Flexible(
+                                    child: Text(
+                                      'Image Details',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: 'JetBrains Mono',
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                             _DialogCloseButton(
                               onTap: () => Navigator.of(ctx).pop(),
@@ -1430,16 +1440,20 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                           ),
                         ),
                         const SizedBox(height: 18),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
                             _DialogActionButton(
                               label: 'Remove EXIF',
                               isPrimary: false,
                               onTap: handleRemoveExif,
                             ),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
                               children: [
                                 _DialogActionButton(
                                   label: 'Copy Path',
@@ -1450,7 +1464,6 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                                     locator<NotificationService>().showSnackBar('Path copied to clipboard');
                                   },
                                 ),
-                                const SizedBox(width: 8),
                                 _DialogActionButton(
                                   label: 'Close',
                                   isPrimary: true,
@@ -2871,13 +2884,17 @@ class _CreateFolderPillButtonState extends State<_CreateFolderPillButton> {
                 children: [
                   Icon(SnapSymbols.create_new_folder, size: 14, color: Colors.black),
                   SizedBox(width: 6),
-                  Text(
-                    'Create Folder',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.black,
+                  Flexible(
+                    child: Text(
+                      'Create Folder',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.black,
+                      ),
                     ),
                   ),
                 ],
@@ -3026,16 +3043,20 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
                       size: 13,
                       color: widget.isQueue
                           ? (isEnabled ? kQueueFolderColor : kQueueFolderColor.withValues(alpha: 0.35))
-                          : (widget.isRoot ? contentColor : (isEnabled ? Colors.white70 : contentColor)),
+                          : (widget.isRoot ? contentColor : (isEnabled ? (isDark ? Colors.white70 : Colors.black54) : contentColor)),
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      widget.label,
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: contentColor,
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: contentColor,
+                        ),
                       ),
                     ),
                     if (_showClickedTick) ...[
