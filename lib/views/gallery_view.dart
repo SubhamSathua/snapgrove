@@ -604,13 +604,6 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                               ),
                             ),
                             if (widget.isRoot) ...[
-                              Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
-                                child: Divider(
-                                  color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
-                                  height: 1,
-                                ),
-                              ),
                               _DropdownMenuOptionTile(
                                 icon: SnapSymbols.snooze,
                                 iconColor: kQueueFolderColor,
@@ -644,6 +637,13 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                     locator<FileService>().openInFileManager(widget.path);
                                   },
                                 ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+                                child: Divider(
+                                  color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
+                                  height: 1,
+                                ),
+                              ),
                             ],
                             // Option 1: Grid Layout
                             _DropdownMenuOptionTile(
@@ -1637,9 +1637,36 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         ),
                         const SizedBox(width: 8),
                         _SelectionActionButton(
+                          icon: SnapSymbols.drive_file_move_outlined,
+                          label: 'Move To',
+                          isEnabled: _viewModel.selectedCount > 0,
+                          onTap: _showMoveToTreePicker,
+                        ),
+                        const SizedBox(width: 8),
+                        _SelectionActionButton(
+                          icon: SnapSymbols.folder_open,
+                          label: 'Manage',
+                          isEnabled: true,
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ManageFoldersView(
+                                  rootPath: widget.path,
+                                  rootTitle: widget.title,
+                                ),
+                              ),
+                            ).then((_) async {
+                              if (!mounted) return;
+                              await _viewModel.loadFiles();
+                            });
+                          },
+                        ),
+                        const SizedBox(width: 8),
+                        _SelectionActionButton(
                           icon: SnapSymbols.delete_outline_rounded,
                           label: 'Delete',
                           isEnabled: _viewModel.selectedCount > 0,
+                          isDestructive: true,
                           onTap: _showDeleteConfirmationDialog,
                         ),
                         const SizedBox(width: 8),
@@ -1656,7 +1683,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                             SnapSymbols.delete_outline_rounded,
                             size: 22,
                             color: _viewModel.selectedCount > 0
-                                ? (isDark ? Colors.white : Colors.black)
+                                ? const Color(0xFFEF4444)
                                 : sc.muted.withValues(alpha: 0.4),
                           ),
                           onPressed: _viewModel.selectedCount > 0 ? _showDeleteConfirmationDialog : null,
@@ -1720,17 +1747,25 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                 ),
               ),
           ],
-          flexibleSpace: AppBlur(
-            borderRadius: BorderRadius.zero,
-            sigmaX: 20,
-            sigmaY: 20,
-            decoration: BoxDecoration(
-              color: AppBlur.getBackgroundColor(
-                Theme.of(context).scaffoldBackgroundColor.withValues(alpha: isDark ? 0.85 : 0.92),
+          flexibleSpace: SizedBox.expand(
+            child: AppBlur(
+              borderRadius: BorderRadius.zero,
+              sigmaX: 20,
+              sigmaY: 20,
+              decoration: BoxDecoration(
+                color: AppBlur.getBackgroundColor(
+                  Theme.of(context).scaffoldBackgroundColor.withValues(alpha: isDark ? 0.85 : 0.92),
+                ),
+                border: _isSelectionMode
+                    ? Border(
+                        bottom: BorderSide(
+                          color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
+                        ),
+                      )
+                    : null,
               ),
-            ),
-            child: !_isSelectionMode
-                ? LayoutBuilder(
+              child: !_isSelectionMode
+                  ? LayoutBuilder(
                     builder: (context, constraints) {
                       final topPadding = MediaQuery.paddingOf(context).top;
                       final double currentHeight = constraints.maxHeight;
@@ -1804,7 +1839,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                       );
                     },
                   )
-                : const SizedBox.shrink(),
+                : const SizedBox.expand(),
+            ),
           ),
         ),
         if (isLoading && _viewModel.files.isEmpty)
@@ -3173,7 +3209,7 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
                         SnapSymbols.delete_outline_rounded,
                         size: 20,
                         color: selectedCount > 0
-                            ? (isDark ? Colors.white : Colors.black)
+                            ? const Color(0xFFEF4444)
                             : mutedColor.withValues(alpha: 0.4),
                       ),
                       onPressed: selectedCount > 0 ? onDelete : null,
@@ -3318,8 +3354,10 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
   }
 
   Widget _buildRealChips(BuildContext context, SnapgroveColors sc, bool isDark, Color bgColor) {
+    final visibleTags =
+        widget.subfolders.where((f) => !isQueueFolderName(f)).toList();
     return Stack(
-      key: ValueKey('tags_real_${widget.subfolders.join("_")}'),
+      key: ValueKey('tags_real_${visibleTags.join("_")}'),
       children: [
         Listener(
           onPointerSignal: (pointerSignal) {
@@ -3338,7 +3376,7 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
               left: _canScrollLeft ? 32 : 2,
               right: _canScrollRight ? 32 : 2,
             ),
-            itemCount: widget.subfolders.length + (widget.isFolderEnabled('ROOT') ? 1 : 0),
+            itemCount: visibleTags.length + (widget.isFolderEnabled('ROOT') ? 1 : 0),
             separatorBuilder: (context, index) => const SizedBox(width: 8),
             itemBuilder: (context, index) {
               final showRoot = widget.isFolderEnabled('ROOT');
@@ -3351,7 +3389,7 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
                   onTap: () => widget.onMoveToFolder('ROOT'),
                 );
               }
-              final folder = widget.subfolders[showRoot ? index - 1 : index];
+              final folder = visibleTags[showRoot ? index - 1 : index];
               final isEnabled = widget.isFolderEnabled(folder);
               return _ActionChip(
                 label: displayFolderName(folder),
@@ -3660,36 +3698,43 @@ class _RightSideSelectionPane extends StatelessWidget {
                       : Scrollbar(
                           key: ValueKey('grid_real_${subfolders.join("_")}'),
                           thumbVisibility: true,
-                          child: GridView.builder(
-                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisSpacing: 8,
-                              crossAxisSpacing: 8,
-                              childAspectRatio: 2.6,
-                            ),
-                            itemCount: subfolders.length + (isFolderEnabled('ROOT') ? 1 : 0),
-                            itemBuilder: (context, index) {
-                              final showRoot = isFolderEnabled('ROOT');
-                              if (showRoot && index == 0) {
-                                return _ActionChip(
-                                  label: 'ROOT',
-                                  isRoot: true,
-                                  isEnabled: true,
-                                  tooltip: getFolderTooltip('ROOT'),
-                                  onTap: () => onMoveToFolder('ROOT'),
-                                );
-                              }
-                              final folder = subfolders[showRoot ? index - 1 : index];
-                              final isEnabled = isFolderEnabled(folder);
-                              return _ActionChip(
-                                label: displayFolderName(folder),
-                                isQueue: isQueueFolderName(folder),
-                                hasSubfolders: hasSubfolders?.call(folder) ?? false,
-                                isEnabled: isEnabled,
-                                tooltip: getFolderTooltip(folder),
-                                onTap: isEnabled ? () => onMoveToFolder(folder) : null,
-                                onRename: (pos) => onRenameFolder?.call(folder, pos),
+                          child: Builder(
+                            builder: (context) {
+                              final visibleTags = subfolders
+                                  .where((f) => !isQueueFolderName(f))
+                                  .toList();
+                              return GridView.builder(
+                                padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  mainAxisSpacing: 8,
+                                  crossAxisSpacing: 8,
+                                  childAspectRatio: 2.6,
+                                ),
+                                itemCount: visibleTags.length + (isFolderEnabled('ROOT') ? 1 : 0),
+                                itemBuilder: (context, index) {
+                                  final showRoot = isFolderEnabled('ROOT');
+                                  if (showRoot && index == 0) {
+                                    return _ActionChip(
+                                      label: 'ROOT',
+                                      isRoot: true,
+                                      isEnabled: true,
+                                      tooltip: getFolderTooltip('ROOT'),
+                                      onTap: () => onMoveToFolder('ROOT'),
+                                    );
+                                  }
+                                  final folder = visibleTags[showRoot ? index - 1 : index];
+                                  final isEnabled = isFolderEnabled(folder);
+                                  return _ActionChip(
+                                    label: displayFolderName(folder),
+                                    isQueue: isQueueFolderName(folder),
+                                    hasSubfolders: hasSubfolders?.call(folder) ?? false,
+                                    isEnabled: isEnabled,
+                                    tooltip: getFolderTooltip(folder),
+                                    onTap: isEnabled ? () => onMoveToFolder(folder) : null,
+                                    onRename: (pos) => onRenameFolder?.call(folder, pos),
+                                  );
+                                },
                               );
                             },
                           ),
@@ -3785,12 +3830,14 @@ class _SelectionActionButton extends StatefulWidget {
   final String label;
   final VoidCallback? onTap;
   final bool isEnabled;
+  final bool isDestructive;
 
   const _SelectionActionButton({
     required this.icon,
     required this.label,
     required this.onTap,
     this.isEnabled = true,
+    this.isDestructive = false,
   });
 
   @override
@@ -3807,7 +3854,9 @@ class _SelectionActionButtonState extends State<_SelectionActionButton> {
     final enabled = widget.isEnabled && widget.onTap != null;
 
     final Color contentColor = enabled
-        ? (isDark ? Colors.white : Colors.black)
+        ? (widget.isDestructive
+            ? const Color(0xFFEF4444)
+            : (isDark ? Colors.white : Colors.black))
         : sc.muted.withValues(alpha: 0.4);
 
     final Color bgColor = enabled
@@ -4070,26 +4119,27 @@ class _ActionChipState extends State<_ActionChip> {
                 ]
               : null,
         ),
-        child: Material(
-          color: _isHovered ? hoverBg : defaultBg,
-          borderRadius: BorderRadius.circular(6),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: isEnabled ? _handleTap : null,
-            onLongPress: (!isPcOrWeb && !widget.isRoot && widget.onRename != null)
-                ? () {
-                    final box = context.findRenderObject() as RenderBox?;
-                    final offset = box?.localToGlobal(Offset(0, box.size.height + 6));
-                    widget.onRename!(offset);
-                  }
-                : null,
-            splashColor: const Color(0xFFf89838).withValues(alpha: 0.35),
-            highlightColor: const Color(0xFFf89838).withValues(alpha: 0.18),
-            hoverColor: Colors.transparent,
-            child: GestureDetector(
-              onSecondaryTapUp: (isPcOrWeb && !widget.isRoot && widget.onRename != null)
-                  ? (details) => widget.onRename!(details.globalPosition)
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onSecondaryTapUp: (isPcOrWeb && !widget.isRoot && widget.onRename != null)
+              ? (details) => widget.onRename!(details.globalPosition)
+              : null,
+          child: Material(
+            color: _isHovered ? hoverBg : defaultBg,
+            borderRadius: BorderRadius.circular(6),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: isEnabled ? _handleTap : null,
+              onLongPress: (!isPcOrWeb && !widget.isRoot && widget.onRename != null)
+                  ? () {
+                      final box = context.findRenderObject() as RenderBox?;
+                      final offset = box?.localToGlobal(Offset(0, box.size.height + 6));
+                      widget.onRename!(offset);
+                    }
                   : null,
+              splashColor: const Color(0xFFf89838).withValues(alpha: 0.35),
+              highlightColor: const Color(0xFFf89838).withValues(alpha: 0.18),
+              hoverColor: Colors.transparent,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 child: Row(

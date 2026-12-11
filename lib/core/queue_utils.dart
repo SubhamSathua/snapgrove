@@ -1,26 +1,30 @@
 import 'package:flutter/material.dart';
 
-const String kQueueFolderName = 'Queue';
+const String kQueueFolderName = '__queue__';
 const String kLegacyQueueFolderName = '_queue';
 const String kQueueDisplayName = 'Queue';
 const Color kQueueFolderColor = Color(0xFF14B8A6); // Teal
 
 bool isQueueFolderName(String name) {
   final lower = name.trim().toLowerCase();
-  return lower == 'queue' || lower == '_queue';
+  return lower == '__queue__' || lower == '_queue' || lower == 'queue';
 }
 
 String displayFolderName(String name) =>
     isQueueFolderName(name) ? kQueueDisplayName : name;
 
-/// Returns the existing on-disk Queue folder name if `_queue` or `Queue` already
-/// exists in [existingFolders], defaulting to [kQueueFolderName] (`'Queue'`).
+/// Returns the existing on-disk Queue folder name if `__queue__`, `_queue`, or
+/// `Queue` already exists in [existingFolders], defaulting to [kQueueFolderName]
+/// (`'__queue__'`).
 String resolveExistingQueueFolderName(Iterable<String> existingFolders) {
   for (final folder in existingFolders) {
-    if (folder.trim().toLowerCase() == 'queue') return folder;
+    if (folder.trim().toLowerCase() == '__queue__') return folder;
   }
   for (final folder in existingFolders) {
     if (folder.trim().toLowerCase() == '_queue') return folder;
+  }
+  for (final folder in existingFolders) {
+    if (folder.trim().toLowerCase() == 'queue') return folder;
   }
   return kQueueFolderName;
 }

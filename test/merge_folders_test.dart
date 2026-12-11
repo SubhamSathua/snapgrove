@@ -79,7 +79,7 @@ void main() {
       // Tap leaf "Receipts" -> selects only "Work/Receipts"; still needs >= 2
       await tester.tap(find.text('Receipts'));
       await tester.pumpAndSettle();
-      expect(find.text('Select at least 2 folders'), findsOneWidget);
+      expect(find.text('Select at least 2 folders to merge'), findsOneWidget);
 
       // Tap "Personal" -> now 2 folders selected -> Merge (2) enabled
       await tester.tap(find.text('Personal'));
