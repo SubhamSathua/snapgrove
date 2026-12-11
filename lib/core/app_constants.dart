@@ -70,60 +70,24 @@ class AppConstants {
   static const List<FeatureItem> keyFeatures = [
     FeatureItem(
       title: 'Private & Local-First',
-      description: 'Zero cloud sync, zero telemetry, and zero ads. Your screenshots never leave your local storage.',
+      description: 'No cloud sync, telemetry, or ads. Your screenshots stay on your device.',
       icon: SnapSymbols.shield_person,
     ),
     FeatureItem(
-      title: 'Instant Organization',
-      description: 'Sort and categorize screenshots into subfolders in seconds with quick folder chips and keyboard shortcuts.',
+      title: 'Direct Local Organization',
+      description: 'Organize screenshots directly in your local storage instantly.',
       icon: SnapSymbols.create_new_folder,
     ),
     FeatureItem(
-      title: 'Crystal-Clear Preview',
-      description: 'Smooth zooming, gestures, and distraction-free viewing framed to never obscure your photos.',
+      title: 'Open & System-Synced',
+      description: 'Reflects changes in your system gallery without proprietary locks.',
       icon: SnapSymbols.preview,
     ),
     FeatureItem(
-      title: 'Lightweight & Power-Smart',
-      description: 'Built for speed and battery efficiency with automatic power-saving modes when battery is low.',
+      title: 'Fast Preview & Power-Smart',
+      description: 'Smooth zooming and keyboard navigation with low-battery blur controls.',
       icon: SnapSymbols.battery_saver_rounded,
     ),
-  ];
-
-  // Privacy Policy Clauses
-  static const String privacyLastUpdated = 'October 2026';
-
-  static const List<Map<String, dynamic>> privacySections = [
-    {
-      'title': '1. Core Philosophy: Offline-First',
-      'content':
-          'Snapgrove is built from the ground up as a strictly local-first application. We believe your screenshots, captures, and personal photos belong exclusively to you. Snapgrove does not collect, transmit, store, or sell any of your media or personal information to external servers.',
-    },
-    {
-      'title': '2. Device Storage & Scoped Access',
-      'content':
-          'Snapgrove requires permission to read and manage selected folders solely to display, organize, move, and categorize your screenshots.\n\n• On Android: Snapgrove uses Google\'s Storage Access Framework (SAF) to request permission only for directories you explicitly select via the system document picker.\n• On Windows: File access is restricted strictly to folders you explicitly choose to browse or set as your permanent screenshot directory.\n• On Web: The browser File System Access API is used to access only handles you explicitly authorize during your session.',
-    },
-    {
-      'title': '3. Telemetry, Tracking & Analytics',
-      'content':
-          'Snapgrove contains NO analytics SDKs, NO crash report aggregators, NO tracking cookies, and NO advertising identifiers. We do not track your usage habits, device identifiers, folder names, or file counts.',
-    },
-    {
-      'title': '4. EXIF & Metadata Sanitization',
-      'content':
-          'Snapgrove includes client-side EXIF cleaning capabilities. When you choose to sanitize or share images, metadata scrubbing occurs entirely in local device memory before export. No metadata is ever sent over the network.',
-    },
-    {
-      'title': '5. Open Source & Auditability',
-      'content':
-          'Snapgrove is open source under the MIT License. Anyone can inspect the complete source code, audit permissions, verify that no network telemetry exists, and compile their own builds directly from the GitHub repository.',
-    },
-    {
-      'title': '6. Contact & Inquiries',
-      'content':
-          'If you have questions, feedback, or security concerns regarding this privacy policy or the application, you can reach out via GitHub Issues or by contacting the maintainer at https://github.com/SubhamSathua/snapgrove.',
-    },
   ];
 
   // Curated Open Source Packages & Dependencies
