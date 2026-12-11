@@ -626,7 +626,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                       _BottomSheetActionItem(
                         icon: SnapSymbols.folder_open_rounded,
                         tooltip: 'Open in File Manager',
-                        label: 'Files',
+                        label: 'Open in',
                         color: isDark ? Colors.white : Colors.black87,
                         onTap: () {
                           Navigator.of(ctx).pop();
@@ -1004,9 +1004,9 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       message: hasNonImages
           ? '$imgCount image${imgCount == 1 ? '' : 's'} can be deleted while keeping this folder and its $nonCount non-image file${nonCount == 1 ? '' : 's'} safe.'
           : 'This folder contains $imgCount image${imgCount == 1 ? '' : 's'}. Delete only the images or erase the complete folder.',
-      binLabel: 'Delete Images',
+      binLabel: 'Delete Images Only',
       nonImageFiles: nonImageFiles,
-      primaryLabel: 'Delete Images',
+      primaryLabel: 'Delete Images Only',
       primaryValue: 'delete_images',
       primaryEnabled: imgCount > 0,
       secondaryLabel: 'Delete Complete Folder',
@@ -1088,7 +1088,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     final selectedRelPaths = await FolderTreePickerModal.showMultiSelect(
       context,
       rootNode: _rootTree,
-      title: 'Select Folders to Merge',
+      title: 'Merge Folders',
       confirmLabel: 'Next',
       minSelectionCount: 2,
     );
@@ -1141,7 +1141,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                         width: 400,
                         borderRadius: BorderRadius.circular(12),
                         solidColor: surfaceColor,
-                        blurOpacity: 0.90,
+                        blurOpacity: 0.72,
                         sigmaX: 20,
                         sigmaY: 20,
                         padding: const EdgeInsets.all(22),

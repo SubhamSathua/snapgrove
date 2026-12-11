@@ -1923,11 +1923,14 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                                                 : '';
                                             final currentTag = _getSubfolderTag(currentPath);
                                             final showRoot = currentTag != null;
+                                            final visibleTags = _subfolders
+                                                .where((t) => !isQueueFolderName(t))
+                                                .toList();
                                             return ListView.separated(
                                               controller: _tagsScrollController,
                                               scrollDirection: Axis.horizontal,
                                               physics: const BouncingScrollPhysics(),
-                                              itemCount: _subfolders.length + (showRoot ? 1 : 0),
+                                              itemCount: visibleTags.length + (showRoot ? 1 : 0),
                                               separatorBuilder: (_, _) => const SizedBox(width: 8),
                                               itemBuilder: (context, index) {
                                                 if (showRoot && index == 0) {
@@ -1938,7 +1941,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                                                     onTap: () => _moveImageToFolder('ROOT'),
                                                   );
                                                 }
-                                                final tag = _subfolders[showRoot ? index - 1 : index];
+                                                final tag = visibleTags[showRoot ? index - 1 : index];
                                                 final isEnabled = currentTag == null || currentTag.toLowerCase() != tag.toLowerCase();
                                                 final hasSub = _cachedFolderTree?.findByRelPath(tag)?.hasChildren ?? false;
                                                 final isQueue = isQueueFolderName(tag);
@@ -2126,36 +2129,43 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
               ),
             ),
             Expanded(
-              child: GridView.builder(
-                padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 2.6,
-                ),
-                itemCount: _subfolders.length + (showRoot ? 1 : 0),
-                itemBuilder: (context, index) {
-                  if (showRoot && index == 0) {
-                    return _CategoryPillChip(
-                      label: 'ROOT',
-                      isRoot: true,
-                      isEnabled: true,
-                      onTap: () => _moveImageToFolder('ROOT'),
-                    );
-                  }
-                  final tag = _subfolders[showRoot ? index - 1 : index];
+              child: Builder(
+                builder: (context) {
+                  final wideTags = _subfolders
+                      .where((t) => !isQueueFolderName(t))
+                      .toList();
+                  return GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 2.6,
+                    ),
+                    itemCount: wideTags.length + (showRoot ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (showRoot && index == 0) {
+                        return _CategoryPillChip(
+                          label: 'ROOT',
+                          isRoot: true,
+                          isEnabled: true,
+                          onTap: () => _moveImageToFolder('ROOT'),
+                        );
+                      }
+                      final tag = wideTags[showRoot ? index - 1 : index];
                   final isEnabled = currentTag == null || currentTag.toLowerCase() != tag.toLowerCase();
-                  final hasSub = _cachedFolderTree?.findByRelPath(tag)?.hasChildren ?? false;
-                  final isQueue = isQueueFolderName(tag);
-                  return _CategoryPillChip(
-                    label: displayFolderName(tag),
-                    isEnabled: isEnabled,
-                    isQueue: isQueue,
-                    hasSubfolders: hasSub,
-                    tooltip: isEnabled ? null : 'This image is already in ${displayFolderName(tag)}',
-                    onTap: isEnabled ? () => _moveImageToFolder(tag) : null,
-                    onRename: (pos) => _showTagSubfoldersMenu(context, tag, pos),
+                      final hasSub = _cachedFolderTree?.findByRelPath(tag)?.hasChildren ?? false;
+                      final isQueue = isQueueFolderName(tag);
+                      return _CategoryPillChip(
+                        label: displayFolderName(tag),
+                        isEnabled: isEnabled,
+                        isQueue: isQueue,
+                        hasSubfolders: hasSub,
+                        tooltip: isEnabled ? null : 'This image is already in ${displayFolderName(tag)}',
+                        onTap: isEnabled ? () => _moveImageToFolder(tag) : null,
+                        onRename: (pos) => _showTagSubfoldersMenu(context, tag, pos),
+                      );
+                    },
                   );
                 },
               ),
@@ -2964,26 +2974,27 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
               color: borderColor,
             ),
           ),
-        child: Material(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(20),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: isEnabled ? _handleTap : null,
-            onLongPress: (!isPcOrWeb && !widget.isRoot && widget.onRename != null)
-                ? () {
-                    final box = context.findRenderObject() as RenderBox?;
-                    final offset = box?.localToGlobal(Offset(0, box.size.height + 6));
-                    widget.onRename!(offset);
-                  }
-                : null,
-            splashColor: const Color(0xFFf89838).withValues(alpha: 0.35),
-            highlightColor: const Color(0xFFf89838).withValues(alpha: 0.15),
-            hoverColor: Colors.transparent,
-            child: GestureDetector(
-              onSecondaryTapUp: (isPcOrWeb && !widget.isRoot && widget.onRename != null)
-                  ? (details) => widget.onRename!(details.globalPosition)
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onSecondaryTapUp: (isPcOrWeb && !widget.isRoot && widget.onRename != null)
+              ? (details) => widget.onRename!(details.globalPosition)
+              : null,
+          child: Material(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: isEnabled ? _handleTap : null,
+              onLongPress: (!isPcOrWeb && !widget.isRoot && widget.onRename != null)
+                  ? () {
+                      final box = context.findRenderObject() as RenderBox?;
+                      final offset = box?.localToGlobal(Offset(0, box.size.height + 6));
+                      widget.onRename!(offset);
+                    }
                   : null,
+              splashColor: const Color(0xFFf89838).withValues(alpha: 0.35),
+              highlightColor: const Color(0xFFf89838).withValues(alpha: 0.15),
+              hoverColor: Colors.transparent,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 child: Row(

@@ -56,7 +56,7 @@ class FolderTreePickerModal extends StatefulWidget {
   static Future<List<String>?> showMultiSelect(
     BuildContext context, {
     required FolderNode? rootNode,
-    String title = 'Select Folders to Merge',
+    String title = 'Merge Folders',
     String confirmLabel = 'Merge',
     int minSelectionCount = 2,
   }) {
@@ -188,13 +188,44 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: Text(
-                              widget.title ?? 'Move To',
-                              style: const TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  widget.title ?? 'Move To',
+                                  style: const TextStyle(
+                                    fontFamily: 'JetBrains Mono',
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (widget.multiSelect && widget.minSelectionCount > 1) ...[
+                                  const SizedBox(height: 3),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        SnapSymbols.info_outline_rounded,
+                                        size: 13,
+                                        color: sc.muted,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Expanded(
+                                        child: Text(
+                                          'Select at least ${widget.minSelectionCount} folders to merge',
+                                          style: TextStyle(
+                                            fontFamily: 'JetBrains Mono',
+                                            fontSize: 11,
+                                            color: sc.muted,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                           Tooltip(
@@ -284,22 +315,8 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                         return Padding(
                           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
                           child: Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
                             children: [
-                              if (widget.multiSelect && !canConfirmMulti)
-                                Expanded(
-                                  child: Text(
-                                    'Select at least ${widget.minSelectionCount} folders',
-                                    style: TextStyle(
-                                      fontFamily: 'JetBrains Mono',
-                                      fontSize: 11,
-                                      color: sc.muted,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                )
-                              else
-                                const Spacer(),
                               TextButton(
                                 onPressed: () => Navigator.of(context).pop(),
                                 style: TextButton.styleFrom(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_blur.dart';
 import '../../theme/app_springs.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/snap_symbols.dart';
 
 /// Unified monochrome + rose delete confirmation dialog/sheet matching
 /// `Scratchpad/src/snapgrove_delete_confirmation_ui_pc_mobile.html`.
@@ -151,7 +152,7 @@ class _DeleteConfirmationContentState
     Widget body = AppBlur(
       borderRadius: cardRadius,
       solidColor: surfaceColor,
-      blurOpacity: 0.90,
+      blurOpacity: 0.72,
       sigmaX: 20,
       sigmaY: 20,
       decoration: BoxDecoration(
@@ -243,25 +244,27 @@ class _DeleteConfirmationContentState
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                              color: DeleteConfirmationSheet._roseAccent,
-                              shape: BoxShape.circle,
-                            ),
+                          const Icon(
+                            SnapSymbols.warning,
+                            size: 16,
+                            color: Color(0xFFF59E0B),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               '$nonCount non-image file${nonCount == 1 ? '' : 's'} kept safe',
                               style: TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
+                                fontFamily: 'Playfair Display',
+                                fontFamilyFallback: const [
+                                  'Lora',
+                                  'Georgia',
+                                  'serif',
+                                ],
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
                                 color: isDark
-                                    ? const Color(0xFFA1A1AA)
-                                    : Colors.black87,
+                                    ? const Color(0xFFF5F5F7)
+                                    : Colors.black,
                               ),
                             ),
                           ),
@@ -487,7 +490,7 @@ class _NonImageRow extends StatelessWidget {
         : 'FILE';
 
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.fromLTRB(16, 6, 0, 6),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: hairlineColor)),
       ),
