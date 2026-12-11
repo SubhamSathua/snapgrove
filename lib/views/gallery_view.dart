@@ -2200,7 +2200,11 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
   }
 
   // Move selected files to the specified folder
-  Future<void> _moveSelectedToFolder(String folderName, {bool skipSubfolderPrompt = false}) async {
+  Future<void> _moveSelectedToFolder(
+    String folderName, {
+    bool skipSubfolderPrompt = false,
+    Offset? anchorPosition,
+  }) async {
     final selectedFiles = _viewModel.getSelectedFiles();
     if (selectedFiles.isEmpty) return;
 
@@ -2216,6 +2220,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
           currentFolderName: folderName,
           currentSelectedTags: currentTags,
           scopeToCurrentFolder: true,
+          anchorPosition: anchorPosition,
         );
         if (chosenRelPath == null) return;
         return _moveSelectedToFolder(chosenRelPath, skipSubfolderPrompt: true);
@@ -2420,6 +2425,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       currentFolderName: folder,
       currentSelectedTags: currentTags,
       scopeToCurrentFolder: true,
+      anchorPosition: position,
     );
     if (chosenRelPath == null || !mounted) return;
     await _moveSelectedToFolder(chosenRelPath, skipSubfolderPrompt: true);
@@ -3040,7 +3046,7 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
   final VoidCallback? onDelete;
   final VoidCallback onMore;
   final VoidCallback onCreateFolder;
-  final void Function(String) onMoveToFolder;
+  final void Function(String, {Offset? anchorPosition}) onMoveToFolder;
   final void Function(String folder, Offset? position)? onRenameFolder;
   final bool Function(String folder) isFolderEnabled;
   final String? Function(String folder) getFolderTooltip;
@@ -3270,7 +3276,7 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
 class _HorizontalChipsBar extends StatefulWidget {
   final List<String> subfolders;
   final bool isTagsLoading;
-  final void Function(String) onMoveToFolder;
+  final void Function(String, {Offset? anchorPosition}) onMoveToFolder;
   final void Function(String folder, Offset? position)? onRenameFolder;
   final bool Function(String folder) isFolderEnabled;
   final String? Function(String folder) getFolderTooltip;
@@ -3405,7 +3411,8 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
                 hasSubfolders: widget.hasSubfolders?.call(folder) ?? false,
                 isEnabled: isEnabled,
                 tooltip: widget.getFolderTooltip(folder),
-                onTap: isEnabled ? () => widget.onMoveToFolder(folder) : null,
+                onTap: isEnabled ? null : null,
+                onTapAt: isEnabled ? (pos) => widget.onMoveToFolder(folder, anchorPosition: pos) : null,
                 onRename: (pos) => widget.onRenameFolder?.call(folder, pos),
               );
             },
@@ -3543,7 +3550,7 @@ class _RightSideSelectionPane extends StatelessWidget {
   final List<String> subfolders;
   final bool isTagsLoading;
   final VoidCallback onCreateFolder;
-  final void Function(String) onMoveToFolder;
+  final void Function(String, {Offset? anchorPosition}) onMoveToFolder;
   final void Function(String folder, Offset? position)? onRenameFolder;
   final bool Function(String folder) isFolderEnabled;
   final String? Function(String folder) getFolderTooltip;
@@ -3739,7 +3746,8 @@ class _RightSideSelectionPane extends StatelessWidget {
                                     hasSubfolders: hasSubfolders?.call(folder) ?? false,
                                     isEnabled: isEnabled,
                                     tooltip: getFolderTooltip(folder),
-                                    onTap: isEnabled ? () => onMoveToFolder(folder) : null,
+                                    onTap: null,
+                                    onTapAt: isEnabled ? (pos) => onMoveToFolder(folder, anchorPosition: pos) : null,
                                     onRename: (pos) => onRenameFolder?.call(folder, pos),
                                   );
                                 },
@@ -4012,6 +4020,7 @@ class _SkeletonChipState extends State<_SkeletonChip> with SingleTickerProviderS
 class _ActionChip extends StatefulWidget {
   final String label;
   final VoidCallback? onTap;
+  final void Function(Offset?)? onTapAt;
   final bool isRoot;
   final bool isQueue;
   final bool hasSubfolders;
@@ -4022,6 +4031,7 @@ class _ActionChip extends StatefulWidget {
   const _ActionChip({
     required this.label,
     required this.onTap,
+    this.onTapAt,
     this.isRoot = false,
     this.isQueue = false,
     this.hasSubfolders = false,
@@ -4038,6 +4048,7 @@ class _ActionChipState extends State<_ActionChip> {
   bool _isHovered = false;
   bool _showClickedTick = false;
   Timer? _tickTimer;
+  Offset? _lastTapGlobalPos;
 
   @override
   void dispose() {
@@ -4054,14 +4065,20 @@ class _ActionChipState extends State<_ActionChip> {
     _tickTimer = Timer(const Duration(milliseconds: 700), () {
       if (mounted) setState(() => _showClickedTick = false);
     });
-    widget.onTap?.call();
+    if (widget.onTapAt != null) {
+      final box = context.findRenderObject() as RenderBox?;
+      final anchor = _lastTapGlobalPos ?? box?.localToGlobal(Offset(0, box.size.height + 6));
+      widget.onTapAt!(anchor);
+    } else {
+      widget.onTap?.call();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isPcOrWeb = kIsWeb || defaultTargetPlatform != TargetPlatform.android;
-    final bool isEnabled = widget.isEnabled && widget.onTap != null;
+    final bool isEnabled = widget.isEnabled && (widget.onTap != null || widget.onTapAt != null);
 
     final Color defaultBg;
     final Color hoverBg;
@@ -4141,6 +4158,7 @@ class _ActionChipState extends State<_ActionChip> {
             borderRadius: BorderRadius.circular(6),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
+              onTapDown: (details) => _lastTapGlobalPos = details.globalPosition,
               onTap: isEnabled ? _handleTap : null,
               onLongPress: (!isPcOrWeb && !widget.isRoot && widget.onRename != null)
                   ? () {

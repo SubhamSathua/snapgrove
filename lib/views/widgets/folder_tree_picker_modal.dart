@@ -20,6 +20,7 @@ class FolderTreePickerModal extends StatefulWidget {
   final int minSelectionCount;
   final ValueChanged<List<String>>? onMultiSelected;
   final bool scopeToCurrentFolder;
+  final bool isPopover;
 
   const FolderTreePickerModal({
     super.key,
@@ -34,6 +35,7 @@ class FolderTreePickerModal extends StatefulWidget {
     this.minSelectionCount = 1,
     this.onMultiSelected,
     this.scopeToCurrentFolder = false,
+    this.isPopover = false,
   });
 
   static Future<String?> show(
@@ -43,7 +45,55 @@ class FolderTreePickerModal extends StatefulWidget {
     List<String> currentSelectedTags = const [],
     bool scopeToCurrentFolder = false,
     String? title,
+    Offset? anchorPosition,
   }) {
+    final isDesktopOrWeb =
+        kIsWeb || defaultTargetPlatform != TargetPlatform.android;
+    if (isDesktopOrWeb && anchorPosition != null) {
+      return showGeneralDialog<String>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: 'Dismiss',
+        barrierColor: Colors.black.withValues(alpha: 0.14),
+        transitionDuration: const Duration(milliseconds: 180),
+        pageBuilder: (ctx, anim1, anim2) {
+          final size = MediaQuery.sizeOf(ctx);
+          final popoverWidth = (size.width - 24.0).clamp(0.0, 310.0);
+          final maxPopoverHeight = (size.height * 0.65).clamp(200.0, 360.0);
+          final left = anchorPosition.dx
+              .clamp(12.0, (size.width - popoverWidth - 12.0).clamp(12.0, size.width));
+          final fitsBelow = anchorPosition.dy + maxPopoverHeight + 16 <= size.height;
+          final top = fitsBelow
+              ? anchorPosition.dy.clamp(12.0, size.height - 12.0)
+              : (anchorPosition.dy - maxPopoverHeight)
+                  .clamp(12.0, (size.height - maxPopoverHeight - 12.0).clamp(12.0, size.height));
+
+          return Stack(
+            children: [
+              Positioned(
+                left: left,
+                top: top,
+                width: popoverWidth,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxPopoverHeight),
+                  child: FolderTreePickerModal(
+                    rootNode: rootNode,
+                    currentFolderName: currentFolderName,
+                    currentSelectedTags: currentSelectedTags,
+                    scopeToCurrentFolder: scopeToCurrentFolder,
+                    title: title,
+                    isPopover: true,
+                    onFolderSelected: (relPath) => Navigator.of(ctx).pop(relPath),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+        transitionBuilder: AppSprings.dialogTransitionBuilder,
+      );
+    }
+
     return showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -146,39 +196,35 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final showRoot = widget.showRootOption && !_isFolderDisabled('ROOT');
 
-    return SafeArea(
-      top: false,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: 460,
-              maxHeight: MediaQuery.of(context).size.height * 0.72,
+    final content = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: widget.isPopover ? 310 : 460,
+        maxHeight: widget.isPopover
+            ? 360
+            : MediaQuery.of(context).size.height * 0.72,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: AppBlur(
+          borderRadius: BorderRadius.circular(widget.isPopover ? 14 : 18),
+          solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
+          blurOpacity: 0.88,
+          sigmaX: 20,
+          sigmaY: 20,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(widget.isPopover ? 14 : 18),
+            border: Border.all(
+              color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
             ),
-            child: Material(
-              color: Colors.transparent,
-              child: AppBlur(
-                borderRadius: BorderRadius.circular(18),
-                solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
-                blurOpacity: 0.88,
-                sigmaX: 20,
-                sigmaY: 20,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.28),
-                      blurRadius: 30,
-                      offset: const Offset(0, -4),
-                    ),
-                  ],
-                ),
-                child: Column(
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.28),
+                blurRadius: 30,
+                offset: const Offset(0, -4),
+              ),
+            ],
+          ),
+          child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -397,7 +443,15 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                 ),
               ),
             ),
-          ),
+    );
+    if (widget.isPopover) return content;
+    return SafeArea(
+      top: false,
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: content,
         ),
       ),
     );
