@@ -69,7 +69,13 @@ class GalleryViewModel extends ChangeNotifier {
   StreamSubscription<FileSystemEvent>? _watcherSubscription;
   Timer? _watcherDebounceTimer;
   AppLifecycleListener? _lifecycleListener;
-  bool _isInternalFileOperation = false;
+  int _internalOperationCount = 0;
+  int _scanGeneration = 0;
+  bool get _isInternalFileOperation => _internalOperationCount > 0;
+  void _beginInternalOperation() => _internalOperationCount++;
+  void _endInternalOperation() {
+    if (_internalOperationCount > 0) _internalOperationCount--;
+  }
   bool _isDisposed = false;
   final Map<String, DustFadeKind> _fadingOutPaths = {};
   final Map<String, Timer> _dustFadeTimers = {};
@@ -269,11 +275,13 @@ class GalleryViewModel extends ChangeNotifier {
   Future<void> loadFiles() async {
     _cancelDustFadeTimers();
     if (path.isEmpty) {
+      _scanGeneration++;
       _isLoading = false;
       notifyListeners();
       return;
     }
 
+    final generation = ++_scanGeneration;
     _isLoading = true;
     notifyListeners();
 
@@ -281,6 +289,7 @@ class GalleryViewModel extends ChangeNotifier {
       final storage = locator<StorageService>();
       final savedField = await storage.read('settings', 'sort_field');
       final savedOrder = await storage.read('settings', 'sort_order');
+      if (generation != _scanGeneration || _isDisposed) return;
       if (savedField is String) {
         _sortField = SortField.values.firstWhere((e) => e.name == savedField, orElse: () => SortField.dateModified);
       }
@@ -292,20 +301,29 @@ class GalleryViewModel extends ChangeNotifier {
         _folderSortOrder = locator<SettingsService>().folderSortOrder;
       } else {
         final savedFolderSort = await storage.read('settings', 'folder_sort_order');
+        if (generation != _scanGeneration || _isDisposed) return;
         if (savedFolderSort is String && savedFolderSort.isNotEmpty) {
           _folderSortOrder = savedFolderSort;
         }
       }
     } catch (_) {}
 
+    if (generation != _scanGeneration || _isDisposed) return;
+
     try {
-      _files = await _fileService.listImages(path, includeSubfolders: _includeSubfolders);
+      final loaded = await _fileService.listImages(path, includeSubfolders: _includeSubfolders);
+      if (generation != _scanGeneration || _isDisposed) return;
+      _files = loaded;
       await _prefetchStatsAsync(_files);
+      if (generation != _scanGeneration || _isDisposed) return;
       _applySort();
-      await _loadSubfolders();
+      await _loadSubfolders(expectedGeneration: generation);
+      if (generation != _scanGeneration || _isDisposed) return;
     } catch (e) {
       debugPrint('Error loading files: $e');
     }
+
+    if (generation != _scanGeneration || _isDisposed) return;
 
     // Preserve selection by file identity; remove any files that no longer exist on disk
     if (_isSelectionMode && _selectedPaths.isNotEmpty) {
@@ -503,13 +521,21 @@ class GalleryViewModel extends ChangeNotifier {
     return lastSlash != -1 ? clean.substring(lastSlash + 1) : clean;
   }
 
-  Future<void> _loadSubfolders() async {
+  Future<void> _loadSubfolders({int? expectedGeneration}) async {
+    bool isStale() =>
+        _isDisposed ||
+        (expectedGeneration != null && expectedGeneration != _scanGeneration);
     try {
-      _subfolders = await _fileService.listSubfolders(path);
-      _folderTree = await _fileService.getFolderTree(path);
+      final folders = await _fileService.listSubfolders(path);
+      if (isStale()) return;
+      final tree = await _fileService.getFolderTree(path);
+      if (isStale()) return;
+      _subfolders = folders;
+      _folderTree = tree;
       _applyFolderSort();
     } catch (e) {
       debugPrint('Error loading subfolders: $e');
+      if (isStale()) return;
       _subfolders = [];
     }
   }
@@ -788,9 +814,10 @@ class GalleryViewModel extends ChangeNotifier {
   Future<void> refreshLiveFiles() async {
     if (path.isEmpty || _isLoading || _isInternalFileOperation || _isDisposed) return;
 
+    final generation = ++_scanGeneration;
     try {
       final newFiles = await _fileService.listImages(path, includeSubfolders: _includeSubfolders);
-      if (_isDisposed) return;
+      if (_isDisposed || generation != _scanGeneration) return;
 
       final currentKeys = _files.map(normalizePathKey).toSet();
       final newKeys = newFiles.map(normalizePathKey).toSet();
@@ -804,8 +831,10 @@ class GalleryViewModel extends ChangeNotifier {
       _cancelDustFadeTimers();
       _files = newFiles;
       await _prefetchStatsAsync(_files);
+      if (_isDisposed || generation != _scanGeneration) return;
       _applySort();
-      await _loadSubfolders();
+      await _loadSubfolders(expectedGeneration: generation);
+      if (_isDisposed || generation != _scanGeneration) return;
 
       if (_isSelectionMode && _selectedPaths.isNotEmpty) {
         _selectedPaths.retainAll(newKeys);
@@ -828,7 +857,7 @@ class GalleryViewModel extends ChangeNotifier {
       return false;
     }
 
-    _isInternalFileOperation = true;
+    _beginInternalOperation();
     try {
       // Optimistically update subfolders list in memory
       _subfolders = [..._subfolders, trimmed];
@@ -849,7 +878,7 @@ class GalleryViewModel extends ChangeNotifier {
       notifyListeners();
       return false;
     } finally {
-      _isInternalFileOperation = false;
+      _endInternalOperation();
     }
   }
 
@@ -858,7 +887,7 @@ class GalleryViewModel extends ChangeNotifier {
     String folderName, {
     bool animateDustFade = false,
   }) async {
-    _isInternalFileOperation = true;
+    _beginInternalOperation();
     try {
       final bool isMovingToRoot = (folderName == 'ROOT' || folderName.isEmpty);
       final filesToMove = files.where((f) {
@@ -924,12 +953,12 @@ class GalleryViewModel extends ChangeNotifier {
       await loadFiles();
       return MoveResult(succeededRecords: [], failedSources: files);
     } finally {
-      _isInternalFileOperation = false;
+      _endInternalOperation();
     }
   }
 
   Future<bool> undoMoveFiles(List<String> files, String folderName, {List<MoveRecord>? records}) async {
-    _isInternalFileOperation = true;
+    _beginInternalOperation();
     try {
       final effectiveRecords = (records ?? _lastMoveRecords)
           .where((r) => r.originalSource != r.exactDestination)
@@ -959,12 +988,12 @@ class GalleryViewModel extends ChangeNotifier {
       debugPrint('Error undoing move files: $e');
       return false;
     } finally {
-      _isInternalFileOperation = false;
+      _endInternalOperation();
     }
   }
 
   Future<bool> deleteFile(String filePath) async {
-    _isInternalFileOperation = true;
+    _beginInternalOperation();
     final key = normalizePathKey(filePath);
     _files.removeWhere((f) => normalizePathKey(f) == key);
     _rebuildPathIndexMap();
@@ -986,7 +1015,7 @@ class GalleryViewModel extends ChangeNotifier {
       await loadFiles();
       return false;
     } finally {
-      _isInternalFileOperation = false;
+      _endInternalOperation();
     }
   }
 
@@ -996,7 +1025,7 @@ class GalleryViewModel extends ChangeNotifier {
     required Future<FileDeleteResult> Function() runAction,
     required String errorLabel,
   }) async {
-    _isInternalFileOperation = true;
+    _beginInternalOperation();
     _lastDeleteResult = null;
     final requestedKeys = files.map(normalizePathKey).toSet();
     _restoringPaths.removeAll(requestedKeys);
@@ -1054,7 +1083,7 @@ class GalleryViewModel extends ChangeNotifier {
       await loadFiles();
       return false;
     } finally {
-      _isInternalFileOperation = false;
+      _endInternalOperation();
     }
   }
 

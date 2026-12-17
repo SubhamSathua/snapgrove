@@ -42,7 +42,9 @@ class _BinPreviewViewState extends State<BinPreviewView> {
   Timer? _zoomCapsuleTimer;
   bool _showZoomCapsule = false;
 
+  bool _isActionInProgress = false;
   final Map<String, Uint8List> _imageCache = {};
+  final Map<String, Future<Uint8List?>> _inFlightReads = {};
 
   @override
   void initState() {
@@ -58,19 +60,32 @@ class _BinPreviewViewState extends State<BinPreviewView> {
     });
   }
 
+  Future<Uint8List?> _decryptFile(String path) {
+    final cached = _imageCache[path];
+    if (cached != null) return Future.value(cached);
+    final existing = _inFlightReads[path];
+    if (existing != null) return existing;
+    final future = locator<BinService>().readDecryptedFile(path).then((bytes) {
+      _inFlightReads.remove(path);
+      if (bytes != null) {
+        _imageCache[path] = bytes;
+      }
+      return bytes;
+    }, onError: (Object _) {
+      _inFlightReads.remove(path);
+      return null;
+    });
+    _inFlightReads[path] = future;
+    return future;
+  }
+
   void _preloadAdjacent(int index) {
     for (final offset in [-1, 0, 1]) {
       final target = index + offset;
       if (target >= 0 && target < _files.length) {
         final file = _files[target];
         if (!_imageCache.containsKey(file.path)) {
-          locator<BinService>().readDecryptedFile(file.path).then((bytes) {
-            if (bytes != null && mounted) {
-              setState(() {
-                _imageCache[file.path] = bytes;
-              });
-            }
-          });
+          _decryptFile(file.path);
         }
       }
     }
@@ -161,8 +176,7 @@ class _BinPreviewViewState extends State<BinPreviewView> {
   Future<void> _shareCurrentImage() async {
     if (_files.isEmpty) return;
     final file = _files[_currentIndex];
-    Uint8List? bytes = _imageCache[file.path];
-    bytes ??= await locator<BinService>().readDecryptedFile(file.path);
+    final bytes = await _decryptFile(file.path);
 
     if (bytes != null) {
       final shared = await locator<ShareService>().shareImageFile(
@@ -178,8 +192,26 @@ class _BinPreviewViewState extends State<BinPreviewView> {
     }
   }
 
+  void _removeCurrentFileFromList(String path) {
+    _files.removeAt(_currentIndex);
+    _imageCache.remove(path);
+    _inFlightReads.remove(path);
+    if (_files.isNotEmpty) {
+      if (_currentIndex >= _files.length) {
+        _currentIndex = _files.length - 1;
+      }
+      _transformController.value = Matrix4.identity();
+      _currentZoom = 1.0;
+      _showZoomCapsule = false;
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(_currentIndex);
+      }
+      _preloadAdjacent(_currentIndex);
+    }
+  }
+
   Future<void> _restoreCurrentImage() async {
-    if (_files.isEmpty) return;
+    if (_files.isEmpty || _isActionInProgress) return;
     final file = _files[_currentIndex];
     String? target = widget.targetDirectory;
     if (target == null || target.isEmpty) {
@@ -188,25 +220,33 @@ class _BinPreviewViewState extends State<BinPreviewView> {
         target = appVm.screenshotDir ?? appVm.permanentScreenshotDir;
       }
     }
-    final success = await widget.viewModel.restoreSingleFile(file.path, targetDirectory: target);
-    if (success && mounted) {
-      setState(() {
-        _files.removeAt(_currentIndex);
+    setState(() => _isActionInProgress = true);
+    try {
+      final success = await widget.viewModel.restoreSingleFile(file.path, targetDirectory: target);
+      if (!mounted) return;
+      if (success) {
+        setState(() {
+          _removeCurrentFileFromList(file.path);
+        });
         if (_files.isEmpty) {
           Navigator.of(context).pop();
-        } else if (_currentIndex >= _files.length) {
-          _currentIndex = _files.length - 1;
         }
-      });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isActionInProgress = false);
+      }
     }
   }
 
   Future<void> _confirmDeleteCurrentImage() async {
-    if (_files.isEmpty) return;
+    if (_files.isEmpty || _isActionInProgress) return;
     final file = _files[_currentIndex];
     final sc = context.snapgroveColors;
 
-    final confirmed = await showGeneralDialog<bool>(
+    setState(() => _isActionInProgress = true);
+    try {
+      final confirmed = await showGeneralDialog<bool>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
@@ -302,17 +342,21 @@ class _BinPreviewViewState extends State<BinPreviewView> {
       },
     );
 
-    if (confirmed == true && mounted) {
-      final success = await widget.viewModel.deleteSingleFile(file.path);
-      if (success && mounted) {
-        setState(() {
-          _files.removeAt(_currentIndex);
+      if (confirmed == true && mounted) {
+        final success = await widget.viewModel.deleteSingleFile(file.path);
+        if (!mounted) return;
+        if (success) {
+          setState(() {
+            _removeCurrentFileFromList(file.path);
+          });
           if (_files.isEmpty) {
             Navigator.of(context).pop();
-          } else if (_currentIndex >= _files.length) {
-            _currentIndex = _files.length - 1;
           }
-        });
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isActionInProgress = false);
       }
     }
   }
@@ -326,8 +370,7 @@ class _BinPreviewViewState extends State<BinPreviewView> {
     int? imgHeight;
 
     try {
-      Uint8List? bytes = _imageCache[file.path];
-      bytes ??= await locator<BinService>().readDecryptedFile(file.path);
+      final bytes = await _decryptFile(file.path);
       if (bytes != null) {
         final codec = await ui.instantiateImageCodec(bytes);
         final frame = await codec.getNextFrame();
@@ -494,28 +537,32 @@ class _BinPreviewViewState extends State<BinPreviewView> {
               },
               itemBuilder: (context, index) {
                 final file = _files[index];
+                final cachedBytes = _imageCache[file.path];
                 return InteractiveViewer(
+                  key: ValueKey<String>(file.path),
                   transformationController: _currentIndex == index ? _transformController : null,
                   minScale: 1.0,
                   maxScale: 5.0,
                   child: Center(
-                    child: _imageCache.containsKey(file.path)
+                    child: cachedBytes != null
                         ? Image.memory(
-                            _imageCache[file.path]!,
+                            cachedBytes,
                             fit: BoxFit.contain,
                             errorBuilder: (ctx, err, stack) => const Icon(SnapSymbols.broken_image, color: Colors.white54, size: 48),
                           )
                         : FutureBuilder<Uint8List?>(
-                            future: locator<BinService>().readDecryptedFile(file.path),
+                            future: _decryptFile(file.path),
                             builder: (context, snapshot) {
                               if (snapshot.hasData && snapshot.data != null) {
-                                _imageCache[file.path] = snapshot.data!;
                                 return Image.memory(
                                   snapshot.data!,
                                   fit: BoxFit.contain,
                                   errorBuilder: (ctx, err, stack) =>
                                       const Icon(SnapSymbols.broken_image, color: Colors.white54, size: 48),
                                 );
+                              }
+                              if (snapshot.connectionState == ConnectionState.done) {
+                                return const Icon(SnapSymbols.broken_image, color: Colors.white54, size: 48);
                               }
                               return const Center(
                                 child: CircularProgressIndicator(color: Color(0xFFff2a7b), strokeWidth: 2),
@@ -639,7 +686,7 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                       // Permanently Delete Button
                       Expanded(
                         child: ElevatedButton.icon(
-                          onPressed: _confirmDeleteCurrentImage,
+                          onPressed: _isActionInProgress ? null : _confirmDeleteCurrentImage,
                           icon: const Icon(SnapSymbols.delete_forever, color: Colors.white, size: 20),
                           label: const Text(
                             'Delete',
@@ -661,7 +708,7 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                       // Restore Button
                       Expanded(
                         child: ElevatedButton.icon(
-                          onPressed: _restoreCurrentImage,
+                          onPressed: _isActionInProgress ? null : _restoreCurrentImage,
                           icon: const Icon(SnapSymbols.restore, color: Colors.black, size: 20),
                           label: const Text(
                             'Restore',

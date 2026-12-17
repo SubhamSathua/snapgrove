@@ -344,6 +344,7 @@ class _LandingPageState extends State<LandingPage> {
                               label: 'Theme',
                               onTap: () async {
                                 await _removeMenu();
+                                if (!mounted) return;
                                 _showThemeDialog();
                               },
                             ),

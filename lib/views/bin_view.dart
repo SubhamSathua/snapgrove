@@ -698,6 +698,7 @@ class _BinViewState extends State<BinView> {
         final isSelected = _viewModel.selectedFilePaths.contains(file.path);
 
         return _BinThumbnailTile(
+          key: ValueKey<String>(file.path),
           file: file,
           isSelected: isSelected,
           isSelectionMode: _viewModel.isSelectionMode,
@@ -899,6 +900,7 @@ class _BinThumbnailTile extends StatefulWidget {
   final VoidCallback onLongPress;
 
   const _BinThumbnailTile({
+    super.key,
     required this.file,
     required this.isSelected,
     required this.isSelectionMode,
@@ -920,17 +922,28 @@ class _BinThumbnailTileState extends State<_BinThumbnailTile> {
     _loadBytes();
   }
 
+  @override
+  void didUpdateWidget(covariant _BinThumbnailTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.file.path != widget.file.path) {
+      _decryptedBytes = null;
+      _isLoading = true;
+      _loadBytes();
+    }
+  }
+
   Future<void> _loadBytes() async {
+    final requestedPath = widget.file.path;
     try {
-      final bytes = await locator<BinService>().readDecryptedFile(widget.file.path);
-      if (mounted) {
-        setState(() {
-          _decryptedBytes = bytes;
-          _isLoading = false;
-        });
-      }
+      final bytes = await locator<BinService>().readDecryptedFile(requestedPath);
+      if (!mounted || widget.file.path != requestedPath) return;
+      setState(() {
+        _decryptedBytes = bytes;
+        _isLoading = false;
+      });
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      if (!mounted || widget.file.path != requestedPath) return;
+      setState(() => _isLoading = false);
     }
   }
 

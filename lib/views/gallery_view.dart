@@ -118,6 +118,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
   }
 
   void _selectAll() {
+    if (!_viewModel.isSelectionMode) {
+      _viewModel.enterSelectionMode();
+    }
     _viewModel.selectAll();
   }
 
@@ -125,7 +128,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     _viewModel.clearSelection();
   }
 
-  Future<void> _showContextMenu(BuildContext context, Offset position, int index) async {
+  Future<void> _showContextMenu(BuildContext context, Offset position, String path) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenSize = MediaQuery.of(context).size;
 
@@ -234,17 +237,19 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     if (!context.mounted || selected == null) return;
     switch (selected) {
       case 'select':
-        _enterSelectionMode(initialIndex: index);
+        _enterSelectionMode(initialPath: path);
         break;
       case 'select_all':
         _selectAll();
         break;
       case 'preview':
+        final currentIndex = _viewModel.indexOfPath(path);
+        if (currentIndex == null) break;
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => ImagePreviewView(
               files: _viewModel.files,
-              initialIndex: index,
+              initialIndex: currentIndex,
               directoryPath: _viewModel.path,
               subfolders: _viewModel.subfolders,
               onFolderCreated: (name) => _viewModel.createSubfolder(name),
@@ -1413,6 +1418,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                       _playedAllCaughtUpSound = false;
                     }
                     final bottomTagsBarHeight = isAndroidTagsAtBottom ? 56.0 : 0.0;
+                    final queueFolderName = _resolveQueueFolderName();
+                    final canMoveToQueue = _isQueueActionEnabled(queueFolderName);
+                    final queueTooltip = _getQueueActionTooltip(queueFolderName);
 
                     return Stack(
                       children: [
@@ -1434,6 +1442,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                     selectedCount: _viewModel.selectedCount,
                                     subfolders: _viewModel.subfolders,
                                     isTagsLoading: _viewModel.isTagsLoading,
+                                    queueFolderName: queueFolderName,
+                                    canMoveToQueue: canMoveToQueue,
+                                    queueTooltip: queueTooltip,
                                     onCreateFolder: _showCreateFolderDialog,
                                     onMoveToFolder: _moveSelectedToFolder,
                                     onRenameFolder: (folder, pos) => _showTagSubfoldersMenu(context, folder, pos),
@@ -1554,6 +1565,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     double extraBottomPadding = 0,
   }) {
     final screenHeight = MediaQuery.sizeOf(context).height;
+    final queueFolderName = _resolveQueueFolderName();
+    final canMoveToQueue = _isQueueActionEnabled(queueFolderName);
+    final queueTooltip = _getQueueActionTooltip(queueFolderName);
     final itemWidth = (width - 20 - (effectiveColumns - 1) * 6) / effectiveColumns;
     final rowsNeeded = itemWidth > 0 ? ((screenHeight / itemWidth).ceil() + 1).clamp(4, 15) : 8;
     final skeletonCount = effectiveColumns * rowsNeeded;
@@ -1571,6 +1585,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
               totalFiles: _viewModel.files.length,
               subfolders: _viewModel.subfolders,
               isTagsLoading: _viewModel.isTagsLoading,
+              queueFolderName: queueFolderName,
+              canMoveToQueue: canMoveToQueue,
+              queueTooltip: queueTooltip,
               topPadding: MediaQuery.paddingOf(context).top,
               onExit: () => _confirmExitSelectionMode(context),
               onSelectAll: _selectAll,
@@ -1941,7 +1958,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         _enterSelectionMode(initialPath: path);
                       }
                     },
-                    onRightClick: (position) => _showContextMenu(context, position, index),
+                    onRightClick: (position) => _showContextMenu(context, position, path),
                   );
                 },
                 childCount: _viewModel.files.length,
@@ -2025,118 +2042,13 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
 
   // Show dialog to create a new folder
   Future<void> _showCreateFolderDialog() async {
-    final controller = TextEditingController();
-    final sc = context.snapgroveColors;
-
     final result = await showGeneralDialog<String>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
       barrierColor: Colors.black.withValues(alpha: 0.5),
       transitionDuration: const Duration(milliseconds: 250),
-      pageBuilder: (ctx, anim1, anim2) {
-        final isDark = Theme.of(ctx).brightness == Brightness.dark;
-        return AnimatedPadding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-          duration: const Duration(milliseconds: 150),
-          curve: Curves.easeOut,
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Material(
-                color: Colors.transparent,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: BackdropFilter(
-                    filter: AppBlur.filter(sigmaX: 20, sigmaY: 20)!,
-                    child: Container(
-                      width: 320,
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            blurRadius: 30,
-                            offset: const Offset(0, 12),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'Create New Folder',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          TextField(
-                            controller: controller,
-                            autofocus: true,
-                            textCapitalization: TextCapitalization.sentences,
-                            decoration: InputDecoration(
-                              hintText: 'Folder name',
-                              hintStyle: TextStyle(fontFamily: 'Playfair Display', color: sc.muted),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: sc.border),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(color: sc.accent),
-                              ),
-                            ),
-                            style: const TextStyle(fontFamily: 'Playfair Display'),
-                            onSubmitted: (value) => Navigator.of(ctx).pop(value.trim()),
-                          ),
-                          const SizedBox(height: 24),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextButton(
-                                  onPressed: () => Navigator.of(ctx).pop(),
-                                  child: Text('Cancel', style: TextStyle(color: sc.muted)),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: sc.accent,
-                                    foregroundColor: Colors.black,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                  ),
-                                  onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-                                  child: const Text(
-                                    'Create',
-                                    style: TextStyle(
-                                      fontFamily: 'JetBrains Mono',
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+      pageBuilder: (ctx, anim1, anim2) => const _CreateFolderDialog(),
       transitionBuilder: (ctx, anim1, anim2, child) {
         final curve = Curves.easeOutBack.transform(anim1.value);
         return Transform.scale(
@@ -2146,7 +2058,6 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       },
     );
 
-    controller.dispose();
     if (result != null && result.isNotEmpty) {
       final success = await _viewModel.createSubfolder(result);
       if (!mounted) return;
@@ -2170,6 +2081,25 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
         return tag == null || tag.toLowerCase() != folderName.toLowerCase();
       });
     }
+  }
+
+  String _resolveQueueFolderName() =>
+      resolveExistingQueueFolderName(_viewModel.subfolders);
+
+  bool _isQueueActionEnabled(String queueFolderName) {
+    final selectedFiles = _viewModel.getSelectedFiles();
+    if (selectedFiles.isEmpty) return false;
+    return selectedFiles.any((f) {
+      final tag = _viewModel.getSubfolderTag(f);
+      return tag == null || tag.toLowerCase() != queueFolderName.toLowerCase();
+    });
+  }
+
+  String? _getQueueActionTooltip(String queueFolderName) {
+    final selectedFiles = _viewModel.getSelectedFiles();
+    if (selectedFiles.isEmpty) return null;
+    if (_isQueueActionEnabled(queueFolderName)) return null;
+    return 'All selected images are already in Queue';
   }
 
   String? _getFolderActionTooltip(String folderName) {
@@ -2228,6 +2158,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     }
 
     final bool isMovingToRoot = (folderName == 'ROOT' || folderName.isEmpty);
+    final displayTargetName = displayFolderName(folderName);
     final filesToMove = selectedFiles.where((f) {
       final currentTag = _viewModel.getSubfolderTag(f);
       if (isMovingToRoot) {
@@ -2239,7 +2170,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
 
     if (filesToMove.isEmpty) {
       locator<NotificationService>().showSnackBar(
-        isMovingToRoot ? 'Selected images are already in root' : 'Selected images are already in $folderName',
+        isMovingToRoot ? 'Selected images are already in root' : 'Selected images are already in $displayTargetName',
       );
       return;
     }
@@ -2249,7 +2180,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     final count = filesToMove.length;
     setState(() {
       _isMovingFiles = true;
-      _movingFilesStatus = 'Moving $count ${count == 1 ? "file" : "files"} to $folderName...';
+      _movingFilesStatus = 'Moving $count ${count == 1 ? "file" : "files"} to $displayTargetName...';
     });
 
     try {
@@ -2264,7 +2195,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
               locator<SettingsService>().isAndroidTagsAtBottom)
           ? 72.0
           : null;
-      final displayTarget = displayFolderName(folderName);
+      final displayTarget = displayTargetName;
 
       if ((result.isSuccess || result.isPartial) && mounted) {
         final movedCount = result.totalMoved;
@@ -3076,6 +3007,9 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
   final int totalFiles;
   final List<String> subfolders;
   final bool isTagsLoading;
+  final String queueFolderName;
+  final bool canMoveToQueue;
+  final String? queueTooltip;
   final double topPadding;
   final VoidCallback onExit;
   final VoidCallback onSelectAll;
@@ -3100,6 +3034,9 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
     required this.totalFiles,
     required this.subfolders,
     this.isTagsLoading = false,
+    required this.queueFolderName,
+    required this.canMoveToQueue,
+    this.queueTooltip,
     required this.topPadding,
     required this.onExit,
     required this.onSelectAll,
@@ -3186,16 +3123,16 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
                     ),
                     const SizedBox(width: 8),
                     Tooltip(
-                      message: 'Move to Queue',
+                      message: queueTooltip ?? 'Move to Queue',
                       child: Material(
-                        color: selectedCount > 0
+                        color: canMoveToQueue
                             ? kQueueFolderColor
                             : mutedColor.withValues(alpha: 0.10),
                         borderRadius: BorderRadius.circular(8),
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
-                          onTap: selectedCount > 0
-                              ? () => onMoveToFolder(kQueueFolderName)
+                          onTap: canMoveToQueue
+                              ? () => onMoveToFolder(queueFolderName)
                               : null,
                           child: SizedBox(
                             height: 34,
@@ -3207,7 +3144,7 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
                                   Icon(
                                     SnapSymbols.snooze,
                                     size: 16,
-                                    color: selectedCount > 0
+                                    color: canMoveToQueue
                                         ? Colors.white
                                         : mutedColor.withValues(alpha: 0.4),
                                   ),
@@ -3218,7 +3155,7 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
                                       fontFamily: 'JetBrains Mono',
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w700,
-                                      color: selectedCount > 0
+                                      color: canMoveToQueue
                                           ? Colors.white
                                           : mutedColor.withValues(alpha: 0.4),
                                     ),
@@ -3303,6 +3240,9 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
     return oldDelegate.selectedCount != selectedCount ||
         oldDelegate.totalFiles != totalFiles ||
         oldDelegate.isTagsLoading != isTagsLoading ||
+        oldDelegate.queueFolderName != queueFolderName ||
+        oldDelegate.canMoveToQueue != canMoveToQueue ||
+        oldDelegate.queueTooltip != queueTooltip ||
         oldDelegate.topPadding != topPadding ||
         oldDelegate.showTagsBar != showTagsBar ||
         oldDelegate.backgroundColor != backgroundColor ||
@@ -3586,6 +3526,9 @@ class _RightSideSelectionPane extends StatelessWidget {
   final int selectedCount;
   final List<String> subfolders;
   final bool isTagsLoading;
+  final String queueFolderName;
+  final bool canMoveToQueue;
+  final String? queueTooltip;
   final VoidCallback onCreateFolder;
   final void Function(String, {Offset? anchorPosition}) onMoveToFolder;
   final void Function(String folder, Offset? position)? onRenameFolder;
@@ -3597,6 +3540,9 @@ class _RightSideSelectionPane extends StatelessWidget {
     required this.selectedCount,
     required this.subfolders,
     this.isTagsLoading = false,
+    required this.queueFolderName,
+    required this.canMoveToQueue,
+    this.queueTooltip,
     required this.onCreateFolder,
     required this.onMoveToFolder,
     this.onRenameFolder,
@@ -3669,16 +3615,16 @@ class _RightSideSelectionPane extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Tooltip(
-                          message: 'Move to Queue',
+                          message: queueTooltip ?? 'Move to Queue',
                           child: Material(
-                            color: selectedCount > 0
+                            color: canMoveToQueue
                                 ? kQueueFolderColor
                                 : sc.muted.withValues(alpha: 0.10),
                             borderRadius: BorderRadius.circular(10),
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
-                              onTap: selectedCount > 0
-                                  ? () => onMoveToFolder(kQueueFolderName)
+                              onTap: canMoveToQueue
+                                  ? () => onMoveToFolder(queueFolderName)
                                   : null,
                               child: SizedBox(
                                 height: 38,
@@ -3690,7 +3636,7 @@ class _RightSideSelectionPane extends StatelessWidget {
                                       Icon(
                                         SnapSymbols.snooze,
                                         size: 17,
-                                        color: selectedCount > 0
+                                        color: canMoveToQueue
                                             ? Colors.white
                                             : sc.muted.withValues(alpha: 0.4),
                                       ),
@@ -3701,7 +3647,7 @@ class _RightSideSelectionPane extends StatelessWidget {
                                           fontFamily: 'JetBrains Mono',
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
-                                          color: selectedCount > 0
+                                          color: canMoveToQueue
                                               ? Colors.white
                                               : sc.muted.withValues(alpha: 0.4),
                                         ),
@@ -4561,6 +4507,129 @@ class _YellowRestoreGlowOverlayState extends State<_YellowRestoreGlowOverlay>
           ),
         );
       },
+    );
+  }
+}
+
+class _CreateFolderDialog extends StatefulWidget {
+  const _CreateFolderDialog();
+
+  @override
+  State<_CreateFolderDialog> createState() => _CreateFolderDialogState();
+}
+
+class _CreateFolderDialogState extends State<_CreateFolderDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return AnimatedPadding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      duration: const Duration(milliseconds: 150),
+      curve: Curves.easeOut,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Material(
+            color: Colors.transparent,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: BackdropFilter(
+                filter: AppBlur.filter(sigmaX: 20, sigmaY: 20)!,
+                child: Container(
+                  width: 320,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        blurRadius: 30,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Create New Folder',
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _controller,
+                        autofocus: true,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: InputDecoration(
+                          hintText: 'Folder name',
+                          hintStyle: TextStyle(fontFamily: 'Playfair Display', color: sc.muted),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: BorderSide(color: sc.border),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: BorderSide(color: sc.accent),
+                          ),
+                        ),
+                        style: const TextStyle(fontFamily: 'Playfair Display'),
+                        onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              child: Text('Cancel', style: TextStyle(color: sc.muted)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: sc.accent,
+                                foregroundColor: Colors.black,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                              onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+                              child: const Text(
+                                'Create',
+                                style: TextStyle(
+                                  fontFamily: 'JetBrains Mono',
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
