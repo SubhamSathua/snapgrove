@@ -129,14 +129,6 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     });
 
     if (widget.directoryPath != null && widget.directoryPath!.isNotEmpty) {
-      locator<FileService>().getFolderTree(widget.directoryPath!).then((tree) {
-        if (mounted && tree != null) {
-          setState(() => _cachedFolderTree = tree);
-        }
-      });
-    }
-
-    if (widget.directoryPath != null && widget.directoryPath!.isNotEmpty) {
       _loadSubfolders();
     }
   }
@@ -148,7 +140,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
         final path = _files[target];
         if ((kIsWeb || path.startsWith('content://')) && !_PreviewImageTileState.isCached(path)) {
           locator<FileService>().readFile(path).then((bytes) {
-            if (bytes != null) {
+            if (mounted && bytes != null) {
               _PreviewImageTileState.addToCache(path, bytes);
             }
           }).catchError((_) {});
@@ -206,6 +198,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
   @override
   void dispose() {
     SystemUiUtil.restoreSystemUI();
+    _PreviewImageTileState.clearAllCache();
     _slowOperationTimer?.cancel();
     _moveFeedbackTimer?.cancel();
     _undoTickTimer?.cancel();
@@ -465,100 +458,13 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
   }
 
   Future<void> _showCreateFolderDialog() async {
-    final sc = context.snapgroveColors;
-    final controller = TextEditingController();
-
     final folderName = await showGeneralDialog<String>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
       barrierColor: Colors.black.withValues(alpha: 0.6),
       transitionDuration: const Duration(milliseconds: 250),
-      pageBuilder: (ctx, anim1, anim2) {
-        return AnimatedPadding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-          duration: const Duration(milliseconds: 150),
-          curve: Curves.easeOut,
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Material(
-                color: Colors.transparent,
-                child: Container(
-                  width: MediaQuery.of(ctx).size.width * 0.9 > 360 ? 360 : MediaQuery.of(ctx).size.width * 0.9,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: sc.surfaceElevated,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: sc.border),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.25),
-                        blurRadius: 30,
-                        offset: const Offset(0, 15),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Create Folder',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: controller,
-                        autofocus: true,
-                        textCapitalization: TextCapitalization.sentences,
-                        style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
-                        decoration: InputDecoration(
-                          hintText: 'Folder name',
-                          hintStyle: TextStyle(color: sc.muted.withValues(alpha: 0.6), fontSize: 13),
-                          filled: true,
-                          fillColor: sc.surfaceMuted,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: BorderSide(color: sc.border),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFFf89838), width: 1.5),
-                          ),
-                        ),
-                        onSubmitted: (value) => Navigator.of(ctx).pop(value.trim()),
-                      ),
-                      const SizedBox(height: 18),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          _DialogActionButton(
-                            label: 'Cancel',
-                            isPrimary: false,
-                            onTap: () => Navigator.of(ctx).pop(),
-                          ),
-                          const SizedBox(width: 8),
-                          _DialogActionButton(
-                            label: 'Create',
-                            isPrimary: true,
-                            onTap: () => Navigator.of(ctx).pop(controller.text.trim()),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+      pageBuilder: (ctx, anim1, anim2) => const _PreviewCreateFolderDialog(),
       transitionBuilder: (ctx, anim1, anim2, child) {
         final curve = Curves.easeOutBack.transform(anim1.value);
         return Transform.scale(
@@ -567,8 +473,6 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
         );
       },
     );
-
-    controller.dispose();
 
     if (folderName != null && folderName.isNotEmpty) {
       bool success = false;
@@ -979,6 +883,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     if ((choice == 'bin' || choice == 'permanent') && mounted) {
       final bool isPermanent = choice == 'permanent';
       final currentIndex = _currentIndex;
+      final navigator = Navigator.of(context);
       _PreviewImageTileState.clearCache(currentPath);
 
       setState(() {
@@ -1041,7 +946,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
       }
 
       if (_files.isEmpty) {
-        Navigator.of(context).pop();
+        navigator.pop();
       }
 
       if (isPermanent) {
@@ -1055,7 +960,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
             'Moved to $destinationName',
             actionLabel: 'Set Bin Password',
             onAction: () {
-              Navigator.of(context).push(
+              navigator.push(
                 MaterialPageRoute(
                   builder: (_) => const SettingsView(highlightBinAuth: true),
                 ),
@@ -1128,98 +1033,14 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             Future<void> handleRename() async {
-              final renameController = TextEditingController(text: currentFileName);
               final newName = await showGeneralDialog<String>(
                 context: ctx,
                 barrierDismissible: true,
                 barrierLabel: 'Dismiss',
                 barrierColor: Colors.black.withValues(alpha: 0.6),
                 transitionDuration: const Duration(milliseconds: 200),
-                pageBuilder: (dCtx, a1, a2) {
-                  return AnimatedPadding(
-                    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(dCtx).bottom),
-                    duration: const Duration(milliseconds: 150),
-                    curve: Curves.easeOut,
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Material(
-                      color: Colors.transparent,
-                      child: Container(
-                        width: MediaQuery.of(dCtx).size.width * 0.88 > 360 ? 360 : MediaQuery.of(dCtx).size.width * 0.88,
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: sc.surfaceElevated,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: sc.border),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.25),
-                              blurRadius: 30,
-                              offset: const Offset(0, 15),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Rename Image',
-                              style: TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            TextField(
-                              controller: renameController,
-                              autofocus: true,
-                              textCapitalization: TextCapitalization.sentences,
-                              style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
-                              decoration: InputDecoration(
-                                hintText: 'New file name',
-                                hintStyle: TextStyle(color: sc.muted.withValues(alpha: 0.6), fontSize: 13),
-                                filled: true,
-                                fillColor: sc.surfaceMuted,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide: BorderSide(color: sc.border),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide: const BorderSide(color: Color(0xFFf89838), width: 1.5),
-                                ),
-                              ),
-                              onSubmitted: (val) => Navigator.of(dCtx).pop(val.trim()),
-                            ),
-                            const SizedBox(height: 18),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                _DialogActionButton(
-                                  label: 'Cancel',
-                                  isPrimary: false,
-                                  onTap: () => Navigator.of(dCtx).pop(),
-                                ),
-                                const SizedBox(width: 8),
-                                _DialogActionButton(
-                                  label: 'Rename',
-                                  isPrimary: true,
-                                  onTap: () => Navigator.of(dCtx).pop(renameController.text.trim()),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
+                pageBuilder: (dCtx, a1, a2) =>
+                    _RenameImageDialog(initialName: currentFileName),
                 transitionBuilder: (dCtx, a1, a2, child) {
                   final curve = Curves.easeOutBack.transform(a1.value);
                   return Transform.scale(
@@ -1229,28 +1050,27 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                 },
               );
 
-              renameController.dispose();
-
-              if (newName != null && newName.isNotEmpty && newName != currentFileName) {
-                final renamedPath = await locator<FileService>().renameFile(currentPath, newName);
-                if (renamedPath != null) {
-                  if (mounted) {
-                    setState(() {
-                      _files[_currentIndex] = renamedPath;
-                    });
-                  }
+              if (newName == null || newName.isEmpty || newName == currentFileName) {
+                return;
+              }
+              final renamedPath = await locator<FileService>().renameFile(currentPath, newName);
+              if (!mounted) return;
+              if (renamedPath != null) {
+                setState(() {
+                  _files[_currentIndex] = renamedPath;
+                });
+                if (ctx.mounted) {
                   setDialogState(() {
                     currentPath = renamedPath;
                     currentFileName = newName;
                     extension = p.extension(renamedPath).toUpperCase().replaceAll('.', '');
                   });
-                  locator<NotificationService>().showSnackBar('Renamed to "$newName"');
-                } else {
-                  locator<NotificationService>().showSnackBar('Failed to rename file', isError: true);
                 }
+                locator<NotificationService>().showSnackBar('Renamed to "$newName"');
+              } else {
+                locator<NotificationService>().showSnackBar('Failed to rename file', isError: true);
               }
             }
-
             Future<void> handleEditDateTime() async {
               final initial = modifiedDate ?? DateTime.now();
               final pickedDate = await showDatePicker(
@@ -1299,7 +1119,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                 },
               );
 
-              if (pickedTime == null || !mounted) return;
+              if (pickedTime == null || !mounted || !ctx.mounted) return;
 
               final newDateTime = DateTime(
                 pickedDate.year,
@@ -1310,6 +1130,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
               );
 
               final success = await locator<FileService>().updateModifiedDate(currentPath, newDateTime);
+              if (!mounted || !ctx.mounted) return;
               if (success) {
                 setDialogState(() {
                   modifiedDate = newDateTime;
@@ -1322,6 +1143,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
 
             Future<void> handleRemoveExif() async {
               final success = await locator<FileService>().removeExifData(currentPath);
+              if (!mounted) return;
               if (success) {
                 try {
                   if (!kIsWeb && !currentPath.startsWith('content://')) {
@@ -1337,6 +1159,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                   }
                 } catch (_) {}
 
+                if (!mounted) return;
                 if (ctx.mounted) setDialogState(() {});
                 locator<NotificationService>().showSnackBar('EXIF metadata removed');
               } else {
@@ -1650,7 +1473,8 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                                 ? (_isDragging ? SystemMouseCursors.grabbing : SystemMouseCursors.grab)
                                 : MouseCursor.defer,
                             child: InteractiveViewer(
-                              transformationController: _transformController,
+                              transformationController:
+                                  index == _currentIndex ? _transformController : null,
                               minScale: 1.0,
                               maxScale: 5.0,
                               onInteractionStart: (details) {
@@ -2404,6 +2228,11 @@ class _PreviewImageTileState extends State<_PreviewImageTile> {
 
   static bool isCached(String path) => _previewCache.containsKey(path);
 
+  static void clearAllCache() {
+    _previewCache.clear();
+    _cacheKeys.clear();
+  }
+
   static void clearCache(String key) {
     _previewCache.remove(key);
     _cacheKeys.remove(key);
@@ -2447,17 +2276,13 @@ class _PreviewImageTileState extends State<_PreviewImageTile> {
 
     if (_previewCache.containsKey(widget.path)) {
       _touchCache(widget.path);
-      setState(() {
-        _bytes = _previewCache[widget.path];
-        _hasError = false;
-      });
+      _bytes = _previewCache[widget.path];
+      _hasError = false;
       return;
     }
 
-    setState(() {
-      _bytes = null;
-      _hasError = false;
-    });
+    _bytes = null;
+    _hasError = false;
 
     final targetPath = widget.path;
     locator<FileService>().readFile(targetPath).then((bytes) {
@@ -3541,6 +3366,226 @@ class _PcGroupedIconButton extends StatelessWidget {
             icon,
             size: 18,
             color: iconColor ?? (isDark ? Colors.white : Colors.black87),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewCreateFolderDialog extends StatefulWidget {
+  const _PreviewCreateFolderDialog();
+
+  @override
+  State<_PreviewCreateFolderDialog> createState() =>
+      _PreviewCreateFolderDialogState();
+}
+
+class _PreviewCreateFolderDialogState
+    extends State<_PreviewCreateFolderDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
+    return AnimatedPadding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      duration: const Duration(milliseconds: 150),
+      curve: Curves.easeOut,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              width: MediaQuery.of(context).size.width * 0.9 > 360 ? 360 : MediaQuery.of(context).size.width * 0.9,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: sc.surfaceElevated,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: sc.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    blurRadius: 30,
+                    offset: const Offset(0, 15),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Create Folder',
+                    style: TextStyle(
+                      fontFamily: 'JetBrains Mono',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _controller,
+                    autofocus: true,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: 'Folder name',
+                      hintStyle: TextStyle(color: sc.muted.withValues(alpha: 0.6), fontSize: 13),
+                      filled: true,
+                      fillColor: sc.surfaceMuted,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: sc.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Color(0xFFf89838), width: 1.5),
+                      ),
+                    ),
+                    onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      _DialogActionButton(
+                        label: 'Cancel',
+                        isPrimary: false,
+                        onTap: () => Navigator.of(context).pop(),
+                      ),
+                      const SizedBox(width: 8),
+                      _DialogActionButton(
+                        label: 'Create',
+                        isPrimary: true,
+                        onTap: () => Navigator.of(context).pop(_controller.text.trim()),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RenameImageDialog extends StatefulWidget {
+  final String initialName;
+
+  const _RenameImageDialog({required this.initialName});
+
+  @override
+  State<_RenameImageDialog> createState() => _RenameImageDialogState();
+}
+
+class _RenameImageDialogState extends State<_RenameImageDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
+    return AnimatedPadding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      duration: const Duration(milliseconds: 150),
+      curve: Curves.easeOut,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              width: MediaQuery.of(context).size.width * 0.88 > 360 ? 360 : MediaQuery.of(context).size.width * 0.88,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: sc.surfaceElevated,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: sc.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    blurRadius: 30,
+                    offset: const Offset(0, 15),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Rename Image',
+                    style: TextStyle(
+                      fontFamily: 'JetBrains Mono',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _controller,
+                    autofocus: true,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: 'New file name',
+                      hintStyle: TextStyle(color: sc.muted.withValues(alpha: 0.6), fontSize: 13),
+                      filled: true,
+                      fillColor: sc.surfaceMuted,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: sc.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Color(0xFFf89838), width: 1.5),
+                      ),
+                    ),
+                    onSubmitted: (val) => Navigator.of(context).pop(val.trim()),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      _DialogActionButton(
+                        label: 'Cancel',
+                        isPrimary: false,
+                        onTap: () => Navigator.of(context).pop(),
+                      ),
+                      const SizedBox(width: 8),
+                      _DialogActionButton(
+                        label: 'Rename',
+                        isPrimary: true,
+                        onTap: () => Navigator.of(context).pop(_controller.text.trim()),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

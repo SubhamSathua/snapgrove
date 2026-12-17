@@ -332,6 +332,53 @@ class MockFileService implements FileService {
   }
 }
 
+class RacingScanFileService extends MockFileService {
+  final Completer<void> slowScanGate = Completer<void>();
+  final List<String> staleFiles;
+  final List<String> freshFiles;
+  int _flatScanCalls = 0;
+
+  RacingScanFileService({required this.staleFiles, required this.freshFiles});
+
+  @override
+  Future<List<String>> listImages(String path, {bool includeSubfolders = false}) async {
+    if (!includeSubfolders) {
+      _flatScanCalls++;
+      if (_flatScanCalls == 1) {
+        await slowScanGate.future;
+        return staleFiles;
+      }
+    }
+    return freshFiles;
+  }
+}
+
+class RacingSubfolderScanFileService extends MockFileService {
+  final Completer<void> slowSubfolderGate = Completer<void>();
+  int _subfolderCalls = 0;
+
+  @override
+  Future<List<String>> listImages(String path, {bool includeSubfolders = false}) async => [];
+
+  @override
+  Future<List<String>> listSubfolders(String path) async {
+    _subfolderCalls++;
+    if (_subfolderCalls == 1) {
+      await slowSubfolderGate.future;
+      return ['StaleFolder'];
+    }
+    return ['FreshFolder'];
+  }
+
+  @override
+  Future<FolderNode?> getFolderTree(String rootPath) async => FolderNode(
+        name: 'ROOT',
+        path: rootPath,
+        relPath: '',
+        children: const [],
+      );
+}
+
 void main() {
   late Directory tempDir;
   late GalleryViewModel viewModel;
@@ -1191,6 +1238,45 @@ void main() {
       } finally {
         await dir.delete(recursive: true);
       }
+    });
+  });
+
+  group('Phase 2 Batch 2 fixes', () {
+    test('stale slow scan finishing last does not overwrite newer file list', () async {
+      final service = RacingScanFileService(
+        staleFiles: [p.join(tempDir.path, 'stale.png')],
+        freshFiles: [p.join(tempDir.path, 'fresh.png')],
+      );
+      final vm = GalleryViewModel(path: tempDir.path, fileService: service);
+      addTearDown(vm.dispose);
+
+      final firstScan = vm.loadFiles();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await vm.setIncludeSubfolders(true);
+      expect(vm.files, [p.join(tempDir.path, 'fresh.png')]);
+
+      service.slowScanGate.complete();
+      await firstScan;
+
+      expect(vm.files, [p.join(tempDir.path, 'fresh.png')]);
+      expect(vm.isLoading, false);
+    });
+
+    test('stale slow subfolder scan does not overwrite newer subfolders', () async {
+      final service = RacingSubfolderScanFileService();
+      final vm = GalleryViewModel(path: tempDir.path, fileService: service);
+      addTearDown(vm.dispose);
+
+      final firstScan = vm.loadFiles();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await vm.setIncludeSubfolders(true);
+      expect(vm.subfolders, ['FreshFolder']);
+
+      service.slowSubfolderGate.complete();
+      await firstScan;
+
+      expect(vm.subfolders, ['FreshFolder']);
+      expect(vm.isLoading, false);
     });
   });
 }
