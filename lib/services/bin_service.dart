@@ -239,15 +239,12 @@ class BinService {
       final payloadOffset = 10 + metaLen;
       if (encrypted.length < payloadOffset) return encrypted;
 
-      final originalLen = encrypted.length - payloadOffset;
-      final decrypted = Uint8List(originalLen);
-      decrypted.setRange(0, originalLen, encrypted, payloadOffset);
-
-      final maskLen = (originalLen < 128) ? originalLen : 128;
+      final payload = Uint8List.sublistView(encrypted, payloadOffset);
+      final maskLen = (payload.length < 128) ? payload.length : 128;
       for (int i = 0; i < maskLen; i++) {
-        decrypted[i] ^= 0xAA;
+        payload[i] ^= 0xAA;
       }
-      return decrypted;
+      return payload;
     }
 
     // Check V1 magic: SGBIN\x01\xAA\x55
@@ -260,15 +257,12 @@ class BinService {
         encrypted[5] == _magicHeaderV1[5] &&
         encrypted[6] == _magicHeaderV1[6] &&
         encrypted[7] == _magicHeaderV1[7]) {
-      final originalLen = encrypted.length - 8;
-      final decrypted = Uint8List(originalLen);
-      decrypted.setRange(0, originalLen, encrypted, 8);
-
-      final maskLen = (originalLen < 128) ? originalLen : 128;
+      final payload = Uint8List.sublistView(encrypted, 8);
+      final maskLen = (payload.length < 128) ? payload.length : 128;
       for (int i = 0; i < maskLen; i++) {
-        decrypted[i] ^= 0xAA;
+        payload[i] ^= 0xAA;
       }
-      return decrypted;
+      return payload;
     }
 
     return encrypted;

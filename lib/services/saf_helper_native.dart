@@ -6,13 +6,13 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:saf_util/saf_util.dart';
 import 'package:saf_stream/saf_stream.dart';
 import 'exif_cleaner.dart';
 
 class SafHelper {
   static final _safStream = SafStream();
+  static final _binService = BinService();
   static const _channel = MethodChannel('com.snapgrove.organizer/saf_utils');
   
   // Simple in-memory cache for thumbnails to avoid redundant bridge calls
@@ -612,30 +612,7 @@ class SafHelper {
   }
 
   static Future<Directory> _getAndroidBinDir(String folderName) async {
-    Directory? baseDir;
-    try {
-      final extDirs = await getExternalStorageDirectories(type: StorageDirectory.pictures);
-      if (extDirs != null && extDirs.isNotEmpty) {
-        final path = extDirs.first.path;
-        final parts = path.split('/Android/');
-        if (parts.length > 1) {
-          final rootStorage = parts.first;
-          baseDir = Directory('$rootStorage/Android/media/com.prism.snapgrove/.bin');
-        }
-      }
-    } catch (_) {}
-
-    baseDir ??= Directory('/storage/emulated/0/Android/media/com.prism.snapgrove/.bin');
-
-    if (!await baseDir.exists()) {
-      await baseDir.create(recursive: true);
-    }
-
-    final nomedia = File('${baseDir.path}/.nomedia');
-    if (!await nomedia.exists()) {
-      await nomedia.create();
-    }
-
+    final baseDir = await _binService.getBinRootDirectory();
     final folderClean = folderName.replaceAll(RegExp(r'[\/:*?"<>|]'), '_').trim();
     final effectiveFolder = folderClean.isEmpty ? 'Screenshots' : folderClean;
     final targetFolder = Directory('${baseDir.path}/$effectiveFolder');

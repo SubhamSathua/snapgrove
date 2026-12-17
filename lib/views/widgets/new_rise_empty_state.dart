@@ -1,13 +1,25 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../core/locator.dart';
+import '../../services/settings_service.dart';
 import '../../theme/app_theme.dart';
+import 'achievement_stats_card.dart';
 
 /// Vector art + message shown when the user has organized all images
 /// (distinguished from opening a truly blank folder).
 class NewRiseEmptyState extends StatefulWidget {
-  final VoidCallback? onShown;
+  static const List<String> quotes = [
+    'Every screenshot has found its home. Fresh horizon ahead.',
+    'A tidy gallery, a clearer mind. Ready for what comes next.',
+    'Small steps, big calm. Everything is in its place.',
+    'Order out of chaos — enjoy the view.',
+    'Done and dusted. Your next screenshot starts fresh.',
+  ];
 
-  const NewRiseEmptyState({super.key, this.onShown});
+  final VoidCallback? onShown;
+  final String? quote;
+
+  const NewRiseEmptyState({super.key, this.onShown, this.quote});
 
   @override
   State<NewRiseEmptyState> createState() => _NewRiseEmptyStateState();
@@ -17,10 +29,14 @@ class _NewRiseEmptyStateState extends State<NewRiseEmptyState>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _riseAnim;
+  late final String _quote;
 
   @override
   void initState() {
     super.initState();
+    _quote = widget.quote ??
+        NewRiseEmptyState
+            .quotes[math.Random().nextInt(NewRiseEmptyState.quotes.length)];
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -43,6 +59,19 @@ class _NewRiseEmptyStateState extends State<NewRiseEmptyState>
 
   @override
   Widget build(BuildContext context) {
+    final settings = locator.isRegistered<SettingsService>()
+        ? locator<SettingsService>()
+        : null;
+    if (settings == null) {
+      return _buildContent(context, 0);
+    }
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) => _buildContent(context, settings.organizedCount),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, int organizedCount) {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -90,7 +119,8 @@ class _NewRiseEmptyStateState extends State<NewRiseEmptyState>
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 320),
                   child: Text(
-                    'Every screenshot has found its home. Fresh horizon ahead.',
+                    _quote,
+                    key: const Key('new_rise_quote'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'Playfair Display',
@@ -100,6 +130,8 @@ class _NewRiseEmptyStateState extends State<NewRiseEmptyState>
                     ),
                   ),
                 ),
+                const SizedBox(height: 18),
+                AchievementStatsCard(organizedCount: organizedCount),
               ],
             ),
           ),

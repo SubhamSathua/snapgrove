@@ -17,13 +17,6 @@ class SnapgroveApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, child) {
-        final Brightness platformBrightness =
-            View.of(context).platformDispatcher.platformBrightness;
-        final bool isDark = viewModel.themeMode == ThemeMode.dark ||
-            (viewModel.themeMode == ThemeMode.system &&
-                platformBrightness == Brightness.dark);
-        final theme = isDark ? AppTheme.dark() : AppTheme.light();
-
         return MaterialApp(
           title: 'Snapgrove',
           debugShowCheckedModeBanner: false,
@@ -32,6 +25,12 @@ class SnapgroveApp extends StatelessWidget {
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           builder: (context, child) {
+            final Brightness platformBrightness =
+                MediaQuery.platformBrightnessOf(context);
+            final bool isDark = viewModel.themeMode == ThemeMode.dark ||
+                (viewModel.themeMode == ThemeMode.system &&
+                    platformBrightness == Brightness.dark);
+            final theme = isDark ? AppTheme.dark() : AppTheme.light();
             final appShell = AnnotatedRegion<SystemUiOverlayStyle>(
               value: SystemUiOverlayStyle(
                 statusBarColor: Colors.transparent,
@@ -93,25 +92,53 @@ class _BackgroundCurtainState extends State<BackgroundCurtain> {
   Color? _baseColor;
   Color? _curtainColor;
   bool _isAnimating = false;
+  Brightness? _lastPlatformBrightness;
+
+  bool _isDarkFor(ThemeMode themeMode, Brightness platformBrightness) {
+    return themeMode == ThemeMode.dark ||
+        (themeMode == ThemeMode.system &&
+            platformBrightness == Brightness.dark);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final platformBrightness = MediaQuery.platformBrightnessOf(context);
+    final previous = _lastPlatformBrightness;
+    if (previous != null &&
+        previous != platformBrightness &&
+        widget.themeMode == ThemeMode.system) {
+      final oldWasDark = _isDarkFor(widget.themeMode, previous);
+      final newIsDark = _isDarkFor(widget.themeMode, platformBrightness);
+      if (oldWasDark != newIsDark) {
+        _startCurtain(oldWasDark, newIsDark);
+      }
+    }
+    _lastPlatformBrightness = platformBrightness;
+  }
+
+  void _startCurtain(bool oldWasDark, bool newIsDark) {
+    _baseColor =
+        oldWasDark ? const Color(0xFF000000) : const Color(0xFFffffff);
+    _curtainColor =
+        newIsDark ? const Color(0xFF000000) : const Color(0xFFffffff);
+    _isAnimating = true;
+  }
 
   @override
   void didUpdateWidget(BackgroundCurtain oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.themeMode != oldWidget.themeMode) {
       final Brightness platformBrightness =
-          View.of(context).platformDispatcher.platformBrightness;
+          MediaQuery.platformBrightnessOf(context);
 
-      final bool oldWasDark = oldWidget.themeMode == ThemeMode.dark ||
-          (oldWidget.themeMode == ThemeMode.system &&
-              platformBrightness == Brightness.dark);
-      final bool newIsDark = widget.themeMode == ThemeMode.dark ||
-          (widget.themeMode == ThemeMode.system &&
-              platformBrightness == Brightness.dark);
+      final bool oldWasDark =
+          _isDarkFor(oldWidget.themeMode, platformBrightness);
+      final bool newIsDark =
+          _isDarkFor(widget.themeMode, platformBrightness);
 
       if (oldWasDark != newIsDark) {
-        _baseColor = oldWasDark ? const Color(0xFF000000) : const Color(0xFFffffff);
-        _curtainColor = newIsDark ? const Color(0xFF000000) : const Color(0xFFffffff);
-        _isAnimating = true;
+        _startCurtain(oldWasDark, newIsDark);
       }
     }
   }
@@ -119,9 +146,8 @@ class _BackgroundCurtainState extends State<BackgroundCurtain> {
   @override
   Widget build(BuildContext context) {
     final Brightness platformBrightness =
-        View.of(context).platformDispatcher.platformBrightness;
-    final bool isDark = widget.themeMode == ThemeMode.dark ||
-        (widget.themeMode == ThemeMode.system && platformBrightness == Brightness.dark);
+        MediaQuery.platformBrightnessOf(context);
+    final bool isDark = _isDarkFor(widget.themeMode, platformBrightness);
     final Color currentColor =
         isDark ? const Color(0xFF000000) : const Color(0xFFffffff);
 
@@ -133,7 +159,9 @@ class _BackgroundCurtainState extends State<BackgroundCurtain> {
       children: [
         Container(color: _baseColor),
         TweenAnimationBuilder<double>(
-          key: ValueKey(widget.themeMode),
+          key: ValueKey<String>(
+            '${widget.themeMode.name}-${isDark ? 'dark' : 'light'}',
+          ),
           tween: Tween<double>(begin: -1.0, end: 0.0),
           duration: const Duration(milliseconds: 800),
           curve: Curves.easeInOutQuart,

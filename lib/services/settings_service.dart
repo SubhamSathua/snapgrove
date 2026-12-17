@@ -30,6 +30,7 @@ class SettingsService extends ChangeNotifier {
   static const String keyTagTapSubfolderAction = 'tag_tap_subfolder_action';
   static const String keyFontScalePreset = 'font_scale_preset';
   static const String keyFolderFrequency = 'folder_frequency';
+  static const String keyOrganizedCount = 'organized_count';
 
   ThemeMode _themeMode = ThemeMode.system;
   String _folderSortOrder = 'name_asc';
@@ -47,6 +48,7 @@ class SettingsService extends ChangeNotifier {
   String _tagTapSubfolderAction = 'tree'; // 'tree' | 'move'
   String _fontScalePreset = 'normal'; // 'normal' | 'medium' | 'large'
   Map<String, int> _folderFrequency = {};
+  int _organizedCount = 0;
 
   // PC bin password state
   String? _binPasswordHash;
@@ -71,6 +73,7 @@ class SettingsService extends ChangeNotifier {
 
   bool get soundEnabled => _soundEnabled;
   bool get vibrationEnabled => _vibrationEnabled;
+  int get organizedCount => _organizedCount;
   String get androidTagPosition => _androidTagPosition;
   bool get isAndroidTagsAtBottom => _androidTagPosition == 'bottom';
   String get tagTapSubfolderAction => _tagTapSubfolderAction;
@@ -264,6 +267,13 @@ class SettingsService extends ChangeNotifier {
       }
     } catch (_) {}
 
+    try {
+      final savedOrganized = await _storage.read(storeName, keyOrganizedCount);
+      if (savedOrganized is num && savedOrganized >= 0) {
+        _organizedCount = savedOrganized.toInt();
+      }
+    } catch (_) {}
+
     notifyListeners();
   }
 
@@ -333,6 +343,18 @@ class SettingsService extends ChangeNotifier {
     _folderFrequency.clear();
     notifyListeners();
     await _storage.write(storeName, keyFolderFrequency, '{}');
+  }
+
+  /// Increments (or decrements, for Undo) the persisted count of photos
+  /// organized through successful moves or deletions.
+  Future<void> incrementOrganizedCount([int delta = 1]) async {
+    if (delta == 0) return;
+    final next = _organizedCount + delta;
+    final clamped = next < 0 ? 0 : next;
+    if (clamped == _organizedCount) return;
+    _organizedCount = clamped;
+    notifyListeners();
+    await _storage.write(storeName, keyOrganizedCount, _organizedCount);
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {

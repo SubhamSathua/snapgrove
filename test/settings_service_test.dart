@@ -203,6 +203,24 @@ void main() {
       await reloaded.resetFolderFrequency();
       expect(reloaded.folderFrequency, isEmpty);
     });
+
+    test('Persists organizedCount with increments, decrements, and floor at zero', () async {
+      expect(settings.organizedCount, equals(0));
+
+      await settings.incrementOrganizedCount();
+      await settings.incrementOrganizedCount(3);
+      expect(settings.organizedCount, equals(4));
+
+      final reloaded = SettingsService(storage);
+      await reloaded.init();
+      expect(reloaded.organizedCount, equals(4));
+
+      await reloaded.incrementOrganizedCount(-2);
+      expect(reloaded.organizedCount, equals(2));
+
+      await reloaded.incrementOrganizedCount(-10);
+      expect(reloaded.organizedCount, equals(0));
+    });
   });
 
   group('Phase 2 Batch 1 case-insensitive folder keys', () {

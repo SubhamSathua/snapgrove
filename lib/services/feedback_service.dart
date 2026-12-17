@@ -1,3 +1,4 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'settings_service.dart';
@@ -16,12 +17,13 @@ typedef SoundRunner = Future<void> Function(SnapSoundEffect effect);
 
 /// Centralized haptic and audio feedback service respecting [SettingsService].
 ///
-/// Audio playback uses a pluggable [SoundRunner] hook so custom sound assets
-/// can be wired in without changing any call sites.
+/// Audio playback uses bundled WAV assets through `audioplayers`; callers and
+/// tests can still override the [soundRunner] and [hapticRunner] hooks.
 class FeedbackService {
   final SettingsService _settingsService;
   final HapticRunner? hapticRunner;
   final SoundRunner? soundRunner;
+  final Map<SnapSoundEffect, AudioPlayer> _players = {};
 
   FeedbackService(
     this._settingsService, {
@@ -39,6 +41,12 @@ class FeedbackService {
         await hapticRunner!(intensity);
         return;
       }
+      // Android can ignore impact haptics when system touch feedback is off;
+      // vibrate() provides a more reliable fallback on that platform.
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await HapticFeedback.vibrate();
+        return;
+      }
       switch (intensity) {
         case HapticIntensity.lite:
           await HapticFeedback.lightImpact();
@@ -52,6 +60,28 @@ class FeedbackService {
     }
   }
 
+  static String assetPathFor(SnapSoundEffect effect) {
+    switch (effect) {
+      case SnapSoundEffect.tagClick:
+        return 'sounds/tag_click.wav';
+      case SnapSoundEffect.moveComplete:
+        return 'sounds/move_complete.wav';
+      case SnapSoundEffect.deleteComplete:
+        return 'sounds/delete_complete.wav';
+      case SnapSoundEffect.allCaughtUp:
+        return 'sounds/all_caught_up.wav';
+    }
+  }
+
+  Future<void> _playDefaultSound(SnapSoundEffect effect) async {
+    final player = _players.putIfAbsent(effect, () => AudioPlayer());
+    await player.stop();
+    await player.play(
+      AssetSource(assetPathFor(effect)),
+      volume: effect == SnapSoundEffect.allCaughtUp ? 0.8 : 0.65,
+    );
+  }
+
   Future<void> playSound(SnapSoundEffect effect) async {
     if (!isSoundEnabled) return;
     try {
@@ -59,14 +89,17 @@ class FeedbackService {
         await soundRunner!(effect);
         return;
       }
-      await SystemSound.play(SystemSoundType.click);
+      await _playDefaultSound(effect);
     } catch (_) {
       // Ignore platform/plugin errors on unsupported hosts.
     }
   }
 
   Future<void> onTagClick() async {
-    await triggerHaptic(HapticIntensity.lite);
+    await Future.wait([
+      triggerHaptic(HapticIntensity.lite),
+      playSound(SnapSoundEffect.tagClick),
+    ]);
   }
 
   Future<void> onMoveComplete() async {

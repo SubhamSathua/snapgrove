@@ -21,19 +21,28 @@ class WebClipboardImageService implements ClipboardImageService {
 
       // Re-encode to PNG so ClipboardItem('image/png') always succeeds
       final codec = await ui.instantiateImageCodec(rawBytes);
-      final frame = await codec.getNextFrame();
-      final pngData = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-      frame.image.dispose();
-      if (pngData == null) return false;
+      try {
+        final frame = await codec.getNextFrame();
+        final image = frame.image;
+        try {
+          final pngData =
+              await image.toByteData(format: ui.ImageByteFormat.png);
+          if (pngData == null) return false;
 
-      final pngBytes = pngData.buffer.asUint8List();
-      final blob = web.Blob(
-        [pngBytes.toJS].toJS,
-        web.BlobPropertyBag(type: 'image/png'),
-      );
-      final item = web.ClipboardItem({'image/png': blob}.jsify() as JSObject);
-      await web.window.navigator.clipboard.write([item].toJS).toDart;
-      return true;
+          final pngBytes = pngData.buffer.asUint8List();
+          final blob = web.Blob(
+            [pngBytes.toJS].toJS,
+            web.BlobPropertyBag(type: 'image/png'),
+          );
+          final item = web.ClipboardItem({'image/png': blob}.jsify() as JSObject);
+          await web.window.navigator.clipboard.write([item].toJS).toDart;
+          return true;
+        } finally {
+          image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
     } catch (e) {
       debugPrint('WebClipboardImageService error: $e');
       return false;

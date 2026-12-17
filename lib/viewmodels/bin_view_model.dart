@@ -78,13 +78,9 @@ class BinViewModel extends ChangeNotifier {
 
   void _computeFilterChips() {
     final Map<String, int> counts = {};
-    final Map<String, Set<String>> folderToBreadcrumbs = {};
 
     for (final file in _allFiles) {
       counts[file.folderName] = (counts[file.folderName] ?? 0) + 1;
-      if (file.parentBreadcrumb != null && file.parentBreadcrumb!.isNotEmpty) {
-        folderToBreadcrumbs.putIfAbsent(file.folderName, () => {}).add(file.parentBreadcrumb!);
-      }
     }
 
     final List<BinFilterChipData> chips = [
@@ -96,12 +92,7 @@ class BinViewModel extends ChangeNotifier {
 
     for (final folder in sortedFolders) {
       final count = counts[folder] ?? 0;
-      final breadcrumbs = folderToBreadcrumbs[folder];
-      String label = folder;
-      if (breadcrumbs != null && breadcrumbs.length > 1) {
-        label = folder;
-      }
-      chips.add(BinFilterChipData(label: label, folderName: folder, count: count));
+      chips.add(BinFilterChipData(label: folder, folderName: folder, count: count));
     }
 
     if (_activeFilter != null && !counts.containsKey(_activeFilter)) {

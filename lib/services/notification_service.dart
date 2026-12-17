@@ -26,7 +26,7 @@ class NotificationService {
          defaultTargetPlatform == TargetPlatform.linux) &&
         screenWidth >= 600;
 
-    state.hideCurrentSnackBar();
+    state.removeCurrentSnackBar();
     state.showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
