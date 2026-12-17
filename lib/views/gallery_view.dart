@@ -2840,12 +2840,6 @@ class _GalleryItemState extends State<_GalleryItem> {
                   Container(
                     color: sc.accent.withValues(alpha: 0.25),
                   ),
-                if (widget.isRestoring)
-                  const Positioned.fill(
-                    child: IgnorePointer(
-                      child: _YellowRestoreGlowOverlay(),
-                    ),
-                  ),
                 if (activeSelection)
                   Positioned(
                     top: 6,

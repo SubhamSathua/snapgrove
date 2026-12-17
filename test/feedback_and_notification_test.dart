@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapgrove/services/feedback_service.dart';
 import 'package:snapgrove/services/notification_service.dart';
@@ -75,11 +76,46 @@ void main() {
       expect(
         sounds,
         equals([
+          SnapSoundEffect.tagClick,
           SnapSoundEffect.moveComplete,
           SnapSoundEffect.deleteComplete,
           SnapSoundEffect.allCaughtUp,
         ]),
       );
+    });
+
+    test('maps every sound effect to its bundled WAV asset', () {
+      expect(
+        FeedbackService.assetPathFor(SnapSoundEffect.tagClick),
+        'sounds/tag_click.wav',
+      );
+      expect(
+        FeedbackService.assetPathFor(SnapSoundEffect.moveComplete),
+        'sounds/move_complete.wav',
+      );
+      expect(
+        FeedbackService.assetPathFor(SnapSoundEffect.deleteComplete),
+        'sounds/delete_complete.wav',
+      );
+      expect(
+        FeedbackService.assetPathFor(SnapSoundEffect.allCaughtUp),
+        'sounds/all_caught_up.wav',
+      );
+    });
+
+    testWidgets('bundled sound assets are packaged and load as RIFF WAV', (tester) async {
+      for (final effect in SnapSoundEffect.values) {
+        final data = await rootBundle.load(
+          'assets/${FeedbackService.assetPathFor(effect)}',
+        );
+        expect(data.lengthInBytes, greaterThan(44));
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        expect(String.fromCharCodes(bytes.sublist(0, 4)), equals('RIFF'));
+        expect(String.fromCharCodes(bytes.sublist(8, 12)), equals('WAVE'));
+      }
     });
 
     test('respects soundEnabled and vibrationEnabled toggles', () async {

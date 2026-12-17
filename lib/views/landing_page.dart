@@ -10,10 +10,12 @@ import '../viewmodels/app_view_model.dart';
 import '../services/picker_service.dart';
 import '../services/settings_service.dart';
 import '../services/notification_service.dart';
+import '../core/app_constants.dart';
 import '../core/locator.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_blur.dart';
 import '../theme/snap_symbols.dart';
+import 'widgets/bin_password_prompt_dialog.dart';
 import 'gallery_view.dart';
 import 'bin_view.dart';
 import 'settings_view.dart';
@@ -254,25 +256,10 @@ class _LandingPageState extends State<LandingPage> {
   }
 
   Future<bool> _showPcBinPasswordPrompt() async {
-    return await showGeneralDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      barrierLabel: 'BinPassword',
-      barrierColor: Colors.black.withValues(
-        alpha: Theme.of(context).brightness == Brightness.dark ? 0.45 : 0.25,
-      ),
-      transitionDuration: const Duration(milliseconds: 240),
-      pageBuilder: (ctx, anim1, anim2) => _PcBinPasswordPromptDialog(
-        settings: locator<SettingsService>(),
-      ),
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        final curve = Curves.easeOutBack.transform(anim1.value);
-        return Transform.scale(
-          scale: 0.9 + 0.1 * curve,
-          child: Opacity(opacity: anim1.value, child: child),
-        );
-      },
-    ) ?? false;
+    return PcBinPasswordPromptDialog.show(
+      context,
+      settings: locator<SettingsService>(),
+    );
   }
 
   OverlayEntry _createOverlayEntry() {
@@ -864,8 +851,15 @@ class _DownloadAppButtonState extends State<_DownloadAppButton> {
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(5),
-            onTap: () {
-              // Future: link to download page
+            onTap: () async {
+              final uri = Uri.parse(AppConstants.releasesUrl);
+              try {
+                if (await canLaunchUrl(uri)) {
+                  await launchUrl(uri);
+                }
+              } catch (e) {
+                debugPrint('Download App launch error: $e');
+              }
             },
             hoverColor: Colors.transparent,
             splashColor: rippleColor(bgColor),
@@ -1223,223 +1217,3 @@ class _NoScreenLockDialog extends StatelessWidget {
     );
   }
 }
-
-// ── PC: Bin Password Prompt Dialog ───────────────────────────────────────────
-
-class _PcBinPasswordPromptDialog extends StatefulWidget {
-  final SettingsService settings;
-
-  const _PcBinPasswordPromptDialog({required this.settings});
-
-  @override
-  State<_PcBinPasswordPromptDialog> createState() => _PcBinPasswordPromptDialogState();
-}
-
-class _PcBinPasswordPromptDialogState extends State<_PcBinPasswordPromptDialog> {
-  final TextEditingController _passwordController = TextEditingController();
-  bool _obscureText = true;
-  bool _hasError = false;
-  bool _showHint = false;
-
-  @override
-  void dispose() {
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final entered = _passwordController.text;
-    if (widget.settings.verifyBinPassword(entered)) {
-      Navigator.of(context).pop(true);
-    } else {
-      setState(() {
-        _hasError = true;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final sc = context.snapgroveColors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final hint = widget.settings.binPasswordHint;
-
-    return Center(
-      child: Material(
-        color: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: BackdropFilter(
-            filter: AppBlur.filter(sigmaX: 20, sigmaY: 20)!,
-            child: Container(
-              width: screenWidth * 0.92 > 380 ? 380 : screenWidth * 0.92,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.85)),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 30,
-                    offset: const Offset(0, 12),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Icon(SnapSymbols.lock_rounded, size: 20, color: sc.accent),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Bin Authentication',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : Colors.black,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Enter your Bin password to access deleted screenshots.',
-                    style: TextStyle(
-                      fontFamily: 'Playfair Display',
-                      fontSize: 13,
-                      color: sc.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF141414) : const Color(0xFFF7F7F7),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: _hasError
-                            ? const Color(0xFFE53935)
-                            : (isDark ? const Color(0x22FFFFFF) : const Color(0x18000000)),
-                      ),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _passwordController,
-                            autofocus: true,
-                            obscureText: _obscureText,
-                            onChanged: (_) {
-                              if (_hasError) setState(() => _hasError = false);
-                            },
-                            onSubmitted: (_) => _submit(),
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontSize: 14,
-                              color: isDark ? Colors.white : Colors.black,
-                            ),
-                            decoration: InputDecoration(
-                              hintText: 'Enter password',
-                              hintStyle: TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontSize: 13,
-                                color: sc.muted.withValues(alpha: 0.5),
-                              ),
-                              border: InputBorder.none,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                          icon: Icon(
-                            _obscureText ? SnapSymbols.visibility_off_outlined : SnapSymbols.visibility_outlined,
-                            size: 18,
-                            color: sc.muted,
-                          ),
-                          onPressed: () => setState(() => _obscureText = !_obscureText),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_hasError) ...[
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Incorrect password. Please try again.',
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 11,
-                        color: Color(0xFFE53935),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                  if (hint != null && hint.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: GestureDetector(
-                        onTap: () => setState(() => _showHint = !_showHint),
-                        child: Row(
-                          children: [
-                            Icon(
-                              SnapSymbols.help_outline_rounded,
-                              size: 14,
-                              color: sc.muted.withValues(alpha: 0.8),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              _showHint ? 'Hint: $hint' : 'Show Hint',
-                              style: TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontSize: 11,
-                                color: _showHint ? sc.accent : sc.muted.withValues(alpha: 0.8),
-                                fontWeight: _showHint ? FontWeight.w600 : FontWeight.normal,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 22),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _DialogButton(
-                          label: 'Cancel',
-                          isPrimary: false,
-                          onTap: () => Navigator.of(context).pop(false),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _DialogButton(
-                          label: 'Unlock',
-                          isPrimary: true,
-                          onTap: _submit,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-
-

@@ -665,6 +665,10 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
 
       if (!mounted) return;
       if (undoSuccess) {
+        if (widget.onUndoMove == null &&
+            locator.isRegistered<SettingsService>()) {
+          unawaited(locator<SettingsService>().incrementOrganizedCount(-1));
+        }
         setState(() {
           _currentIndex = PreviewUndoStack.restoreIntoList(_files, entry, _currentIndex);
           _showUndoSuccessTick = true;
@@ -803,8 +807,17 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
           folderName,
           [currentPath],
         );
-        if (result.totalMoved > 0 && locator.isRegistered<FeedbackService>()) {
-          unawaited(locator<FeedbackService>().onMoveComplete());
+        if (result.totalMoved > 0) {
+          if (locator.isRegistered<SettingsService>()) {
+            unawaited(
+              locator<SettingsService>().incrementOrganizedCount(
+                result.totalMoved,
+              ),
+            );
+          }
+          if (locator.isRegistered<FeedbackService>()) {
+            unawaited(locator<FeedbackService>().onMoveComplete());
+          }
         }
       } else {
         result = MoveResult(succeededRecords: const [], failedSources: [currentPath]);
@@ -938,8 +951,13 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
           } else {
             final result = await locator<FileService>().deleteFilesPermanently([currentPath]);
             success = result.success;
-            if (success && locator.isRegistered<FeedbackService>()) {
-              unawaited(locator<FeedbackService>().onDeleteComplete());
+            if (success) {
+              if (locator.isRegistered<SettingsService>()) {
+                unawaited(locator<SettingsService>().incrementOrganizedCount(1));
+              }
+              if (locator.isRegistered<FeedbackService>()) {
+                unawaited(locator<FeedbackService>().onDeleteComplete());
+              }
             }
           }
         } else {
@@ -949,8 +967,13 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
             final result = await locator<FileService>()
                 .moveToBin(widget.directoryPath ?? '', [currentPath]);
             success = result.success;
-            if (success && locator.isRegistered<FeedbackService>()) {
-              unawaited(locator<FeedbackService>().onDeleteComplete());
+            if (success) {
+              if (locator.isRegistered<SettingsService>()) {
+                unawaited(locator<SettingsService>().incrementOrganizedCount(1));
+              }
+              if (locator.isRegistered<FeedbackService>()) {
+                unawaited(locator<FeedbackService>().onDeleteComplete());
+              }
             }
           }
         }

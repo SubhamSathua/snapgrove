@@ -982,6 +982,10 @@ class GalleryViewModel extends ChangeNotifier {
         );
       }
 
+      if (result.totalMoved > 0 && locator.isRegistered<SettingsService>()) {
+        _recordOrganized(result.totalMoved);
+      }
+
       // Trigger move feedback on every successful move (regardless of mode/target).
       if (result.totalMoved > 0 && locator.isRegistered<FeedbackService>()) {
         unawaited(locator<FeedbackService>().onMoveComplete());
@@ -1036,6 +1040,12 @@ class GalleryViewModel extends ChangeNotifier {
       );
       if (success) {
         _lastMoveRecords.clear();
+        final restoredCount = effectiveRecords.isNotEmpty
+            ? effectiveRecords.length
+            : files.length;
+        if (restoredCount > 0) {
+          _recordOrganized(-restoredCount);
+        }
         await loadFiles();
       }
       notifyListeners();
@@ -1059,6 +1069,7 @@ class GalleryViewModel extends ChangeNotifier {
     try {
       final success = await _fileService.deleteFile(filePath);
       if (success) {
+        _recordOrganized(1);
         if (locator.isRegistered<FeedbackService>()) {
           unawaited(locator<FeedbackService>().onDeleteComplete());
         }
@@ -1094,6 +1105,9 @@ class GalleryViewModel extends ChangeNotifier {
 
       // Only unselect files that actually succeeded; failed files stay selected.
       _selectedPaths.removeAll(succeededKeys);
+      if (result.anySucceeded) {
+        _recordOrganized(result.succeeded.length);
+      }
       if (locator.isRegistered<FeedbackService>() && result.anySucceeded) {
         unawaited(locator<FeedbackService>().onDeleteComplete());
       }
@@ -1150,6 +1164,11 @@ class GalleryViewModel extends ChangeNotifier {
       runAction: () => _fileService.moveToBin(path, files),
       errorLabel: 'Error moving files to bin',
     );
+  }
+
+  void _recordOrganized(int delta) {
+    if (delta == 0 || !locator.isRegistered<SettingsService>()) return;
+    unawaited(locator<SettingsService>().incrementOrganizedCount(delta));
   }
 
   Future<bool> deleteFilesPermanently(

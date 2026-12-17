@@ -51,6 +51,7 @@ dependencies:
   ffi: ^2.1.3
   win32: ^5.15.0
   webview_flutter: ^4.14.1
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:
@@ -80,6 +81,7 @@ flutter:
     - assets/icons/icon.png
     - assets/logo/logo.png
     - assets/licenses/
+    - assets/sounds/
 
   fonts:
     - family: Playfair Display

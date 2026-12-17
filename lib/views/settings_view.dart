@@ -1046,6 +1046,11 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
   }
 
   Future<void> _changePermanentScreenshotFolder() async {
+    if (kIsWeb) {
+      // Browsers cannot persist permanent directory access and picking here
+      // would overwrite the active Browse handle.
+      return;
+    }
     final dir = await PickerService.pickDirectory();
     if (dir != null) {
       _appViewModel.setPermanentScreenshotDir(dir);
@@ -1072,8 +1077,12 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
         _matchesQuery(['tag', 'tags', 'position', 'top', 'bottom', 'navigation', 'layout']);
     final showSound = _matchesQuery(['sound', 'audio', 'music', 'effects', 'feedback']);
     final showVibration = _matchesQuery(['vibration', 'haptic', 'tactile', 'feedback']);
-    final showBinAuth = !isWindows && _matchesQuery(['bin', 'security', 'auth', 'biometric', 'fingerprint', 'password', 'trash', 'lock']);
-    final showStorage = _matchesQuery(['storage', 'folder', 'screenshot', 'permanent', 'path', 'browse']);
+    final showBinAuth = !kIsWeb && !isWindows && _matchesQuery(['bin', 'security', 'auth', 'biometric', 'fingerprint', 'password', 'trash', 'lock']);
+    final showScreenshotFolder = !kIsWeb &&
+        _matchesQuery(['storage', 'folder', 'screenshot', 'permanent', 'path', 'browse']);
+    final showActiveBrowseFolder = _appViewModel.screenshotDir != null &&
+        _matchesQuery(['storage', 'folder', 'screenshot', 'permanent', 'path', 'browse']);
+    final showStorage = showScreenshotFolder || showActiveBrowseFolder;
     final showDebug = kDebugMode && _matchesQuery(['debug', 'developer', 'tools', 'icons', 'diagnostics']);
 
     final hasAppearance = showTheme || showFontSize || showBlur;
@@ -1515,7 +1524,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                   animation: _pulseAnimation,
                                   builder: (context, child) {
                                     final pulseVal = 1.0 - _pulseAnimation.value;
-                                    final isPulsing = _pulseController.isAnimating || pulseVal > 0.01;
+                                    final isPulsing = _pulseController.isAnimating;
                                     final Color? pulseBg = isPulsing
                                         ? const Color(0xFFF59E0B).withValues(alpha: 0.16 * pulseVal)
                                         : null;
@@ -1602,19 +1611,21 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                           isDark: isDark,
                           sc: sc,
                           children: [
-                            _SettingsTile(
-                              icon: SnapSymbols.folder_special_rounded,
-                              title: 'Screenshot Folder',
-                              subtitle: _appViewModel.permanentScreenshotDir ?? 'Not configured (Tap to choose)',
-                              trailing: Icon(
-                                SnapSymbols.drive_file_move_outline,
-                                size: 19,
-                                color: sc.muted,
+                            if (showScreenshotFolder)
+                              _SettingsTile(
+                                icon: SnapSymbols.folder_special_rounded,
+                                title: 'Screenshot Folder',
+                                subtitle: _appViewModel.permanentScreenshotDir ?? 'Not configured (Tap to choose)',
+                                trailing: Icon(
+                                  SnapSymbols.drive_file_move_outline,
+                                  size: 19,
+                                  color: sc.muted,
+                                ),
+                                onTap: _changePermanentScreenshotFolder,
                               ),
-                              onTap: _changePermanentScreenshotFolder,
-                            ),
-                            if (_appViewModel.screenshotDir != null) ...[
+                            if (showScreenshotFolder && showActiveBrowseFolder)
                               _buildDivider(isDark),
+                            if (showActiveBrowseFolder)
                               _SettingsTile(
                                 icon: SnapSymbols.folder_open_rounded,
                                 title: 'Active Browse Folder',
@@ -1622,7 +1633,6 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                 trailing: null,
                                 onTap: null,
                               ),
-                            ],
                           ],
                         ),
                       ],
