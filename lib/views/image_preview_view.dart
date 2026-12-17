@@ -39,6 +39,8 @@ class ImagePreviewView extends StatefulWidget {
   final Future<bool> Function(List<String> files, String folderName, {List<MoveRecord>? records})? onUndoMove;
   final Future<bool> Function(String filePath)? onFileDeleted;
   final Future<bool> Function(String filePath)? onFileMoveToBin;
+  final void Function(String oldPath, String newPath)? onFileRenamed;
+  final void Function(String filePath)? onFileMetadataChanged;
   final bool isSelectionPreview;
   final bool Function(String path)? isPathSelected;
   final void Function(String path)? onToggleSelection;
@@ -56,6 +58,8 @@ class ImagePreviewView extends StatefulWidget {
     this.onUndoMove,
     this.onFileDeleted,
     this.onFileMoveToBin,
+    this.onFileRenamed,
+    this.onFileMetadataChanged,
     this.isSelectionPreview = false,
     this.isPathSelected,
     this.onToggleSelection,
@@ -81,6 +85,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
   bool _showZoomCapsule = false;
   bool _isDragging = false;
   bool _isInteracting = false;
+  bool _isFileOperationInProgress = false;
   final Set<int> _activePointers = <int>{};
 
   // Horizontal scroll controller for tags
@@ -627,6 +632,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     final entry = _undoStack.pop()!;
     setState(() {
       _isUndoing = true;
+      _isFileOperationInProgress = true;
     });
 
     final fileName = p.basename(entry.record.originalSource).replaceAll('%2F', '/').split('/').last;
@@ -685,6 +691,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
       if (mounted) {
         setState(() {
           _isUndoing = false;
+          _isFileOperationInProgress = false;
           _showSlowOperationCard = false;
           _slowOperationStatus = null;
         });
@@ -754,6 +761,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
         (currentIndex + 1 < _files.length) ? _files[currentIndex + 1] : null;
     _PreviewImageTileState.clearCache(currentPath);
     setState(() {
+      _isFileOperationInProgress = true;
       _files.removeAt(currentIndex);
       if (_files.isNotEmpty) {
         if (_currentIndex >= _files.length) {
@@ -818,7 +826,11 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
           anchorNextPath: anchorNextPath,
           fallbackIndex: currentIndex,
         ));
-        if (!isMovingToRoot && locator.isRegistered<SettingsService>()) {
+        // GalleryViewModel.moveFilesToFolder already records folder usage.
+        if (!isMovingToRoot &&
+            widget.onFileMoved == null &&
+            widget.onFileMovedWithResult == null &&
+            locator.isRegistered<SettingsService>()) {
           unawaited(locator<SettingsService>().incrementFolderFrequency(folderName));
         }
         _recordMoveFeedback();
@@ -843,10 +855,13 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     } finally {
       _slowOperationTimer?.cancel();
       _slowOperationTimer = null;
-      if (mounted && _showSlowOperationCard) {
+      if (mounted) {
         setState(() {
-          _showSlowOperationCard = false;
-          _slowOperationStatus = null;
+          _isFileOperationInProgress = false;
+          if (_showSlowOperationCard) {
+            _showSlowOperationCard = false;
+            _slowOperationStatus = null;
+          }
         });
       }
     }
@@ -886,7 +901,20 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
       final navigator = Navigator.of(context);
       _PreviewImageTileState.clearCache(currentPath);
 
+      _slowOperationTimer?.cancel();
+      _slowOperationTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) {
+          setState(() {
+            _showSlowOperationCard = true;
+            _slowOperationStatus = isPermanent
+                ? 'Deleting "$fileName"...'
+                : 'Moving "$fileName" to $destinationName...';
+          });
+        }
+      });
+
       setState(() {
+        _isFileOperationInProgress = true;
         _files.removeAt(currentIndex);
         if (_files.isNotEmpty) {
           if (_currentIndex >= _files.length) {
@@ -902,74 +930,88 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
         }
       });
 
-      bool success;
-      if (isPermanent) {
-        if (widget.onFileDeleted != null) {
-          success = await widget.onFileDeleted!(currentPath);
+      try {
+        bool success;
+        if (isPermanent) {
+          if (widget.onFileDeleted != null) {
+            success = await widget.onFileDeleted!(currentPath);
+          } else {
+            final result = await locator<FileService>().deleteFilesPermanently([currentPath]);
+            success = result.success;
+            if (success && locator.isRegistered<FeedbackService>()) {
+              unawaited(locator<FeedbackService>().onDeleteComplete());
+            }
+          }
         } else {
-          final result = await locator<FileService>().deleteFilesPermanently([currentPath]);
-          success = result.success;
-          if (success && locator.isRegistered<FeedbackService>()) {
-            unawaited(locator<FeedbackService>().onDeleteComplete());
+          if (widget.onFileMoveToBin != null) {
+            success = await widget.onFileMoveToBin!(currentPath);
+          } else {
+            final result = await locator<FileService>()
+                .moveToBin(widget.directoryPath ?? '', [currentPath]);
+            success = result.success;
+            if (success && locator.isRegistered<FeedbackService>()) {
+              unawaited(locator<FeedbackService>().onDeleteComplete());
+            }
           }
         }
-      } else {
-        if (widget.onFileMoveToBin != null) {
-          success = await widget.onFileMoveToBin!(currentPath);
-        } else {
-          final result = await locator<FileService>()
-              .moveToBin(widget.directoryPath ?? '', [currentPath]);
-          success = result.success;
-          if (success && locator.isRegistered<FeedbackService>()) {
-            unawaited(locator<FeedbackService>().onDeleteComplete());
-          }
-        }
-      }
 
-      if (!mounted) return;
+        if (!mounted) return;
 
-      if (!success) {
-        // Rollback optimistic removal on failure
-        setState(() {
-          final insertAt = currentIndex.clamp(0, _files.length);
-          _files.insert(insertAt, currentPath);
-          _currentIndex = insertAt;
-          if (_pageController.hasClients) {
-            _pageController.jumpToPage(_currentIndex);
-          }
-        });
-        locator<NotificationService>().showSnackBar(
-          isPermanent ? 'Failed to delete image' : 'Failed to move image to $destinationName',
-          isError: true,
-        );
-        return;
-      }
-
-      if (_files.isEmpty) {
-        navigator.pop();
-      }
-
-      if (isPermanent) {
-        locator<NotificationService>().showSnackBar('Permanently deleted');
-      } else {
-        final settings = locator<SettingsService>();
-        final isOtherPc = !kIsWeb && (defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.macOS);
-        if (isOtherPc && !settings.binFirstMoveDone && !settings.isBinPasswordSet) {
-          settings.markBinFirstMoveDone();
+        if (!success) {
+          // Rollback optimistic removal on failure
+          setState(() {
+            final insertAt = currentIndex.clamp(0, _files.length);
+            _files.insert(insertAt, currentPath);
+            _currentIndex = insertAt;
+            if (_pageController.hasClients) {
+              _pageController.jumpToPage(_currentIndex);
+            }
+          });
           locator<NotificationService>().showSnackBar(
-            'Moved to $destinationName',
-            actionLabel: 'Set Bin Password',
-            onAction: () {
-              navigator.push(
-                MaterialPageRoute(
-                  builder: (_) => const SettingsView(highlightBinAuth: true),
-                ),
-              );
-            },
-            duration: const Duration(seconds: 6),
+            isPermanent ? 'Failed to delete image' : 'Failed to move image to $destinationName',
+            isError: true,
           );
+          return;
+        }
+
+        if (_files.isEmpty) {
+          navigator.pop();
+        }
+
+        if (isPermanent) {
+          locator<NotificationService>().showSnackBar('Permanently deleted');
         } else {
-          locator<NotificationService>().showSnackBar('Moved to $destinationName');
+          final settings = locator<SettingsService>();
+          final isOtherPc = !kIsWeb && (defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.macOS);
+          if (isOtherPc && !settings.binFirstMoveDone && !settings.isBinPasswordSet) {
+            settings.markBinFirstMoveDone();
+            locator<NotificationService>().showSnackBar(
+              'Moved to $destinationName',
+              actionLabel: 'Set Bin Password',
+              onAction: () {
+                navigator.push(
+                  MaterialPageRoute(
+                    builder: (_) => const SettingsView(highlightBinAuth: true),
+                  ),
+                );
+              },
+              duration: const Duration(seconds: 6),
+            );
+          } else {
+            locator<NotificationService>().showSnackBar('Moved to $destinationName');
+          }
+        }
+      } finally {
+        _slowOperationTimer?.cancel();
+        _slowOperationTimer = null;
+        if (mounted) {
+          setState(() {
+            _isFileOperationInProgress = false;
+            if (_showSlowOperationCard) {
+              _showSlowOperationCard = false;
+              _slowOperationStatus = null;
+            }
+          });
         }
       }
     }
@@ -1056,6 +1098,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
               final renamedPath = await locator<FileService>().renameFile(currentPath, newName);
               if (!mounted) return;
               if (renamedPath != null) {
+                widget.onFileRenamed?.call(currentPath, renamedPath);
                 setState(() {
                   _files[_currentIndex] = renamedPath;
                 });
@@ -1132,6 +1175,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
               final success = await locator<FileService>().updateModifiedDate(currentPath, newDateTime);
               if (!mounted || !ctx.mounted) return;
               if (success) {
+                widget.onFileMetadataChanged?.call(currentPath);
                 setDialogState(() {
                   modifiedDate = newDateTime;
                 });
@@ -1160,6 +1204,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                 } catch (_) {}
 
                 if (!mounted) return;
+                widget.onFileMetadataChanged?.call(currentPath);
                 if (ctx.mounted) setDialogState(() {});
                 locator<NotificationService>().showSnackBar('EXIF metadata removed');
               } else {
@@ -1239,10 +1284,12 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                                   _DetailRow(
                                     label: 'File Name',
                                     value: currentFileName,
-                                    trailing: _EditIconButton(
-                                      tooltip: 'Rename',
-                                      onTap: handleRename,
-                                    ),
+                                    trailing: kIsWeb
+                                        ? null
+                                        : _EditIconButton(
+                                            tooltip: 'Rename',
+                                            onTap: handleRename,
+                                          ),
                                   ),
                                   const SizedBox(height: 8),
                                   _DetailRow(
@@ -1259,10 +1306,12 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                                   _DetailRow(
                                     label: 'Modified',
                                     value: formatDate(modifiedDate),
-                                    trailing: _EditIconButton(
-                                      tooltip: 'Edit Date & Time',
-                                      onTap: handleEditDateTime,
-                                    ),
+                                    trailing: kIsWeb
+                                        ? null
+                                        : _EditIconButton(
+                                            tooltip: 'Edit Date & Time',
+                                            onTap: handleEditDateTime,
+                                          ),
                                   ),
                                   const SizedBox(height: 8),
                                   _DetailRow(label: 'Location', value: currentPath, isPath: true),
@@ -1278,11 +1327,12 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            _DialogActionButton(
-                              label: 'Remove EXIF',
-                              isPrimary: false,
-                              onTap: handleRemoveExif,
-                            ),
+                            if (!kIsWeb)
+                              _DialogActionButton(
+                                label: 'Remove EXIF',
+                                isPrimary: false,
+                                onTap: handleRemoveExif,
+                              ),
                             Wrap(
                               spacing: 8,
                               runSpacing: 8,
@@ -1328,13 +1378,26 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     if (_files.isEmpty) {
+      if (!_isFileOperationInProgress) {
+        return Scaffold(
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          body: Center(
+            child: Text(
+              'No images to display',
+              style: TextStyle(color: isDark ? Colors.white : Colors.black),
+            ),
+          ),
+        );
+      }
+      // Last photo removed optimistically: keep the progress card visible while
+      // the disk operation is still running instead of jumping to "No images".
       return Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        body: Center(
-          child: Text(
-            'No images to display',
-            style: TextStyle(color: isDark ? Colors.white : Colors.black),
-          ),
+        body: Stack(
+          children: [
+            const SizedBox.expand(),
+            if (_showSlowOperationCard) _buildSlowOperationFloatingCard(),
+          ],
         ),
       );
     }
@@ -1593,7 +1656,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                               const Icon(SnapSymbols.zoom_out, color: Colors.white70, size: 20),
                               Expanded(
                                 child: Slider(
-                                  value: _currentZoom,
+                                  value: _currentZoom.clamp(1.0, 5.0).toDouble(),
                                   min: 1.0,
                                   max: 5.0,
                                   activeColor: const Color(0xFFf89838),
@@ -1853,6 +1916,9 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     final currentPath = _files.isNotEmpty && _currentIndex < _files.length ? _files[_currentIndex] : '';
     final currentTag = _getSubfolderTag(currentPath);
     final showRoot = currentTag != null;
+    final queueFolderName = resolveExistingQueueFolderName(_subfolders);
+    final queueEnabled = currentTag == null ||
+        currentTag.toLowerCase() != queueFolderName.toLowerCase();
 
     return Container(
       width: 300,
@@ -1979,11 +2045,29 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
 
             Divider(height: 1, color: sc.hairline),
 
-            // Create Folder + 2-column folder grid
+            // Create Folder + Queue + 2-column folder grid
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-              child: _CreateFolderPillButton(
-                onTap: _showCreateFolderDialog,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _CreateFolderPillButton(
+                      onTap: _showCreateFolderDialog,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _CategoryPillChip(
+                    label: 'Queue',
+                    isQueue: true,
+                    isEnabled: queueEnabled,
+                    tooltip: queueEnabled
+                        ? 'Move to Queue'
+                        : 'This image is already in Queue',
+                    onTap: queueEnabled
+                        ? () => _moveImageToFolder(queueFolderName)
+                        : null,
+                  ),
+                ],
               ),
             ),
             Expanded(
@@ -2858,7 +2942,7 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
           ),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onSecondaryTapUp: (isPcOrWeb && !widget.isRoot && widget.onRename != null)
+          onSecondaryTapUp: (isEnabled && isPcOrWeb && !widget.isRoot && widget.onRename != null)
               ? (details) => widget.onRename!(details.globalPosition)
               : null,
           child: Material(
@@ -2868,7 +2952,7 @@ class _CategoryPillChipState extends State<_CategoryPillChip> {
             child: InkWell(
               onTapDown: (details) => _lastTapGlobalPos = details.globalPosition,
               onTap: isEnabled ? _handleTap : null,
-              onLongPress: (!isPcOrWeb && !widget.isRoot && widget.onRename != null)
+              onLongPress: (isEnabled && !isPcOrWeb && !widget.isRoot && widget.onRename != null)
                   ? () {
                       final box = context.findRenderObject() as RenderBox?;
                       final offset = box?.localToGlobal(Offset(0, box.size.height + 6));

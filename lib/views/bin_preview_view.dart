@@ -129,11 +129,14 @@ class _BinPreviewViewState extends State<BinPreviewView> {
     }
     final RenderBox? box = context.findRenderObject() as RenderBox?;
     final Size size = box?.hasSize == true ? box!.size : (MediaQuery.maybeOf(context)?.size ?? Size.zero);
+    if (size.width <= 0 || size.height <= 0) return;
     final double cx = (focalPoint?.dx ?? (size.width / 2.0)).clamp(0.0, size.width);
     final double cy = (focalPoint?.dy ?? (size.height / 2.0)).clamp(0.0, size.height);
 
-    final double tx = (size.width / 2.0 - cx) * (targetZoom - 1.0);
-    final double ty = (size.height / 2.0 - cy) * (targetZoom - 1.0);
+    final double minTx = -size.width * (targetZoom - 1.0);
+    final double minTy = -size.height * (targetZoom - 1.0);
+    final double tx = ((size.width / 2.0) - (cx * targetZoom)).clamp(minTx, 0.0);
+    final double ty = ((size.height / 2.0) - (cy * targetZoom)).clamp(minTy, 0.0);
 
     final Matrix4 matrix = Matrix4.identity()
       ..translateByDouble(tx, ty, 0.0, 1.0)

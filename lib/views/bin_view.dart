@@ -277,7 +277,16 @@ class _BinViewState extends State<BinView> {
                     Navigator.of(context).pop();
                   }
                 },
-          child: Scaffold(
+          child: PopScope(
+            canPop: !_viewModel.isRestoring && !_viewModel.isSelectionMode,
+            onPopInvokedWithResult: (didPop, result) {
+              if (didPop) return;
+              if (_viewModel.isRestoring) return;
+              if (_viewModel.isSelectionMode) {
+                _viewModel.clearSelection();
+              }
+            },
+            child: Scaffold(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           appBar: PreferredSize(
             preferredSize: const Size.fromHeight(60),
@@ -398,7 +407,8 @@ class _BinViewState extends State<BinView> {
           bottomNavigationBar: _viewModel.isSelectionMode
               ? _buildSelectionBottomBar(sc, isDark)
               : null,
-        ),
+          ),
+          ),
         );
       },
     );
