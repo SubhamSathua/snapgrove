@@ -87,7 +87,17 @@ class SettingsService extends ChangeNotifier {
         _ => 'Normal',
       };
   Map<String, int> get folderFrequency => Map.unmodifiable(_folderFrequency);
-  int getFolderFrequency(String folderKey) => _folderFrequency[folderKey] ?? 0;
+  int getFolderFrequency(String folderKey) {
+    final trimmed = folderKey.trim();
+    if (trimmed.isEmpty) return 0;
+    final direct = _folderFrequency[trimmed];
+    if (direct != null) return direct;
+    final lower = trimmed.toLowerCase();
+    for (final entry in _folderFrequency.entries) {
+      if (entry.key.trim().toLowerCase() == lower) return entry.value;
+    }
+    return 0;
+  }
 
   /// Whether a PC bin password has been created.
   bool get isBinPasswordSet => _binPasswordHash != null && _binPasswordHash!.isNotEmpty;
@@ -305,7 +315,15 @@ class SettingsService extends ChangeNotifier {
   Future<void> incrementFolderFrequency(String folderKey, {int delta = 1}) async {
     final trimmed = folderKey.trim();
     if (trimmed.isEmpty || delta <= 0) return;
-    _folderFrequency[trimmed] = (_folderFrequency[trimmed] ?? 0) + delta;
+    final lower = trimmed.toLowerCase();
+    String key = trimmed;
+    for (final existing in _folderFrequency.keys) {
+      if (existing.trim().toLowerCase() == lower) {
+        key = existing;
+        break;
+      }
+    }
+    _folderFrequency[key] = (_folderFrequency[key] ?? 0) + delta;
     notifyListeners();
     await _storage.write(storeName, keyFolderFrequency, jsonEncode(_folderFrequency));
   }
@@ -433,8 +451,9 @@ class SettingsService extends ChangeNotifier {
         break;
       case 'frequent_desc':
         nodes.sort((a, b) {
-          final fa = getFolderFrequency(a.name);
-          final fb = getFolderFrequency(b.name);
+          // Frequency is recorded using the full relative folder path.
+          final fa = getFolderFrequency(a.relPath.isNotEmpty ? a.relPath : a.name);
+          final fb = getFolderFrequency(b.relPath.isNotEmpty ? b.relPath : b.name);
           final cmp = fb.compareTo(fa);
           return cmp != 0
               ? cmp

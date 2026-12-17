@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../viewmodels/app_view_model.dart';
 import '../services/picker_service.dart';
 import '../services/settings_service.dart';
+import '../services/notification_service.dart';
 import '../core/locator.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_blur.dart';
@@ -161,15 +162,26 @@ class _LandingPageState extends State<LandingPage> {
           } on PlatformException catch (e) {
             debugPrint('LocalAuth PlatformException: ${e.code} ${e.message}');
             if (!mounted) return;
-            final proceed = await _showNoScreenLockDialog();
-            if (!proceed) return;
+            if (_isNoCredentialsError(e.code)) {
+              final proceed = await _showNoScreenLockDialog();
+              if (!proceed) return;
+            } else {
+              // Lockout / sensor errors must never bypass Bin authentication.
+              _showBinAuthError();
+              return;
+            }
           }
         }
       } on PlatformException catch (e) {
         debugPrint('LocalAuth PlatformException: ${e.code} ${e.message}');
         if (!mounted) return;
-        final proceed = await _showNoScreenLockDialog();
-        if (!proceed) return;
+        if (_isNoCredentialsError(e.code)) {
+          final proceed = await _showNoScreenLockDialog();
+          if (!proceed) return;
+        } else {
+          _showBinAuthError();
+          return;
+        }
       } catch (e) {
         debugPrint('Biometrics auth error: $e');
         return;
@@ -193,6 +205,20 @@ class _LandingPageState extends State<LandingPage> {
         ),
       ),
     );
+  }
+
+  bool _isNoCredentialsError(String code) {
+    return code == 'PasscodeNotSet' || code == 'NoCredentialsSet';
+  }
+
+  void _showBinAuthError() {
+    if (!mounted) return;
+    final message = 'Authentication failed. Bin remains locked.';
+    if (locator.isRegistered<NotificationService>()) {
+      locator<NotificationService>().showSnackBar(message, isError: true);
+    } else {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   Future<bool> _showNoScreenLockDialog() async {

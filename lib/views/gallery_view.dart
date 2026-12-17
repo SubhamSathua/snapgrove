@@ -2431,6 +2431,15 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     await _moveSelectedToFolder(chosenRelPath, skipSubfolderPrompt: true);
   }
 
+  String _describeFailedFiles(List<String> failed) {
+    final names = failed
+        .map((f) => p.basename(f).replaceAll('%2F', '/').split('/').last)
+        .toList();
+    if (names.isEmpty) return '';
+    if (names.length <= 3) return names.join(', ');
+    return '${names.take(3).join(', ')} +${names.length - 3} more';
+  }
+
   Future<void> _showDeleteConfirmationDialog() async {
     final selectedFiles = _viewModel.getSelectedFiles();
     if (selectedFiles.isEmpty) return;
@@ -2468,12 +2477,13 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     );
 
     if (choice == 'bin' && mounted) {
-      _exitSelectionMode();
       final success = await _viewModel.moveToBin(
         selectedFiles,
         animateDustFade: true,
       );
+      final result = _viewModel.lastDeleteResult;
       if (success) {
+        _exitSelectionMode();
         final settings = locator<SettingsService>();
         final isOtherPc = !kIsWeb && (defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.macOS);
         if (isOtherPc && !settings.binFirstMoveDone && !settings.isBinPasswordSet) {
@@ -2495,21 +2505,48 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
             'Moved $count ${count == 1 ? "file" : "files"} to $destinationName',
           );
         }
+      } else if (result != null && result.anySucceeded) {
+        final failedNames = _describeFailedFiles(result.failed);
+        locator<NotificationService>().showSnackBar(
+          'Moved ${result.succeeded.length} of $count to $destinationName. Failed: $failedNames',
+          isError: true,
+          duration: const Duration(seconds: 6),
+        );
       } else {
-        locator<NotificationService>().showSnackBar('Failed to move files to $destinationName', isError: true);
+        final failedNames = _describeFailedFiles(result?.failed ?? const []);
+        locator<NotificationService>().showSnackBar(
+          failedNames.isEmpty
+              ? 'Failed to move files to $destinationName'
+              : 'Failed to move to $destinationName: $failedNames',
+          isError: true,
+          duration: const Duration(seconds: 6),
+        );
       }
     } else if (choice == 'permanent' && mounted) {
-      _exitSelectionMode();
       final success = await _viewModel.deleteFilesPermanently(
         selectedFiles,
         animateDustFade: true,
       );
+      final result = _viewModel.lastDeleteResult;
       if (success) {
+        _exitSelectionMode();
         locator<NotificationService>().showSnackBar(
           'Permanently deleted $count ${count == 1 ? "file" : "files"}',
         );
+      } else if (result != null && result.anySucceeded) {
+        final failedNames = _describeFailedFiles(result.failed);
+        locator<NotificationService>().showSnackBar(
+          'Deleted ${result.succeeded.length} of $count. Failed: $failedNames',
+          isError: true,
+          duration: const Duration(seconds: 6),
+        );
       } else {
-        locator<NotificationService>().showSnackBar('Failed to delete files', isError: true);
+        final failedNames = _describeFailedFiles(result?.failed ?? const []);
+        locator<NotificationService>().showSnackBar(
+          failedNames.isEmpty ? 'Failed to delete files' : 'Failed to delete: $failedNames',
+          isError: true,
+          duration: const Duration(seconds: 6),
+        );
       }
     }
   }

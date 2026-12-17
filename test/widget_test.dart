@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:snapgrove/models/file_delete_result.dart';
 import 'package:snapgrove/models/folder_node.dart';
 import 'package:snapgrove/models/move_transaction.dart';
 import 'dart:typed_data';
@@ -68,10 +69,12 @@ class MockFileService implements FileService {
   Future<bool> deleteFile(String path) async => true;
 
   @override
-  Future<bool> moveToBin(String path, List<String> files) async => true;
+  Future<FileDeleteResult> moveToBin(String path, List<String> files) async =>
+      FileDeleteResult.allSuccess(files);
 
   @override
-  Future<bool> deleteFilesPermanently(List<String> files) async => true;
+  Future<FileDeleteResult> deleteFilesPermanently(List<String> files) async =>
+      FileDeleteResult.allSuccess(files);
 
   @override
   Future<String?> renameFile(String path, String newName) async => newName;

@@ -32,6 +32,10 @@ class BinFolderInfo {
 class BinFileMetadata {
   final String originalName;
   final String folderName;
+
+  /// Full path relative to the picked root folder (e.g. "Games/RPG"), used
+  /// for restoring nested Android files back to their exact folder.
+  final String? relativePath;
   final String? parentBreadcrumb;
   final String? originUri;
   final String? originPath;
@@ -41,6 +45,7 @@ class BinFileMetadata {
   const BinFileMetadata({
     required this.originalName,
     required this.folderName,
+    this.relativePath,
     this.parentBreadcrumb,
     this.originUri,
     this.originPath,
@@ -51,6 +56,7 @@ class BinFileMetadata {
   Map<String, dynamic> toJson() => {
         'origName': originalName,
         'folder': folderName,
+        if (relativePath != null && relativePath!.isNotEmpty) 'relativePath': relativePath,
         if (parentBreadcrumb != null) 'breadcrumb': parentBreadcrumb,
         if (originUri != null) 'originUri': originUri,
         if (originPath != null) 'originPath': originPath,
@@ -61,6 +67,7 @@ class BinFileMetadata {
   factory BinFileMetadata.fromJson(Map<String, dynamic> json) => BinFileMetadata(
         originalName: json['origName'] as String? ?? 'image.png',
         folderName: json['folder'] as String? ?? 'Screenshots',
+        relativePath: json['relativePath'] as String?,
         parentBreadcrumb: json['breadcrumb'] as String?,
         originUri: json['originUri'] as String?,
         originPath: json['originPath'] as String?,
@@ -75,6 +82,7 @@ class BinFileInfo {
   final String path;
   final String originalName;
   final String folderName;
+  final String? relativePath;
   final String? parentBreadcrumb;
   final String? originUri;
   final String? originPath;
@@ -86,6 +94,7 @@ class BinFileInfo {
     required this.path,
     required this.originalName,
     required this.folderName,
+    this.relativePath,
     this.parentBreadcrumb,
     this.originUri,
     this.originPath,
@@ -168,6 +177,7 @@ class BinService {
     required Uint8List originalBytes,
     required String originalName,
     required String folderName,
+    String? relativePath,
     String? parentBreadcrumb,
     String? originUri,
     String? originPath,
@@ -176,6 +186,7 @@ class BinService {
     final meta = BinFileMetadata(
       originalName: originalName,
       folderName: folderName,
+      relativePath: relativePath,
       parentBreadcrumb: parentBreadcrumb,
       originUri: originUri,
       originPath: originPath,
@@ -230,7 +241,7 @@ class BinService {
 
       final originalLen = encrypted.length - payloadOffset;
       final decrypted = Uint8List(originalLen);
-      decrypted.setRange(0, originalLen, encrypted.sublist(payloadOffset));
+      decrypted.setRange(0, originalLen, encrypted, payloadOffset);
 
       final maskLen = (originalLen < 128) ? originalLen : 128;
       for (int i = 0; i < maskLen; i++) {
@@ -251,7 +262,7 @@ class BinService {
         encrypted[7] == _magicHeaderV1[7]) {
       final originalLen = encrypted.length - 8;
       final decrypted = Uint8List(originalLen);
-      decrypted.setRange(0, originalLen, encrypted.sublist(8));
+      decrypted.setRange(0, originalLen, encrypted, 8);
 
       final maskLen = (originalLen < 128) ? originalLen : 128;
       for (int i = 0; i < maskLen; i++) {
@@ -313,6 +324,7 @@ class BinService {
           path: filePath,
           originalName: v2Meta.originalName,
           folderName: v2Meta.folderName.isNotEmpty ? v2Meta.folderName : folderName,
+          relativePath: v2Meta.relativePath,
           parentBreadcrumb: v2Meta.parentBreadcrumb,
           originUri: v2Meta.originUri,
           originPath: v2Meta.originPath,
@@ -549,6 +561,23 @@ class BinService {
 
       final folderName = metadata?.folderName ?? p.basename(p.dirname(binFilePath));
       final originParentBreadcrumb = metadata?.parentBreadcrumb;
+      final relativeFolderPath = metadata?.relativePath;
+
+      // Prefer the full saved relative path (e.g. "Games/RPG"). For legacy files
+      // without relativePath, fall back to the leaf folder name as before.
+      List<String> getRestoreSegments({required bool allowLegacyFallback}) {
+        if (relativeFolderPath != null && relativeFolderPath.isNotEmpty) {
+          return relativeFolderPath.split('/').where((s) => s.isNotEmpty).toList();
+        }
+        if (!allowLegacyFallback) return const [];
+        if (folderName.isNotEmpty &&
+            folderName != 'Screenshots' &&
+            folderName != 'ROOT' &&
+            folderName != originParentBreadcrumb) {
+          return folderName.split('/').where((s) => s.isNotEmpty).toList();
+        }
+        return const [];
+      }
 
       if (targetDirectory == null || targetDirectory.isEmpty) {
         if (locator.isRegistered<AppViewModel>()) {
@@ -561,16 +590,11 @@ class BinService {
         if (targetDirectory.startsWith('content://')) {
           // Resolve target folder URI BEFORE writing so file lands directly in subfolder
           String destUri = targetDirectory;
-          if (folderName.isNotEmpty &&
-              folderName != 'Screenshots' &&
-              folderName != 'ROOT' &&
-              folderName != originParentBreadcrumb) {
+          final segs = getRestoreSegments(allowLegacyFallback: true);
+          if (segs.isNotEmpty) {
             try {
-              final segs = folderName.split('/').where((s) => s.isNotEmpty).toList();
-              if (segs.isNotEmpty) {
-                final subDoc = await SafUtil().mkdirp(targetDirectory, segs);
-                destUri = subDoc.uri;
-              }
+              final subDoc = await SafUtil().mkdirp(targetDirectory, segs);
+              destUri = subDoc.uri;
             } catch (_) {}
           }
 
@@ -589,11 +613,9 @@ class BinService {
           try {
             final baseDir = Directory(targetDirectory);
             Directory destDir = baseDir;
-            if (folderName.isNotEmpty &&
-                folderName != 'Screenshots' &&
-                folderName != 'ROOT' &&
-                folderName != originParentBreadcrumb) {
-              destDir = Directory(p.join(baseDir.path, folderName));
+            final segs = getRestoreSegments(allowLegacyFallback: true);
+            if (segs.isNotEmpty) {
+              destDir = Directory(p.joinAll([baseDir.path, ...segs]));
             }
             if (!await destDir.exists()) {
               await destDir.create(recursive: true);
@@ -627,8 +649,9 @@ class BinService {
               }
             } catch (_) {}
             destDir ??= Directory('/storage/emulated/0/Pictures/Restored');
-            if (folderName.isNotEmpty && folderName != 'Screenshots' && folderName != 'ROOT') {
-              destDir = Directory(p.join(destDir.path, folderName));
+            final segs = getRestoreSegments(allowLegacyFallback: true);
+            if (segs.isNotEmpty) {
+              destDir = Directory(p.joinAll([destDir.path, ...segs]));
             }
             if (!await destDir.exists()) {
               await destDir.create(recursive: true);
@@ -647,8 +670,9 @@ class BinService {
         } else {
           final picDir = await getApplicationDocumentsDirectory();
           Directory destDir = picDir;
-          if (folderName.isNotEmpty && folderName != 'Screenshots' && folderName != 'ROOT') {
-            destDir = Directory(p.join(picDir.path, folderName));
+          final segs = getRestoreSegments(allowLegacyFallback: true);
+          if (segs.isNotEmpty) {
+            destDir = Directory(p.joinAll([picDir.path, ...segs]));
           }
           if (!await destDir.exists()) {
             await destDir.create(recursive: true);

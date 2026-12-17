@@ -1002,7 +1002,8 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
         if (widget.onFileDeleted != null) {
           success = await widget.onFileDeleted!(currentPath);
         } else {
-          success = await locator<FileService>().deleteFilesPermanently([currentPath]);
+          final result = await locator<FileService>().deleteFilesPermanently([currentPath]);
+          success = result.success;
           if (success && locator.isRegistered<FeedbackService>()) {
             unawaited(locator<FeedbackService>().onDeleteComplete());
           }
@@ -1011,7 +1012,9 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
         if (widget.onFileMoveToBin != null) {
           success = await widget.onFileMoveToBin!(currentPath);
         } else {
-          success = await locator<FileService>().moveToBin(widget.directoryPath ?? '', [currentPath]);
+          final result = await locator<FileService>()
+              .moveToBin(widget.directoryPath ?? '', [currentPath]);
+          success = result.success;
           if (success && locator.isRegistered<FeedbackService>()) {
             unawaited(locator<FeedbackService>().onDeleteComplete());
           }

@@ -58,9 +58,10 @@ class FolderNode {
     return list;
   }
 
-  /// Finds a node by relPath
+  /// Finds a node by relPath (case-insensitive, slash-normalized)
   FolderNode? findByRelPath(String targetRelPath) {
-    if (relPath == targetRelPath) return this;
+    final target = targetRelPath.replaceAll('\\', '/').toLowerCase();
+    if (relPath.replaceAll('\\', '/').toLowerCase() == target) return this;
     for (final child in children) {
       final found = child.findByRelPath(targetRelPath);
       if (found != null) return found;

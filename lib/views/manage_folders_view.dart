@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import '../core/locator.dart';
 import '../core/queue_utils.dart';
 import '../core/system_ui_util.dart';
@@ -1023,16 +1024,29 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
     if (choice == 'delete_images') {
       if (images.isEmpty) return;
-      final ok = await _fileService.deleteFilesPermanently(images);
-      if (ok) {
-        if (locator.isRegistered<FeedbackService>()) {
-          unawaited(locator<FeedbackService>().onDeleteComplete());
-        }
+      final result = await _fileService.deleteFilesPermanently(images);
+      if (result.anySucceeded && locator.isRegistered<FeedbackService>()) {
+        unawaited(locator<FeedbackService>().onDeleteComplete());
+      }
+      if (!mounted) return;
+      if (result.success) {
         _notificationService.showSnackBar(
           'Deleted $imgCount image${imgCount == 1 ? '' : 's'} (kept folder & other files)',
         );
         await _loadTreeAndCurrentLevel();
-      } else if (mounted) {
+      } else if (result.anySucceeded) {
+        final failedNames = result.failed
+            .map((f) => p.basename(f).replaceAll('%2F', '/').split('/').last)
+            .take(3)
+            .join(', ');
+        final extra = result.failed.length > 3 ? ' +${result.failed.length - 3} more' : '';
+        _notificationService.showSnackBar(
+          'Deleted ${result.succeeded.length} of $imgCount images. Failed: $failedNames$extra',
+          isError: true,
+          duration: const Duration(seconds: 6),
+        );
+        await _loadTreeAndCurrentLevel();
+      } else {
         _notificationService.showSnackBar('Failed to delete images',
             isError: true);
       }
@@ -2598,18 +2612,18 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                         widget.rootPath, folder, files,
                         records: records),
                 onFileDeleted: (file) async {
-                  final ok = await _fileService.deleteFilesPermanently([file]);
-                  if (ok && locator.isRegistered<FeedbackService>()) {
+                  final result = await _fileService.deleteFilesPermanently([file]);
+                  if (result.success && locator.isRegistered<FeedbackService>()) {
                     unawaited(locator<FeedbackService>().onDeleteComplete());
                   }
-                  return ok;
+                  return result.success;
                 },
                 onFileMoveToBin: (file) async {
-                  final ok = await _fileService.moveToBin(widget.rootPath, [file]);
-                  if (ok && locator.isRegistered<FeedbackService>()) {
+                  final result = await _fileService.moveToBin(widget.rootPath, [file]);
+                  if (result.success && locator.isRegistered<FeedbackService>()) {
                     unawaited(locator<FeedbackService>().onDeleteComplete());
                   }
-                  return ok;
+                  return result.success;
                 },
               ),
             ),

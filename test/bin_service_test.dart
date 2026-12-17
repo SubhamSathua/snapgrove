@@ -95,6 +95,32 @@ void main() {
       }
     });
 
+    test('readMetadata preserves full relativePath metadata for nested restore', () async {
+      final binService = BinService();
+      final tempDir = await Directory.systemTemp.createTemp('sgbin_relpath_');
+      try {
+        final encrypted = BinService.alterBytesV2(
+          originalBytes: Uint8List.fromList([1, 2, 3, 4]),
+          originalName: 'screenshot.png',
+          folderName: 'RPG',
+          relativePath: 'Games/RPG',
+          parentBreadcrumb: 'Screenshots',
+          originUri: 'content://tree/primary%3AScreenshots/document/primary%3AScreenshots%2FGames%2FRPG%2Fscreenshot.png',
+          deletedAt: DateTime(2026, 12, 1, 9, 30),
+        );
+        final testFile = File('${tempDir.path}/nested.png.sgbin');
+        await testFile.writeAsBytes(encrypted);
+
+        final info = await binService.readMetadata(testFile);
+        expect(info, isNotNull);
+        expect(info!.folderName, 'RPG');
+        expect(info.relativePath, 'Games/RPG');
+        expect(info.originalName, 'screenshot.png');
+      } finally {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
     test('readMetadata handles truncated files (<10 bytes) with graceful fallback', () async {
       final binService = BinService();
       final tempDir = await Directory.systemTemp.createTemp('sgbin_truncated_');

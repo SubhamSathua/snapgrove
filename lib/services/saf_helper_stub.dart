@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
+import '../models/file_delete_result.dart';
 import '../models/folder_node.dart';
 import '../models/move_transaction.dart';
 
@@ -12,7 +13,8 @@ abstract class SafHelper {
   static Future<MoveResult> moveFilesToFolder(String parentUri, String folderName, List<String> files) async =>
       const MoveResult(succeededRecords: []);
   static Future<bool> undoMoveFiles(String parentUri, String folderName, List<String> files, {List<MoveRecord>? records}) async => false;
-  static Future<bool> moveToBin(String parentUri, List<String> files) async => false;
+  static Future<FileDeleteResult> moveToBin(String parentUri, List<String> files) async =>
+      FileDeleteResult.allFailed(files);
   static Future<bool> deleteFile(String uri) async => false;
   static Future<String?> renameFile(String uri, String newName) async => null;
   static Future<bool> updateModifiedDate(String uri, DateTime newDate) async => false;
