@@ -104,6 +104,10 @@ class BinViewModel extends ChangeNotifier {
       chips.add(BinFilterChipData(label: label, folderName: folder, count: count));
     }
 
+    if (_activeFilter != null && !counts.containsKey(_activeFilter)) {
+      _activeFilter = null;
+    }
+
     _filterChips = chips;
   }
 

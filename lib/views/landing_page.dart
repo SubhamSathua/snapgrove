@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -37,12 +38,13 @@ class LandingPage extends StatefulWidget {
 
 class _LandingPageState extends State<LandingPage> {
   bool _menuOpen = false;
+  bool _menuActionPending = false;
   final LayerLink _layerLink = LayerLink();
   OverlayEntry? _overlayEntry;
 
   void _toggleMenu() {
     if (_menuOpen) {
-      _removeMenu();
+      _removeMenuSync();
     } else {
       _showMenu();
     }
@@ -60,18 +62,21 @@ class _LandingPageState extends State<LandingPage> {
         onChoose: () async {
           debugPrint('LOG: Triggering picker from modal...');
           final dir = await PickerService.pickDirectory();
-          
+
           if (dir != null) {
             debugPrint('LOG: Permanent Folder selected: $dir');
             widget.viewModel.setPermanentScreenshotDir(dir);
-            
-            if (mounted) Navigator.of(context).pop();
-            
+
+            if (!ctx.mounted) return;
+            Navigator.of(ctx).pop();
+
             if (onSuccess != null) {
-              Future.delayed(const Duration(milliseconds: 300), onSuccess);
+              Future.delayed(const Duration(milliseconds: 300), () {
+                if (mounted) onSuccess();
+              });
             }
           } else {
-            if (mounted) Navigator.of(context).pop();
+            if (ctx.mounted) Navigator.of(ctx).pop();
           }
         },
       ),
@@ -89,6 +94,7 @@ class _LandingPageState extends State<LandingPage> {
   }
 
   void _showMenu() {
+    if (_menuActionPending) return;
     _overlayEntry = _createOverlayEntry();
     Overlay.of(context).insert(_overlayEntry!);
     setState(() => _menuOpen = true);
@@ -100,19 +106,26 @@ class _LandingPageState extends State<LandingPage> {
     if (mounted) setState(() => _menuOpen = false);
   }
 
-  Future<void> _removeMenu() async {
-    await Future.delayed(const Duration(milliseconds: 120));
+  Future<void> _runMenuAction(FutureOr<void> Function() action) async {
+    if (_menuActionPending) return;
+    _menuActionPending = true;
     _removeMenuSync();
+    try {
+      await Future.delayed(const Duration(milliseconds: 120));
+      if (!mounted) return;
+      await action();
+    } finally {
+      _menuActionPending = false;
+    }
   }
 
-  void _navigateTo(Widget page) async {
-    await _removeMenu();
-    if (!mounted) return;
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  void _navigateTo(Widget page) {
+    _runMenuAction(() async {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    });
   }
 
   Future<void> _openWindowsRecycleBin() async {
-    await _removeMenu();
     try {
       await Process.run('explorer.exe', ['shell:RecycleBinFolder']);
     } catch (e) {
@@ -121,7 +134,6 @@ class _LandingPageState extends State<LandingPage> {
   }
 
   Future<void> _openBinWithAuth() async {
-    await _removeMenu();
     if (!mounted) return;
 
     final isWindows = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
@@ -326,13 +338,14 @@ class _LandingPageState extends State<LandingPage> {
                                 _MenuButton(
                                   icon: SnapSymbols.delete,
                                   label: 'Windows Recycle Bin',
-                                  onTap: _openWindowsRecycleBin,
+                                  onTap: () =>
+                                      _runMenuAction(_openWindowsRecycleBin),
                                 )
                               else
                                 _MenuButton(
                                   icon: SnapSymbols.delete,
                                   label: 'Bin',
-                                  onTap: _openBinWithAuth,
+                                  onTap: () => _runMenuAction(_openBinWithAuth),
                                 ),
                             _MenuButton(
                               icon: SnapSymbols.settings_outlined,
@@ -342,11 +355,7 @@ class _LandingPageState extends State<LandingPage> {
                             _MenuButton(
                               icon: SnapSymbols.palette,
                               label: 'Theme',
-                              onTap: () async {
-                                await _removeMenu();
-                                if (!mounted) return;
-                                _showThemeDialog();
-                              },
+                              onTap: () => _runMenuAction(_showThemeDialog),
                             ),
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -464,7 +473,15 @@ class _LandingPageState extends State<LandingPage> {
     final double ssPaddingH = (width * 0.04).clamp(18.0, 24.0);
     final double ssPaddingV = (width * 0.03).clamp(14.0, 18.0);
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_menuOpen,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (_menuOpen) {
+          _removeMenuSync();
+        }
+      },
+      child: Scaffold(
       backgroundColor: Colors.transparent,
       body: ListenableBuilder(
         listenable: widget.viewModel,
@@ -589,6 +606,7 @@ class _LandingPageState extends State<LandingPage> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

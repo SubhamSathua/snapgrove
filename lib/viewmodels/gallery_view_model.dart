@@ -405,6 +405,49 @@ class GalleryViewModel extends ChangeNotifier {
     return _pathToIndexMap[normalizedKey];
   }
 
+  /// Keeps the gallery list in sync when Preview renames a file on disk.
+  void handleFileRenamed(String oldPath, String newPath) {
+    final oldKey = normalizePathKey(oldPath);
+    final newKey = normalizePathKey(newPath);
+    final index = _files.indexWhere((f) => normalizePathKey(f) == oldKey);
+    if (index != -1) {
+      _files[index] = newPath;
+    }
+    if (_selectedPaths.remove(oldKey)) {
+      _selectedPaths.add(newKey);
+    }
+    _statDateCache.remove(oldPath);
+    _statSizeCache.remove(oldPath);
+    _statDateCache.remove(newPath);
+    _statSizeCache.remove(newPath);
+    _dustFadeTimers.remove(oldKey)?.cancel();
+    _fadingOutPaths.remove(oldKey);
+    _restoringPaths.remove(oldKey);
+    _applySort();
+    notifyListeners();
+    _refreshStatsThenSort([newPath]);
+  }
+
+  /// Clears cached date/size for a file whose metadata changed in Preview so
+  /// date/size sorting reflects the new values immediately.
+  void handleFileMetadataChanged(String filePath) {
+    _statDateCache.remove(filePath);
+    _statSizeCache.remove(filePath);
+    _applySort();
+    notifyListeners();
+    _refreshStatsThenSort([filePath]);
+  }
+
+  void _refreshStatsThenSort(List<String> paths) {
+    if (kIsWeb || paths.isEmpty) return;
+    if (!paths.any((p) => !p.startsWith('content://'))) return;
+    unawaited(_prefetchStatsAsync(paths).then((_) {
+      if (_isDisposed) return;
+      _applySort();
+      notifyListeners();
+    }));
+  }
+
   void _applySort() {
     if (_files.isEmpty) {
       _pathToIndexMap.clear();
@@ -821,22 +864,24 @@ class GalleryViewModel extends ChangeNotifier {
 
       final currentKeys = _files.map(normalizePathKey).toSet();
       final newKeys = newFiles.map(normalizePathKey).toSet();
+      final filesChanged = currentKeys.length != newKeys.length ||
+          !currentKeys.containsAll(newKeys);
 
-      if (currentKeys.length == newKeys.length && currentKeys.containsAll(newKeys)) {
-        return;
+      if (filesChanged) {
+        // Folder contents changed/reloaded: cancel pending dust-fade hides so
+        // restored or externally changed files are not hidden by stale timers.
+        _cancelDustFadeTimers();
+        _files = newFiles;
+        await _prefetchStatsAsync(_files);
+        if (_isDisposed || generation != _scanGeneration) return;
+        _applySort();
       }
 
-      // Folder contents changed/reloaded: cancel pending dust-fade hides so
-      // restored or externally changed files are not hidden by stale timers.
-      _cancelDustFadeTimers();
-      _files = newFiles;
-      await _prefetchStatsAsync(_files);
-      if (_isDisposed || generation != _scanGeneration) return;
-      _applySort();
+      // Always refresh subfolders, even when only empty folders changed outside.
       await _loadSubfolders(expectedGeneration: generation);
       if (_isDisposed || generation != _scanGeneration) return;
 
-      if (_isSelectionMode && _selectedPaths.isNotEmpty) {
+      if (filesChanged && _isSelectionMode && _selectedPaths.isNotEmpty) {
         _selectedPaths.retainAll(newKeys);
       }
       if (_isSelectionMode && _files.isEmpty) {
@@ -869,6 +914,17 @@ class GalleryViewModel extends ChangeNotifier {
         _subfolders = _subfolders.where((s) => s != trimmed).toList();
         _applyFolderSort();
         notifyListeners();
+      } else if (!_isDisposed) {
+        try {
+          final tree = await _fileService.getFolderTree(path);
+          if (tree != null && !_isDisposed) {
+            _folderTree = tree;
+          }
+        } catch (_) {}
+        if (!_isDisposed) {
+          _applyFolderSort();
+          notifyListeners();
+        }
       }
       return success;
     } catch (e) {

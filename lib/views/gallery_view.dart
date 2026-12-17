@@ -258,6 +258,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
               onUndoMove: (files, folder, {records}) => _viewModel.undoMoveFiles(files, folder, records: records),
               onFileDeleted: (file) => _viewModel.deleteFilesPermanently([file]),
               onFileMoveToBin: (file) => _viewModel.moveToBin([file]),
+              onFileRenamed: _viewModel.handleFileRenamed,
+              onFileMetadataChanged: _viewModel.handleFileMetadataChanged,
             ),
           ),
         ).then((_) => SystemUiUtil.restoreSystemUI());
@@ -1382,7 +1384,13 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
           }
         },
         child: ListenableBuilder(
-          listenable: Listenable.merge([_viewModel, locator<AppViewModel>()]),
+          listenable: Listenable.merge([
+            _viewModel,
+            locator<AppViewModel>(),
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android &&
+                locator.isRegistered<SettingsService>())
+              locator<SettingsService>(),
+          ]),
           builder: (context, child) {
             final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
             final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1718,20 +1726,22 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     ],
                   ),
                 )
-            else if (!isLoading && _viewModel.files.isNotEmpty)
+            else if (!isLoading)
               Padding(
                 padding: const EdgeInsets.only(right: 16),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Tooltip(
-                      message: 'Select images',
-                      child: _IconSquare(
-                        icon: SnapSymbols.select_check_box,
-                        onTap: () => _enterSelectionMode(),
+                    if (_viewModel.files.isNotEmpty) ...[
+                      Tooltip(
+                        message: 'Select images',
+                        child: _IconSquare(
+                          icon: SnapSymbols.select_check_box,
+                          onTap: () => _enterSelectionMode(),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
+                      const SizedBox(width: 10),
+                    ],
                     Tooltip(
                       message: 'Manage Folders (tags)',
                       child: _IconSquare(
@@ -1947,6 +1957,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                             onUndoMove: (files, folder, {records}) => _viewModel.undoMoveFiles(files, folder, records: records),
                             onFileDeleted: (file) => _viewModel.deleteFilesPermanently([file]),
                             onFileMoveToBin: (file) => _viewModel.moveToBin([file]),
+                            onFileRenamed: _viewModel.handleFileRenamed,
+                            onFileMetadataChanged: _viewModel.handleFileMetadataChanged,
                           ),
                         ),
                       ).then((_) => SystemUiUtil.restoreSystemUI());
@@ -2110,7 +2122,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     if (folderName == 'ROOT' || folderName.isEmpty) {
       return 'All selected images are already in root';
     }
-    return 'All selected images are already in $folderName';
+    return 'All selected images are already in ${displayFolderName(folderName)}';
   }
 
   Future<void> _showMoveToTreePicker() async {
@@ -2225,6 +2237,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                 folderName,
                 records: result.succeededRecords,
               );
+              if (!mounted) return;
               if (undoSuccess) {
                 // Preserve selection on Undo & play 1s yellow tonal restore highlight
                 _viewModel.selectRestoredPaths(movedSourcesSnapshot);
@@ -4133,7 +4146,7 @@ class _ActionChipState extends State<_ActionChip> {
         ),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onSecondaryTapUp: (isPcOrWeb && !widget.isRoot && widget.onRename != null)
+          onSecondaryTapUp: (isEnabled && isPcOrWeb && !widget.isRoot && widget.onRename != null)
               ? (details) => widget.onRename!(details.globalPosition)
               : null,
           child: Material(
@@ -4143,7 +4156,7 @@ class _ActionChipState extends State<_ActionChip> {
             child: InkWell(
               onTapDown: (details) => _lastTapGlobalPos = details.globalPosition,
               onTap: isEnabled ? _handleTap : null,
-              onLongPress: (!isPcOrWeb && !widget.isRoot && widget.onRename != null)
+              onLongPress: (isEnabled && !isPcOrWeb && !widget.isRoot && widget.onRename != null)
                   ? () {
                       final box = context.findRenderObject() as RenderBox?;
                       final offset = box?.localToGlobal(Offset(0, box.size.height + 6));

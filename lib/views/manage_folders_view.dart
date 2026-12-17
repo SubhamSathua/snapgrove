@@ -53,6 +53,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   bool _isNavigatingFolder = false;
   bool _isMerging = false;
   String? _mergeStatus;
+  bool _hasPendingMergeUndo = false;
   int _navigationGeneration = 0;
   FolderNode? _rootTree;
   bool _isRootHidden = false;
@@ -80,9 +81,16 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
   @override
   void dispose() {
+    _dismissPendingMergeUndo();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _dismissPendingMergeUndo() {
+    if (!_hasPendingMergeUndo) return;
+    _hasPendingMergeUndo = false;
+    _notificationService.messengerKey.currentState?.hideCurrentSnackBar();
   }
 
   void _onScroll() {
@@ -167,6 +175,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   }
 
   void _navigateBack() {
+    if (_isMerging) return;
     if (_isSelectionMode) {
       setState(() {
         _isSelectionMode = false;
@@ -180,6 +189,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
         _navigationStack.removeLast();
       });
     } else {
+      _dismissPendingMergeUndo();
       Navigator.of(context).pop();
     }
   }
@@ -946,6 +956,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   ) async {
     setState(() {
       _isMerging = true;
+      _hasPendingMergeUndo = false;
       _mergeStatus =
           'Scanning ${selectedRelPaths.length} folders for images...';
     });
@@ -994,6 +1005,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       await _loadTreeAndCurrentLevel();
       if (!mounted) return;
 
+      _hasPendingMergeUndo = true;
       _notificationService.showSnackBar(
         'Merged ${result.totalMoved} image(s) into $mergedFolderName',
         richMessage: NotificationService.buildBoldUnderlinedSpan(
@@ -1002,12 +1014,12 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
         ),
         actionLabel: 'Undo',
         onAction: () async {
-          if (mounted) {
-            setState(() {
-              _isMerging = true;
-              _mergeStatus = 'Restoring ${result.totalMoved} image(s)...';
-            });
-          }
+          _hasPendingMergeUndo = false;
+          if (!mounted) return;
+          setState(() {
+            _isMerging = true;
+            _mergeStatus = 'Restoring ${result.totalMoved} image(s)...';
+          });
           try {
             final undone = await _fileService.undoMoveFiles(
               widget.rootPath,
@@ -1136,12 +1148,14 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     return EscBackScope(
       onBack: _navigateBack,
       child: PopScope(
-      canPop: !_isSelectionMode && _navigationStack.length <= 1,
+      canPop: !_isMerging && !_isSelectionMode && _navigationStack.length <= 1,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         _navigateBack();
       },
-      child: Scaffold(
+      child: AbsorbPointer(
+        absorbing: _isMerging,
+        child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: PreferredSize(
           preferredSize: const Size.fromHeight(60),
@@ -1508,6 +1522,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                 ),
               )
             : null,
+      ),
       ),
     ),
     );

@@ -1279,4 +1279,46 @@ void main() {
       expect(vm.isLoading, false);
     });
   });
+
+  group('Phase 2 Batch 3 fixes', () {
+    test('handleFileRenamed keeps list, index, and selection in sync', () async {
+      final oldFile = File(p.join(tempDir.path, 'old.png'));
+      final newFile = File(p.join(tempDir.path, 'new.png'));
+      await oldFile.writeAsBytes([1, 2, 3]);
+      await viewModel.loadFiles();
+
+      viewModel.enterSelectionMode();
+      viewModel.selectAll();
+      expect(viewModel.isPathSelected(oldFile.path), true);
+
+      await oldFile.rename(newFile.path);
+      viewModel.handleFileRenamed(oldFile.path, newFile.path);
+
+      expect(viewModel.files, [newFile.path]);
+      expect(viewModel.indexOfPath(newFile.path), 0);
+      expect(viewModel.indexOfPath(oldFile.path), isNull);
+      expect(viewModel.isPathSelected(newFile.path), true);
+      expect(viewModel.isPathSelected(oldFile.path), false);
+    });
+
+    test('handleFileMetadataChanged clears stat cache and resorts', () async {
+      final first = File(p.join(tempDir.path, 'first.png'));
+      final second = File(p.join(tempDir.path, 'second.png'));
+      await first.writeAsBytes([1]);
+      await second.writeAsBytes([2]);
+      await first.setLastModified(DateTime(2024, 1, 1, 12));
+      await second.setLastModified(DateTime(2024, 1, 2, 12));
+
+      await viewModel.loadFiles();
+      await viewModel.setSort(SortField.dateModified, SortOrder.descending);
+      expect(viewModel.files, [second.path, first.path]);
+
+      await first.setLastModified(DateTime(2024, 1, 3, 12));
+      expect(viewModel.files, [second.path, first.path]);
+
+      viewModel.handleFileMetadataChanged(first.path);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(viewModel.files, [first.path, second.path]);
+    });
+  });
 }
