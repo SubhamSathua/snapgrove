@@ -205,6 +205,48 @@ void main() {
     });
   });
 
+  group('Phase 2 Batch 1 case-insensitive folder keys', () {
+    test('folder frequency keys ignore case and whitespace', () async {
+      final storage = InMemoryStorageService();
+      final settings = SettingsService(storage);
+      await settings.init();
+
+      await settings.incrementFolderFrequency('Games/RPG', delta: 2);
+      await settings.incrementFolderFrequency('games/rpg', delta: 1);
+      expect(settings.folderFrequency.length, 1);
+      expect(settings.getFolderFrequency('GAMES/RPG'), 3);
+      expect(settings.getFolderFrequency(' games/rpg '), 3);
+    });
+
+    test('FolderNode.findByRelPath is case-insensitive and slash-normalized', () {
+      const tree = FolderNode(
+        name: 'Root',
+        path: '/root',
+        relPath: '',
+        children: [
+          FolderNode(
+            name: 'Games',
+            path: '/root/Games',
+            relPath: 'Games',
+            children: [
+              FolderNode(
+                name: 'RPG',
+                path: r'/root\Games\RPG',
+                relPath: r'Games\RPG',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final found = tree.findByRelPath('games/rpg');
+      expect(found, isNotNull);
+      expect(found!.name, 'RPG');
+      expect(tree.findByRelPath('GAMES/RPG'), isNotNull);
+      expect(tree.findByRelPath('games/other'), isNull);
+    });
+  });
+
   group('SettingsView Widget Tests', () {
     setUp(() {
       if (!locator.isRegistered<StorageService>()) {

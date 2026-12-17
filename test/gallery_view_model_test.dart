@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:snapgrove/models/file_delete_result.dart';
 import 'package:snapgrove/models/folder_node.dart';
 import 'package:snapgrove/models/move_transaction.dart';
 import 'dart:io';
@@ -197,20 +198,37 @@ class MockFileService implements FileService {
     return false;
   }
 
+  final Set<String> failDeletePaths = {};
+
+  bool _shouldFailDelete(String path) =>
+      failDeletePaths.contains(p.normalize(path).toLowerCase());
+
   @override
-  Future<bool> moveToBin(String path, List<String> files) async {
+  Future<FileDeleteResult> moveToBin(String path, List<String> files) async {
+    final succeeded = <String>[];
+    final failed = <String>[];
     for (final f in files) {
-      await deleteFile(f);
+      if (!_shouldFailDelete(f) && await deleteFile(f)) {
+        succeeded.add(f);
+      } else {
+        failed.add(f);
+      }
     }
-    return true;
+    return FileDeleteResult(succeeded: succeeded, failed: failed);
   }
 
   @override
-  Future<bool> deleteFilesPermanently(List<String> files) async {
+  Future<FileDeleteResult> deleteFilesPermanently(List<String> files) async {
+    final succeeded = <String>[];
+    final failed = <String>[];
     for (final f in files) {
-      await deleteFile(f);
+      if (!_shouldFailDelete(f) && await deleteFile(f)) {
+        succeeded.add(f);
+      } else {
+        failed.add(f);
+      }
     }
-    return true;
+    return FileDeleteResult(succeeded: succeeded, failed: failed);
   }
 
   @override
@@ -740,7 +758,7 @@ void main() {
       expect(viewModel.files.first, fileLarge.path);
     });
 
-    test('moveToBin removes selected files and clears selection state', () async {
+    test('moveToBin removes selected file and only unselects the deleted file', () async {
       final f1 = File(p.join(tempDir.path, 'bin1.png'));
       final f2 = File(p.join(tempDir.path, 'bin2.png'));
       await f1.create();
@@ -755,7 +773,8 @@ void main() {
       expect(success, true);
       expect(viewModel.files.contains(f1.path), false);
       expect(viewModel.files.contains(f2.path), true);
-      expect(viewModel.selectedCount, 0);
+      expect(viewModel.selectedCount, 1);
+      expect(viewModel.getSelectedFiles(), [f2.path]);
     });
 
     test('deleteFilesPermanently removes multiple files immediately', () async {
@@ -1059,6 +1078,119 @@ void main() {
       expect(viewModel.indexOfPath(fileA.path), viewModel.files.indexOf(fileA.path));
       expect(viewModel.indexOfPath(fileB.path), isNull);
       expect(viewModel.indexOfPath(fileC.path), viewModel.files.indexOf(fileC.path));
+    });
+  });
+
+  group('Phase 2 Batch 1 safety fixes', () {
+    test('partial permanent delete keeps failed file visible and selected', () async {
+      final f1 = File(p.join(tempDir.path, 'partial1.png'));
+      final f2 = File(p.join(tempDir.path, 'partial2.png'));
+      await f1.create();
+      await f2.create();
+      await viewModel.loadFiles();
+
+      viewModel.enterSelectionMode();
+      viewModel.selectAll();
+      mockFileService.failDeletePaths.add(p.normalize(f2.path).toLowerCase());
+
+      final success = await viewModel.deleteFilesPermanently([f1.path, f2.path]);
+      expect(success, false);
+      final result = viewModel.lastDeleteResult;
+      expect(result, isNotNull);
+      expect(result!.succeeded, [f1.path]);
+      expect(result.failed, [f2.path]);
+      expect(viewModel.files.contains(f1.path), false);
+      expect(viewModel.files.contains(f2.path), true);
+      expect(viewModel.isPathSelected(f2.path), true);
+      expect(viewModel.isPathSelected(f1.path), false);
+    });
+
+    test('failed delete reloads files and preserves selection', () async {
+      final f1 = File(p.join(tempDir.path, 'fail1.png'));
+      final f2 = File(p.join(tempDir.path, 'fail2.png'));
+      await f1.create();
+      await f2.create();
+      await viewModel.loadFiles();
+
+      viewModel.enterSelectionMode();
+      viewModel.selectAll();
+      mockFileService.failDeletePaths
+        ..add(p.normalize(f1.path).toLowerCase())
+        ..add(p.normalize(f2.path).toLowerCase());
+
+      final success = await viewModel.deleteFilesPermanently([f1.path, f2.path]);
+      expect(success, false);
+      expect(viewModel.lastDeleteResult!.failed, containsAll([f1.path, f2.path]));
+      expect(viewModel.files.contains(f1.path), true);
+      expect(viewModel.files.contains(f2.path), true);
+      expect(viewModel.selectedCount, 2);
+    });
+
+    test('dust fade timer ignores select-all and is cancelled by undo', () async {
+      viewModel.dustFadeDuration = const Duration(milliseconds: 150);
+      final f = File(p.join(tempDir.path, 'dust.png'));
+      await f.create();
+      await viewModel.createSubfolder('Target');
+      await viewModel.loadFiles();
+      expect(viewModel.files, contains(f.path));
+
+      final move = await viewModel.moveFilesToFolder(
+        [f.path],
+        'Target',
+        animateDustFade: true,
+      );
+      expect(move.isSuccess, true);
+      expect(viewModel.fadingKindFor(f.path), DustFadeKind.move);
+
+      viewModel.enterSelectionMode();
+      viewModel.selectAll();
+      expect(viewModel.isPathSelected(f.path), false);
+      expect(viewModel.getSelectedFiles(), isEmpty);
+
+      final undo = await viewModel.undoMoveFiles([f.path], 'Target');
+      expect(undo, true);
+      expect(viewModel.files, contains(f.path));
+
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(viewModel.files, contains(f.path));
+      expect(viewModel.fadingKindFor(f.path), isNull);
+    });
+
+    test('SAF content URI boundary does not treat Art2 as subfolder of Art', () {
+      const root =
+          'content://com.android.externalstorage.documents/tree/primary%3APictures%2FArt';
+      const art2 =
+          'content://com.android.externalstorage.documents/tree/primary%3APictures%2FArt/document/primary%3APictures%2FArt2%2Fpic.png';
+      const nested =
+          'content://com.android.externalstorage.documents/tree/primary%3APictures%2FArt/document/primary%3APictures%2FArt%2FGames%2FRPG%2Fpic.png';
+      const rootFile =
+          'content://com.android.externalstorage.documents/tree/primary%3APictures%2FArt/document/primary%3APictures%2FArt%2Fpic.png';
+
+      expect(GalleryViewModel.extractSubfolderTag(root, art2), isNull);
+      expect(GalleryViewModel.extractSubfolderTag(root, rootFile), isNull);
+      expect(GalleryViewModel.extractSubfolderTag(root, nested), 'Games/RPG');
+    });
+
+    test('renameFile refuses to overwrite an existing sibling', () async {
+      final dir = await Directory.systemTemp.createTemp('sg_rename_');
+      try {
+        final a = File(p.join(dir.path, 'a.png'));
+        final b = File(p.join(dir.path, 'b.png'));
+        await a.writeAsString('first');
+        await b.writeAsString('second');
+        final service = FileServiceImpl();
+
+        final blocked = await service.renameFile(b.path, 'a.png');
+        expect(blocked, isNull);
+        expect(await a.readAsString(), 'first');
+        expect(await b.readAsString(), 'second');
+
+        final ok = await service.renameFile(b.path, 'c.png');
+        expect(ok, isNotNull);
+        expect(await File(p.join(dir.path, 'c.png')).readAsString(), 'second');
+      } finally {
+        await dir.delete(recursive: true);
+      }
     });
   });
 }

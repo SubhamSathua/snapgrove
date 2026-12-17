@@ -1,3 +1,4 @@
+import '../models/file_delete_result.dart';
 import '../models/folder_node.dart';
 import '../models/move_transaction.dart';
 import 'dart:async';
@@ -71,14 +72,53 @@ class GalleryViewModel extends ChangeNotifier {
   bool _isInternalFileOperation = false;
   bool _isDisposed = false;
   final Map<String, DustFadeKind> _fadingOutPaths = {};
+  final Map<String, Timer> _dustFadeTimers = {};
   final Set<String> _restoringPaths = {};
   Duration dustFadeDuration = const Duration(milliseconds: 1000);
+  FileDeleteResult? _lastDeleteResult;
+  FileDeleteResult? get lastDeleteResult => _lastDeleteResult;
 
   DustFadeKind? fadingKindFor(String filePath) =>
       _fadingOutPaths[normalizePathKey(filePath)];
   bool isRestoringPath(String filePath) =>
       _restoringPaths.contains(normalizePathKey(filePath));
   bool get hasFadingOut => _fadingOutPaths.isNotEmpty;
+
+  void _cancelDustFadeTimers([Iterable<String>? keys]) {
+    if (keys == null) {
+      for (final timer in _dustFadeTimers.values) {
+        timer.cancel();
+      }
+      _dustFadeTimers.clear();
+      _fadingOutPaths.clear();
+      return;
+    }
+    for (final key in keys) {
+      _dustFadeTimers.remove(key)?.cancel();
+      _fadingOutPaths.remove(key);
+    }
+  }
+
+  /// Starts the 1s dust-fade removal for [keys]. Timers are tracked so Undo or
+  /// a folder reload can cancel them instead of hiding restored files again.
+  void _startMoveDustFade(Set<String> keys) {
+    if (keys.isEmpty) return;
+    for (final key in keys) {
+      _dustFadeTimers.remove(key)?.cancel();
+      _fadingOutPaths[key] = DustFadeKind.move;
+      _dustFadeTimers[key] = Timer(dustFadeDuration, () {
+        _dustFadeTimers.remove(key);
+        if (_isDisposed) return;
+        if (_fadingOutPaths[key] != DustFadeKind.move) return;
+        _fadingOutPaths.remove(key);
+        _files.removeWhere((f) => normalizePathKey(f) == key);
+        _rebuildPathIndexMap();
+        _selectedPaths.remove(key);
+        notifyListeners();
+      });
+    }
+    notifyListeners();
+  }
 
   GalleryViewModel({
     required this.path,
@@ -168,13 +208,19 @@ class GalleryViewModel extends ChangeNotifier {
             if (rootPath.isNotEmpty) {
               final decodedRoot = _safeDecodeUri(rootPath).split('?').first;
               final treeMarkerIdx = decodedRoot.lastIndexOf('/tree/');
-              final rootId = treeMarkerIdx != -1
+              final rootIdRaw = treeMarkerIdx != -1
                   ? decodedRoot.substring(treeMarkerIdx + '/tree/'.length).split('/document/').first
                   : decodedRoot;
-              if (docParentId.toLowerCase().startsWith(rootId.toLowerCase())) {
+              final rootId = rootIdRaw.replaceAll(RegExp(r'/+$'), '');
+              final lowerDoc = docParentId.toLowerCase();
+              final lowerRoot = rootId.toLowerCase();
+              // Require path boundary so "Art2" is not treated as a subfolder of "Art".
+              if (lowerDoc == lowerRoot || lowerDoc.startsWith('$lowerRoot/')) {
                 final rel = docParentId.substring(rootId.length).replaceAll(RegExp(r'^/+|/+$'), '');
                 return rel.isEmpty ? null : rel;
               }
+              // Document belongs to a sibling tree (e.g. "Art2" while root is "Art").
+              return null;
             }
           }
         }
@@ -221,6 +267,7 @@ class GalleryViewModel extends ChangeNotifier {
   }
 
   Future<void> loadFiles() async {
+    _cancelDustFadeTimers();
     if (path.isEmpty) {
       _isLoading = false;
       notifyListeners();
@@ -508,8 +555,10 @@ class GalleryViewModel extends ChangeNotifier {
           final settings = locator.isRegistered<SettingsService>()
               ? locator<SettingsService>()
               : null;
-          final freqA = settings?.getFolderFrequency(a) ?? 0;
-          final freqB = settings?.getFolderFrequency(b) ?? 0;
+          final keyA = nodeA?.relPath.isNotEmpty == true ? nodeA!.relPath : a;
+          final keyB = nodeB?.relPath.isNotEmpty == true ? nodeB!.relPath : b;
+          final freqA = settings?.getFolderFrequency(keyA) ?? 0;
+          final freqB = settings?.getFolderFrequency(keyB) ?? 0;
           final cmp = freqB.compareTo(freqA);
           return cmp != 0 ? cmp : a.toLowerCase().compareTo(b.toLowerCase());
         case 'name_asc':
@@ -662,6 +711,7 @@ class GalleryViewModel extends ChangeNotifier {
     if (path == null) return;
 
     final key = path.startsWith('#index_') ? path : normalizePathKey(path);
+    if (_fadingOutPaths.containsKey(key)) return;
     if (_selectedPaths.contains(key)) {
       _selectedPaths.remove(key);
     } else {
@@ -674,7 +724,9 @@ class GalleryViewModel extends ChangeNotifier {
     if (!_isSelectionMode) return;
     _selectedPaths.clear();
     for (final f in _files) {
-      _selectedPaths.add(normalizePathKey(f));
+      final key = normalizePathKey(f);
+      if (_fadingOutPaths.containsKey(key)) continue;
+      _selectedPaths.add(key);
     }
     notifyListeners();
   }
@@ -686,7 +738,10 @@ class GalleryViewModel extends ChangeNotifier {
 
   List<String> getSelectedFiles() {
     return _files
-        .where((f) => _selectedPaths.contains(normalizePathKey(f)))
+        .where((f) {
+          final key = normalizePathKey(f);
+          return _selectedPaths.contains(key) && !_fadingOutPaths.containsKey(key);
+        })
         .toList();
   }
 
@@ -744,6 +799,9 @@ class GalleryViewModel extends ChangeNotifier {
         return;
       }
 
+      // Folder contents changed/reloaded: cancel pending dust-fade hides so
+      // restored or externally changed files are not hidden by stale timers.
+      _cancelDustFadeTimers();
       _files = newFiles;
       await _prefetchStatsAsync(_files);
       _applySort();
@@ -751,6 +809,10 @@ class GalleryViewModel extends ChangeNotifier {
 
       if (_isSelectionMode && _selectedPaths.isNotEmpty) {
         _selectedPaths.retainAll(newKeys);
+      }
+      if (_isSelectionMode && _files.isEmpty) {
+        _isSelectionMode = false;
+        _selectedPaths.clear();
       }
 
       notifyListeners();
@@ -846,21 +908,7 @@ class GalleryViewModel extends ChangeNotifier {
         _selectedPaths.removeWhere((p) => movedKeys.contains(p));
         _restoringPaths.removeAll(movedKeys);
         if (animateDustFade && movedKeys.isNotEmpty) {
-          for (final key in movedKeys) {
-            _fadingOutPaths[key] = DustFadeKind.move;
-          }
-          notifyListeners();
-          unawaited(
-            Future<void>.delayed(dustFadeDuration).then((_) {
-              if (_isDisposed) return;
-              for (final key in movedKeys) {
-                _fadingOutPaths.remove(key);
-              }
-              _files.removeWhere((f) => movedKeys.contains(normalizePathKey(f)));
-              _rebuildPathIndexMap();
-              notifyListeners();
-            }),
-          );
+          _startMoveDustFade(movedKeys);
         } else {
           _files.removeWhere((f) => movedKeys.contains(normalizePathKey(f)));
           _rebuildPathIndexMap();
@@ -889,6 +937,12 @@ class GalleryViewModel extends ChangeNotifier {
       if (effectiveRecords.isEmpty && records == null && _lastMoveRecords.isEmpty && files.isEmpty) {
         return true;
       }
+      // Cancel any pending Dust-Fade hides for files being restored by Undo.
+      final affectedKeys = <String>{
+        ...files.map(normalizePathKey),
+        ...effectiveRecords.map((r) => normalizePathKey(r.originalSource)),
+      };
+      _cancelDustFadeTimers(affectedKeys);
       final success = await _fileService.undoMoveFiles(
         path,
         folderName,
@@ -899,6 +953,7 @@ class GalleryViewModel extends ChangeNotifier {
         _lastMoveRecords.clear();
         await loadFiles();
       }
+      notifyListeners();
       return success;
     } catch (e) {
       debugPrint('Error undoing move files: $e');
@@ -938,62 +993,64 @@ class GalleryViewModel extends ChangeNotifier {
   Future<bool> _executeDeleteOperation(
     List<String> files, {
     required bool animateDustFade,
-    required Future<bool> Function() runAction,
+    required Future<FileDeleteResult> Function() runAction,
     required String errorLabel,
   }) async {
     _isInternalFileOperation = true;
-    final removedKeys = files.map(normalizePathKey).toSet();
-    _restoringPaths.removeAll(removedKeys);
-
-    if (animateDustFade) {
-      try {
-        final success = await runAction();
-        if (success) {
-          _selectedPaths.clear();
-          for (final key in removedKeys) {
-            _fadingOutPaths[key] = DustFadeKind.delete;
-          }
-          notifyListeners();
-          if (locator.isRegistered<FeedbackService>()) {
-            unawaited(locator<FeedbackService>().onDeleteComplete());
-          }
-          await Future<void>.delayed(dustFadeDuration);
-          if (!_isDisposed) {
-            for (final key in removedKeys) {
-              _fadingOutPaths.remove(key);
-            }
-            _files = _files.where((f) => !removedKeys.contains(normalizePathKey(f))).toList();
-            _rebuildPathIndexMap();
-            notifyListeners();
-          }
-        }
-        return success;
-      } catch (e) {
-        debugPrint('$errorLabel: $e');
-        await loadFiles();
-        return false;
-      } finally {
-        _isInternalFileOperation = false;
-      }
-    }
-
-    _files = _files.where((f) => !removedKeys.contains(normalizePathKey(f))).toList();
-    _rebuildPathIndexMap();
-    _selectedPaths.clear();
-    notifyListeners();
+    _lastDeleteResult = null;
+    final requestedKeys = files.map(normalizePathKey).toSet();
+    _restoringPaths.removeAll(requestedKeys);
 
     try {
-      final success = await runAction();
-      if (success) {
-        if (locator.isRegistered<FeedbackService>()) {
-          unawaited(locator<FeedbackService>().onDeleteComplete());
-        }
-      } else {
-        await loadFiles();
+      final result = await runAction();
+      _lastDeleteResult = result;
+      final succeededKeys = result.succeeded.map(normalizePathKey).toSet();
+      final failedKeys = result.failed.map(normalizePathKey).toSet();
+
+      // Only unselect files that actually succeeded; failed files stay selected.
+      _selectedPaths.removeAll(succeededKeys);
+      if (locator.isRegistered<FeedbackService>() && result.anySucceeded) {
+        unawaited(locator<FeedbackService>().onDeleteComplete());
       }
-      return success;
+
+      if (animateDustFade && result.success && result.anySucceeded) {
+        for (final key in succeededKeys) {
+          _fadingOutPaths[key] = DustFadeKind.delete;
+        }
+        notifyListeners();
+        await Future<void>.delayed(dustFadeDuration);
+        if (!_isDisposed) {
+          for (final key in succeededKeys) {
+            _fadingOutPaths.remove(key);
+          }
+          _files = _files
+              .where((f) => !succeededKeys.contains(normalizePathKey(f)))
+              .toList();
+          _rebuildPathIndexMap();
+          notifyListeners();
+        }
+        return result.success;
+      }
+
+      if (result.anySucceeded) {
+        _files = _files
+            .where((f) => !succeededKeys.contains(normalizePathKey(f)))
+            .toList();
+        _rebuildPathIndexMap();
+        notifyListeners();
+      }
+
+      if (result.hasFailures) {
+        // Re-sync with disk so any failed files stay visible/selectable.
+        await loadFiles();
+        _selectedPaths.removeAll(failedKeys.difference(
+          _files.map(normalizePathKey).toSet(),
+        ));
+      }
+      return result.success;
     } catch (e) {
       debugPrint('$errorLabel: $e');
+      _lastDeleteResult = FileDeleteResult.allFailed(files);
       await loadFiles();
       return false;
     } finally {
@@ -1026,6 +1083,7 @@ class GalleryViewModel extends ChangeNotifier {
   void dispose() {
     if (_isDisposed) return;
     _isDisposed = true;
+    _cancelDustFadeTimers();
     stopWatching();
     _lifecycleListener?.dispose();
     _lifecycleListener = null;

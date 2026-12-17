@@ -93,6 +93,33 @@ class MainActivity: FlutterFragmentActivity() {
                 } else {
                     result.success(false)
                 }
+            } else if (call.method == "writeBytesToUri") {
+                val uriStr = call.argument<String>("uri")
+                val data = call.argument<ByteArray>("data")
+                if (uriStr != null && data != null) {
+                    ioScope.launch {
+                        val ok = try {
+                            val uri = Uri.parse(uriStr)
+                            val stream = contentResolver.openOutputStream(uri, "wt")
+                            if (stream == null) {
+                                false
+                            } else {
+                                stream.use { out ->
+                                    out.write(data)
+                                    out.flush()
+                                }
+                                true
+                            }
+                        } catch (e: Exception) {
+                            false
+                        }
+                        withContext(Dispatchers.Main) {
+                            result.success(ok)
+                        }
+                    }
+                } else {
+                    result.success(false)
+                }
             } else {
                 result.notImplemented()
             }

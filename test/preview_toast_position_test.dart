@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapgrove/core/locator.dart';
+import 'package:snapgrove/models/file_delete_result.dart';
 import 'package:snapgrove/models/folder_node.dart';
 import 'package:snapgrove/models/move_transaction.dart';
 import 'package:snapgrove/services/bin_service.dart';
@@ -63,9 +64,11 @@ class MockFileService implements FileService {
   @override
   Future<bool> deleteFile(String path) async => true;
   @override
-  Future<bool> moveToBin(String path, List<String> files) async => true;
+  Future<FileDeleteResult> moveToBin(String path, List<String> files) async =>
+      FileDeleteResult.allSuccess(files);
   @override
-  Future<bool> deleteFilesPermanently(List<String> files) async => true;
+  Future<FileDeleteResult> deleteFilesPermanently(List<String> files) async =>
+      FileDeleteResult.allSuccess(files);
   @override
   Future<String?> renameFile(String path, String newName) async => newName;
   @override

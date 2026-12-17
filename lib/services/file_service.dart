@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import '../models/file_delete_result.dart';
 import '../models/folder_node.dart';
 import '../models/move_transaction.dart';
 import 'exif_cleaner.dart';
@@ -19,8 +20,8 @@ abstract class FileService {
   Future<MoveResult> moveFilesToFolder(String path, String folderName, List<String> files);
   Future<bool> undoMoveFiles(String path, String folderName, List<String> files, {List<MoveRecord>? records});
   Future<bool> deleteFile(String path);
-  Future<bool> moveToBin(String path, List<String> files);
-  Future<bool> deleteFilesPermanently(List<String> files);
+  Future<FileDeleteResult> moveToBin(String path, List<String> files);
+  Future<FileDeleteResult> deleteFilesPermanently(List<String> files);
   Future<String?> renameFile(String path, String newName);
   Future<bool> updateModifiedDate(String path, DateTime newDate);
   Future<bool> removeExifData(String path);
@@ -529,38 +530,85 @@ class FileServiceImpl implements FileService {
     return false;
   }
 
-  Future<bool> _moveToWindowsRecycleBin(List<String> files) async {
-    if (files.isEmpty) return false;
+  Future<FileDeleteResult> _moveToWindowsRecycleBin(List<String> files) async {
+    if (files.isEmpty) return const FileDeleteResult();
+
+    final succeeded = <String>[];
+    final failed = <String>[];
+
+    // Record which files actually existed before we start; missing files are failures.
+    final existing = <String>[];
+    for (final file in files) {
+      if (await File(file).exists()) {
+        existing.add(file);
+      } else {
+        failed.add(file);
+      }
+    }
+    if (existing.isEmpty) return FileDeleteResult(failed: failed);
+
     try {
       // 1. Primary path: Native Win32 SHFileOperationW (< 2ms, zero subprocess overhead)
-      final nativeSuccess = await win32MoveToRecycleBin(files);
-      if (nativeSuccess) return true;
+      await win32MoveToRecycleBin(existing);
 
-      // 2. Fallback path: PowerShell script (safety net if Win32 FFI fails or file is on UNC share)
-      final joinedPaths = files.map((f) => "'${f.replaceAll("'", "''")}'").join(', ');
-      final psScript = '''
+      // Some files may still exist (locked, access denied, UNC share, etc.).
+      final remaining = <String>[];
+      for (final file in existing) {
+        if (await File(file).exists()) {
+          remaining.add(file);
+        } else {
+          succeeded.add(file);
+        }
+      }
+
+      // 2. Fallback path: PowerShell script for anything that wasn't recycled.
+      if (remaining.isNotEmpty) {
+        final joinedPaths = remaining.map((f) => "'${f.replaceAll("'", "''")}'").join(', ');
+        final psScript = '''
 Add-Type -AssemblyName Microsoft.VisualBasic
 \$paths = @($joinedPaths)
 foreach (\$p in \$paths) {
   if (Test-Path -LiteralPath \$p) {
-    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(
-      \$p,
-      [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
-      [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin
-    )
+    try {
+      [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(
+        \$p,
+        [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
+        [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin
+      )
+    } catch {
+      Write-Error \$_.Exception.Message
+    }
   }
 }
 ''';
-      final result = await Process.run('powershell', ['-NoProfile', '-Command', psScript]);
-      return result.exitCode == 0;
+        await Process.run('powershell', ['-NoProfile', '-Command', psScript]);
+
+        // Verify per-file outcome instead of trusting process exit code.
+        for (final file in remaining) {
+          if (await File(file).exists()) {
+            failed.add(file);
+          } else {
+            succeeded.add(file);
+          }
+        }
+      }
     } catch (e) {
       debugPrint('Error moving files to Windows Recycle Bin: $e');
-      return false;
+      for (final file in existing) {
+        if (!succeeded.contains(file) && !failed.contains(file)) {
+          if (await File(file).exists()) {
+            failed.add(file);
+          } else {
+            succeeded.add(file);
+          }
+        }
+      }
     }
+    return FileDeleteResult(succeeded: succeeded, failed: failed);
   }
 
   @override
-  Future<bool> moveToBin(String path, List<String> files) async {
+  Future<FileDeleteResult> moveToBin(String path, List<String> files) async {
     try {
       if (kIsWeb) {
         return await deleteFilesPermanently(files);
@@ -573,48 +621,41 @@ foreach (\$p in \$paths) {
       }
     } catch (e) {
       debugPrint('Error moving to bin: $e');
-      return false;
+      return FileDeleteResult.allFailed(files);
     }
   }
 
   @override
-  Future<bool> deleteFilesPermanently(List<String> files) async {
-    try {
-      if (kIsWeb) {
-        bool allOk = true;
-        for (final file in files) {
-          final ok = await WebImageUtils.deleteFile(file);
-          if (!ok) allOk = false;
-        }
-        return allOk;
-      } else if (Platform.isAndroid) {
-        bool allOk = true;
-        for (final file in files) {
-          final ok = await SafHelper.deleteFile(file);
-          if (!ok) allOk = false;
-        }
-        return allOk;
-      } else {
-        bool allOk = true;
-        for (final path in files) {
-          try {
-            final file = File(path);
-            if (await file.exists()) {
-              await file.delete();
-            } else {
-              allOk = false;
-            }
-          } catch (e) {
-            debugPrint('Error deleting file $path: $e');
-            allOk = false;
+  Future<FileDeleteResult> deleteFilesPermanently(List<String> files) async {
+    final succeeded = <String>[];
+    final failed = <String>[];
+    for (final file in files) {
+      try {
+        bool ok;
+        if (kIsWeb) {
+          ok = await WebImageUtils.deleteFile(file);
+        } else if (Platform.isAndroid) {
+          ok = await SafHelper.deleteFile(file);
+        } else {
+          final f = File(file);
+          if (await f.exists()) {
+            await f.delete();
+            ok = true;
+          } else {
+            ok = false;
           }
         }
-        return allOk;
+        if (ok) {
+          succeeded.add(file);
+        } else {
+          failed.add(file);
+        }
+      } catch (e) {
+        debugPrint('Error deleting file $file: $e');
+        failed.add(file);
       }
-    } catch (e) {
-      debugPrint('Error deleting files permanently: $e');
-      return false;
     }
+    return FileDeleteResult(succeeded: succeeded, failed: failed);
   }
 
   @override
@@ -629,6 +670,12 @@ foreach (\$p in \$paths) {
         if (await file.exists()) {
           final dir = file.parent.path;
           final target = p.join(dir, newName);
+          // Never overwrite an existing file with the same name (case-insensitive on Windows/macOS).
+          final isSameFile = p.normalize(target).toLowerCase() == p.normalize(file.path).toLowerCase();
+          if (!isSameFile && await File(target).exists()) {
+            debugPrint('Rename blocked: "$target" already exists');
+            return null;
+          }
           final renamed = await file.rename(target);
           return renamed.path;
         }
@@ -665,20 +712,20 @@ foreach (\$p in \$paths) {
       if (kIsWeb) {
         return false;
       }
+      // SAF URIs must be cleaned through SafHelper (parent folder tree URI needed for writing).
+      if (path.startsWith('content://')) {
+        return await SafHelper.removeExifData(path);
+      }
       final rawBytes = await readFile(path);
       if (rawBytes == null) return false;
 
       final ext = p.extension(path).replaceFirst('.', '');
       final cleanedBytes = ExifCleaner.stripMetadata(rawBytes, ext);
 
-      if (path.startsWith('content://')) {
-        return await SafHelper.removeExifData(path);
-      } else {
-        final file = File(path);
-        if (await file.exists()) {
-          await file.writeAsBytes(cleanedBytes, flush: true);
-          return true;
-        }
+      final file = File(path);
+      if (await file.exists()) {
+        await file.writeAsBytes(cleanedBytes, flush: true);
+        return true;
       }
     } catch (e) {
       debugPrint('Error removing EXIF data: $e');

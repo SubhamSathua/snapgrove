@@ -2115,12 +2115,16 @@ class _CreateBinPasswordDialog extends StatefulWidget {
 }
 
 class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
+  final TextEditingController _currentPasswordController = TextEditingController();
   final TextEditingController _newPasswordController = TextEditingController();
   final TextEditingController _confirmPasswordController = TextEditingController();
   final TextEditingController _hintController = TextEditingController();
+  bool _obscureCurrent = true;
   bool _obscureNew = true;
   bool _obscureConfirm = true;
   String? _errorMessage;
+
+  bool get _isChanging => widget.settings.isBinPasswordSet;
 
   @override
   void initState() {
@@ -2132,6 +2136,7 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
 
   @override
   void dispose() {
+    _currentPasswordController.dispose();
     _newPasswordController.dispose();
     _confirmPasswordController.dispose();
     _hintController.dispose();
@@ -2139,8 +2144,14 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
   }
 
   Future<void> _submit() async {
+    final currentPass = _currentPasswordController.text;
     final newPass = _newPasswordController.text;
     final confirmPass = _confirmPasswordController.text;
+
+    if (_isChanging && !widget.settings.verifyBinPassword(currentPass)) {
+      setState(() => _errorMessage = 'Current password is incorrect.');
+      return;
+    }
 
     if (newPass.isEmpty) {
       setState(() => _errorMessage = 'Password cannot be empty.');
@@ -2201,7 +2212,7 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
                   Icon(SnapSymbols.shield_outlined, size: 20, color: sc.accent),
                   const SizedBox(width: 10),
                   Text(
-                    'Create Bin Password',
+                    _isChanging ? 'Change Bin Password' : 'Create Bin Password',
                     style: TextStyle(
                       fontFamily: 'JetBrains Mono',
                       fontSize: 16,
@@ -2213,7 +2224,9 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Set a password to protect deleted screenshots in Bin.',
+                _isChanging
+                    ? 'Enter your current password before setting a new one.'
+                    : 'Set a password to protect deleted screenshots in Bin.',
                 style: TextStyle(
                   fontFamily: 'Playfair Display',
                   fontSize: 13,
@@ -2221,6 +2234,19 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
                 ),
               ),
               const SizedBox(height: 18),
+              if (_isChanging) ...[
+                _buildInputField(
+                  controller: _currentPasswordController,
+                  hintText: 'Current Password',
+                  obscureText: _obscureCurrent,
+                  isDark: isDark,
+                  sc: sc,
+                  onToggleObscure: () => setState(() => _obscureCurrent = !_obscureCurrent),
+                  autofocus: true,
+                  onSubmitted: (_) => _submit(),
+                ),
+                const SizedBox(height: 10),
+              ],
               // New Password
               _buildInputField(
                 controller: _newPasswordController,
@@ -2229,7 +2255,7 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
                 isDark: isDark,
                 sc: sc,
                 onToggleObscure: () => setState(() => _obscureNew = !_obscureNew),
-                autofocus: true,
+                autofocus: !_isChanging,
               ),
               const SizedBox(height: 10),
               // Confirm Password

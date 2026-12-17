@@ -1,3 +1,4 @@
+import '../models/file_delete_result.dart';
 import '../models/folder_node.dart';
 import '../models/move_transaction.dart';
 import 'bin_service.dart';
@@ -316,33 +317,39 @@ class SafHelper {
 
             final desiredOriginalName = _extractFileNameFromUri(originalFileUri);
             final currentName = _extractFileNameFromUri(currentDocUri);
-            String effectiveDocUri = currentDocUri;
-
+            String targetName = currentName.isNotEmpty ? currentName : desiredOriginalName;
             if (desiredOriginalName.isNotEmpty) {
-              final targetName = _generateUniqueName(destNames, desiredOriginalName);
+              targetName = _generateUniqueName(destNames, desiredOriginalName);
               destNames.add(targetName.toLowerCase());
-              if (targetName != currentName) {
-                try {
-                  final renamedDoc = await SafUtil().rename(currentDocUri, false, targetName);
-                  effectiveDocUri = renamedDoc.uri;
-                } catch (_) {}
-              }
             }
 
+            // Move back to the original folder FIRST, then restore the original name there.
+            // Renaming before moving can collide with a same-named file still in the moved-to folder.
             bool restored = false;
+            String movedDocUri = currentDocUri;
             try {
-              await SafUtil().moveTo(effectiveDocUri, false, currentFolderUri, originalFolderUri);
+              final movedDoc = await SafUtil().moveTo(currentDocUri, false, currentFolderUri, originalFolderUri);
+              movedDocUri = movedDoc.uri;
               restored = true;
             } catch (_) {
               try {
-                final copied = await SafUtil().copyTo(effectiveDocUri, false, originalFolderUri);
+                final copied = await SafUtil().copyTo(currentDocUri, false, originalFolderUri);
                 final existsAtDest = await SafUtil().exists(copied.uri, false);
                 if (existsAtDest) {
-                  await SafUtil().delete(effectiveDocUri, false);
+                  await SafUtil().delete(currentDocUri, false);
+                  movedDocUri = copied.uri;
                   restored = true;
                 }
               } catch (e) {
-                debugPrint('SAF Error: exact undo move copy+delete failed for $effectiveDocUri: $e');
+                debugPrint('SAF Error: exact undo move copy+delete failed for $currentDocUri: $e');
+              }
+            }
+
+            if (restored && targetName.isNotEmpty && targetName != _extractFileNameFromUri(movedDocUri)) {
+              try {
+                await SafUtil().rename(movedDocUri, false, targetName);
+              } catch (e) {
+                debugPrint('SAF Warning: undo rename at original folder failed for $movedDocUri: $e');
               }
             }
 
@@ -418,19 +425,16 @@ class SafHelper {
         }
 
         final docUri = matchingDoc?.uri ?? fileUri;
-        String effectiveFileUri = docUri;
-        try {
-          final uniqueName = _generateUniqueName(destExistingNames, matchingDoc?.name ?? originalName);
-          destExistingNames.add(uniqueName.toLowerCase());
-          if (uniqueName != (matchingDoc?.name ?? originalName)) {
-            final renamedDoc = await SafUtil().rename(docUri, false, uniqueName);
-            effectiveFileUri = renamedDoc.uri;
-          }
-        } catch (_) {}
+        final currentName = matchingDoc?.name ?? originalName;
+        final uniqueName = _generateUniqueName(destExistingNames, originalName);
+        destExistingNames.add(uniqueName.toLowerCase());
 
+        // Move the file out of the moved-to folder FIRST, then rename it in its original folder.
         bool restored = false;
+        String movedFileUri = docUri;
         try {
-          await SafUtil().moveTo(effectiveFileUri, false, sourceFolderUri, destFolderUri);
+          final movedDoc = await SafUtil().moveTo(docUri, false, sourceFolderUri, destFolderUri);
+          movedFileUri = movedDoc.uri;
           restored = true;
         } catch (_) {
           restored = false;
@@ -438,11 +442,20 @@ class SafHelper {
 
         if (!restored) {
           try {
-            await SafUtil().copyTo(effectiveFileUri, false, destFolderUri);
-            await SafUtil().delete(effectiveFileUri, false);
+            final copiedDoc = await SafUtil().copyTo(docUri, false, destFolderUri);
+            await SafUtil().delete(docUri, false);
+            movedFileUri = copiedDoc.uri;
             restored = true;
           } catch (e) {
-            debugPrint('SAF Error: undo move copy+delete failed for $effectiveFileUri: $e');
+            debugPrint('SAF Error: undo move copy+delete failed for $docUri: $e');
+          }
+        }
+
+        if (restored && uniqueName != currentName) {
+          try {
+            await SafUtil().rename(movedFileUri, false, uniqueName);
+          } catch (e) {
+            debugPrint('SAF Warning: legacy undo rename failed for $movedFileUri: $e');
           }
         }
 
@@ -489,13 +502,19 @@ class SafHelper {
           if (rootPath.isNotEmpty) {
             final decodedRoot = _safeDecodeUri(rootPath).split('?').first;
             final treeMarkerIdx = decodedRoot.lastIndexOf('/tree/');
-            final rootId = treeMarkerIdx != -1
+            final rootIdRaw = treeMarkerIdx != -1
                 ? decodedRoot.substring(treeMarkerIdx + '/tree/'.length).split('/document/').first
                 : decodedRoot;
-            if (docParentId.toLowerCase().startsWith(rootId.toLowerCase())) {
+            final rootId = rootIdRaw.replaceAll(RegExp(r'/+$'), '');
+            final lowerDoc = docParentId.toLowerCase();
+            final lowerRoot = rootId.toLowerCase();
+            // Require a path boundary so "Art2" is never treated as a subfolder of "Art".
+            if (lowerDoc == lowerRoot || lowerDoc.startsWith('$lowerRoot/')) {
               final rel = docParentId.substring(rootId.length).replaceAll(RegExp(r'^/+|/+$'), '');
               return rel.isEmpty ? null : rel;
             }
+            // Document belongs to a sibling tree (e.g. "Art2" while root is "Art").
+            return null;
           }
         }
       }
@@ -628,13 +647,18 @@ class SafHelper {
 
 
 
-  static Future<bool> moveToBin(String parentUri, List<String> files) async {
+  static Future<FileDeleteResult> moveToBin(String parentUri, List<String> files) async {
+    final succeeded = <String>[];
+    final failed = <String>[];
+    if (files.isEmpty) return const FileDeleteResult();
     try {
-      bool anySuccess = false;
       for (final fileUri in files) {
         try {
           final originalName = _extractCleanFileName(fileUri);
-          final folderName = _extractFileFolder(fileUri, parentUri);
+          final relativePath = _extractSubfolderFromUri(parentUri, fileUri);
+          final folderName = (relativePath != null && relativePath.isNotEmpty)
+              ? relativePath.split('/').last
+              : _extractFileFolder(fileUri, parentUri);
           final parentBreadcrumb = _extractCleanFolderName(parentUri);
           final targetBinDir = await _getAndroidBinDir(folderName);
           final binFileName = _generateUniqueBinFileName(targetBinDir, originalName);
@@ -645,6 +669,7 @@ class SafHelper {
               originalBytes: bytes,
               originalName: originalName,
               folderName: folderName,
+              relativePath: relativePath,
               parentBreadcrumb: parentBreadcrumb,
               originUri: fileUri,
             );
@@ -653,22 +678,35 @@ class SafHelper {
 
             // Verify the encrypted bin file was safely written to disk before deleting source
             if (await destFile.exists() && (await destFile.length()) >= bytes.length) {
-              await SafUtil().delete(fileUri, false);
-              anySuccess = true;
+              try {
+                await SafUtil().delete(fileUri, false);
+                succeeded.add(fileUri);
+              } catch (e) {
+                debugPrint('SAF Error: bin saved but source delete failed for $fileUri: $e');
+                failed.add(fileUri);
+              }
             } else {
               debugPrint('SAF Warning: Dest bin file verification failed for $binFileName. Preserving original file $fileUri');
+              failed.add(fileUri);
             }
           } else {
             debugPrint('SAF Warning: readFileBytes returned empty bytes for $fileUri. Preserving original file.');
+            failed.add(fileUri);
           }
         } catch (e) {
           debugPrint('SAF Error: moveToBin failed for $fileUri: $e');
+          failed.add(fileUri);
         }
       }
-      return anySuccess || files.isEmpty;
+      return FileDeleteResult(succeeded: succeeded, failed: failed);
     } catch (e) {
       debugPrint('SAF Error: moveToBin overall failed: $e');
-      return false;
+      for (final fileUri in files) {
+        if (!succeeded.contains(fileUri) && !failed.contains(fileUri)) {
+          failed.add(fileUri);
+        }
+      }
+      return FileDeleteResult(succeeded: succeeded, failed: failed);
     }
   }
 
@@ -699,13 +737,18 @@ class SafHelper {
 
   static Future<bool> removeExifData(String uri) async {
     try {
+      // Read + clean exactly once, then overwrite the existing document via its content URI.
+      // (writeFileBytes expects a tree/folder URI; passing the file's own URI silently failed.)
       final bytes = await _safStream.readFileBytes(uri);
-      final ext = uri.contains('.') ? uri.split('.').last.split('?').first : 'jpg';
-      final mime = ext == 'png' ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
+      final fileName = _extractFileNameFromUri(uri);
+      final dotIdx = fileName.lastIndexOf('.');
+      final ext = dotIdx != -1 ? fileName.substring(dotIdx + 1).toLowerCase() : 'jpg';
       final cleaned = ExifCleaner.stripMetadata(bytes, ext);
-      final fileName = uri.contains('/') ? uri.split('/').last.split('%2F').last : 'image.$ext';
-      await _safStream.writeFileBytes(uri, fileName, mime, cleaned, overwrite: true);
-      return true;
+      final ok = await _channel.invokeMethod('writeBytesToUri', {
+        'uri': uri,
+        'data': cleaned,
+      });
+      return ok == true;
     } catch (e) {
       debugPrint('SAF Error: removeExifData failed: $e');
       return false;
