@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'widgets/esc_back_scope.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../core/app_constants.dart';
+import '../core/url_utils.dart';
 import '../theme/app_blur.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
@@ -14,10 +14,7 @@ class AboutView extends StatelessWidget {
   const AboutView({super.key});
 
   Future<void> _launchUrl(String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
+    await openExternalUrl(url);
   }
 
   @override
@@ -122,7 +119,7 @@ class AboutView extends StatelessWidget {
                 'About Snapgrove',
                 style: AppTypography.heading(
                   fontSize: 21,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: textPrimary,
                   height: 1.1,
                 ),
@@ -162,16 +159,13 @@ class AboutView extends StatelessWidget {
       child: Column(
         children: [
           Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: isDark ? null : Border.all(color: sc.border),
+            width: 64,
+            height: 64,
+            decoration: const BoxDecoration(
+              color: Colors.transparent,
             ),
-            padding: const EdgeInsets.all(10),
             child: Image.asset(
-              'assets/images/logo-black.png',
+              'assets/logo/logo.png',
               fit: BoxFit.contain,
             ),
           ),
@@ -180,7 +174,7 @@ class AboutView extends StatelessWidget {
             AppConstants.appName,
             style: AppTypography.heading(
               fontSize: 28,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               color: textPrimary,
               height: 1.15,
             ),
@@ -239,7 +233,7 @@ class AboutView extends StatelessWidget {
         title,
         style: AppTypography.heading(
           fontSize: 18,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: isDark ? Colors.white : Colors.black,
         ),
       ),
@@ -346,8 +340,8 @@ class AboutView extends StatelessWidget {
           Container(height: 1, color: sc.hairline),
           _buildDocRow(
             icon: SnapSymbols.code,
-            title: 'Source Code & Architecture',
-            subtitle: 'GitHub repository, clone URLs, and modules',
+            title: 'Source Code',
+            subtitle: 'Repository overview, version, and GitHub link',
             sc: sc,
             isDark: isDark,
             onTap: () => Navigator.of(context).push(
@@ -444,9 +438,9 @@ class AboutView extends StatelessWidget {
                 child: Center(
                   child: Text(
                     'SS',
-                    style: AppTypography.mono(
+                    style: AppTypography.body(
                       fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: sc.accent,
                     ),
                   ),
@@ -459,9 +453,9 @@ class AboutView extends StatelessWidget {
                   children: [
                     Text(
                       'Created by ${AppConstants.authorName}',
-                      style: AppTypography.mono(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                      style: AppTypography.body(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                         color: textPrimary,
                       ),
                       maxLines: 1,

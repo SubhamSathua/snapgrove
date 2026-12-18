@@ -258,7 +258,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.heading(
                                 fontSize: 20,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                                 color: isDark ? Colors.white : Colors.black,
                               ),
                             ),
@@ -307,7 +307,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                 'Preview Heading',
                                 style: AppTypography.heading(
                                   fontSize: 16,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w700,
                                   color: isDark ? Colors.white : Colors.black,
                                 ),
                               ),
@@ -361,7 +361,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                           opt['title']!,
                                           style: AppTypography.heading(
                                             fontSize: 15.5,
-                                            fontWeight: FontWeight.w600,
+                                            fontWeight: FontWeight.w700,
                                             color: isSelected
                                                 ? sc.accent
                                                 : (isDark
@@ -455,7 +455,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.heading(
                             fontSize: 19,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                             color: isDark ? Colors.white : Colors.black,
                           ),
                         ),
@@ -597,7 +597,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.heading(
                             fontSize: 20,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                             color: isDark ? Colors.white : Colors.black,
                           ),
                         ),
@@ -662,7 +662,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                       opt['title'] as String,
                                       style: AppTypography.heading(
                                         fontSize: 15.5,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w700,
                                         color: isSelected
                                             ? sc.accent
                                             : (isDark ? Colors.white : Colors.black),
@@ -820,6 +820,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                         style: TextStyle(
                                           fontFamily: 'Playfair Display',
                                           fontSize: 11,
+                                          fontWeight: FontWeight.w500,
                                           color: sc.muted.withValues(alpha: 0.8),
                                         ),
                                       ),
@@ -1007,6 +1008,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                             style: TextStyle(
                                               fontFamily: 'Playfair Display',
                                               fontSize: 11,
+                                              fontWeight: FontWeight.w500,
                                               color: sc.muted.withValues(alpha: 0.8),
                                             ),
                                           ),
@@ -1134,7 +1136,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTypography.heading(
                                   fontSize: 22,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w700,
                                   color: isDark ? Colors.white : Colors.black,
                                 ),
                               ),
@@ -1780,7 +1782,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                     'Low Battery Threshold',
                     style: AppTypography.heading(
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: effectiveColor,
                     ),
                   ),
@@ -1954,7 +1956,7 @@ class _SettingsTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.heading(
                             fontSize: 15,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                             color: isDark ? Colors.white : Colors.black,
                           ),
                         ),
@@ -2240,6 +2242,7 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
                 style: TextStyle(
                   fontFamily: 'Playfair Display',
                   fontSize: 13,
+                  fontWeight: FontWeight.w500,
                   color: sc.muted,
                 ),
               ),

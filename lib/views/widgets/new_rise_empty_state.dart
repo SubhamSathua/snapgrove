@@ -125,6 +125,7 @@ class _NewRiseEmptyStateState extends State<NewRiseEmptyState>
                     style: TextStyle(
                       fontFamily: 'Playfair Display',
                       fontSize: 14,
+                      fontWeight: FontWeight.w500,
                       height: 1.45,
                       color: sc.muted,
                     ),

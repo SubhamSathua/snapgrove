@@ -12,7 +12,7 @@ abstract final class AppTypography {
 
   static TextStyle heading({
     double fontSize = 21,
-    FontWeight fontWeight = FontWeight.w600,
+    FontWeight fontWeight = FontWeight.w700,
     Color? color,
     double? height,
     double? letterSpacing,

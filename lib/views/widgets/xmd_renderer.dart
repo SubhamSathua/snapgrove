@@ -1,6 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../core/url_utils.dart';
 import '../../core/xmd/xmd_document.dart';
 import '../../core/xmd/xmd_parser.dart';
 import '../../theme/app_theme.dart';
@@ -68,10 +68,7 @@ class _XmdRendererState extends State<XmdRenderer> {
       widget.onLinkTap!(url);
       return;
     }
-    final uri = Uri.tryParse(url);
-    if (uri != null && await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
+    await openExternalUrl(url);
   }
 
   void _jumpToAnchor(String anchorId) {
@@ -158,7 +155,7 @@ class _XmdRendererState extends State<XmdRenderer> {
               _doc.title!,
               style: AppTypography.heading(
                 fontSize: 26,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 color: textPrimary,
                 height: 1.25,
               ),
@@ -232,7 +229,7 @@ class _XmdRendererState extends State<XmdRenderer> {
                   TextSpan(
                     style: AppTypography.heading(
                       fontSize: fontSize,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: textPrimary,
                       height: 1.3,
                     ),

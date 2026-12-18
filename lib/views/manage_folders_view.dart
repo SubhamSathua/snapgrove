@@ -1199,7 +1199,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
               overflow: TextOverflow.ellipsis,
               style: AppTypography.heading(
                 fontSize: 21,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 color: isDark ? Colors.white : Colors.black,
                 height: 1.1,
               ),
@@ -1945,9 +1945,9 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                                 widget.rootTitle.isNotEmpty
                                     ? widget.rootTitle
                                     : 'Root Folder',
-                                style: AppTypography.mono(
+                                style: AppTypography.body(
                                   fontSize: 15,
-                                  fontWeight: FontWeight.w500,
+                                  fontWeight: FontWeight.w600,
                                   color: textPrimary,
                                 ),
                                 maxLines: 1,
@@ -2769,6 +2769,7 @@ class _InfoRow extends StatelessWidget {
             style: TextStyle(
               fontFamily: isMonospace ? 'JetBrains Mono' : 'Playfair Display',
               fontSize: isMonospace ? 11 : 13,
+              fontWeight: isMonospace ? FontWeight.w500 : FontWeight.w600,
               color: null,
             ),
             maxLines: maxLines,
@@ -3298,7 +3299,7 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                     style: TextStyle(
                       fontFamily: 'Playfair Display',
                       fontSize: 22,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: isDark
                           ? const Color(0xFFF5F5F7)
                           : Colors.black,

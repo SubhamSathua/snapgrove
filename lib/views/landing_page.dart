@@ -505,6 +505,7 @@ class _LandingPageState extends State<LandingPage> {
                           height: 1.35,
                           color: sc.muted,
                           fontFamily: 'Playfair Display',
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -952,6 +953,7 @@ class FolderPromptDialog extends StatelessWidget {
                 style: TextStyle(
                   fontFamily: 'Playfair Display',
                   fontSize: 14,
+                  fontWeight: FontWeight.w500,
                   color: sc.muted,
                 ),
               ),
@@ -1174,6 +1176,7 @@ class _NoScreenLockDialog extends StatelessWidget {
                     style: TextStyle(
                       fontFamily: 'Playfair Display',
                       fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
                       height: 1.45,
                       color: sc.muted,
                     ),

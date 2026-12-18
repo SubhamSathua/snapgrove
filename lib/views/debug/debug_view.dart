@@ -334,6 +334,7 @@ class _DebugViewState extends State<DebugView> {
                     style: TextStyle(
                       fontFamily: 'Playfair Display',
                       fontSize: 12,
+                      fontWeight: FontWeight.w500,
                       color: sc.muted,
                       height: 1.35,
                     ),
@@ -400,6 +401,7 @@ class _DebugViewState extends State<DebugView> {
                     style: TextStyle(
                       fontFamily: 'Playfair Display',
                       fontSize: 12,
+                      fontWeight: FontWeight.w500,
                       color: sc.muted,
                       height: 1.3,
                     ),

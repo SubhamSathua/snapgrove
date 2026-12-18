@@ -59,7 +59,7 @@ void main() {
       }
     });
 
-    test('SettingsService frequent_desc sorts by move frequency while pinning _queue', () async {
+    test('SettingsService frequent_desc sorts by move frequency while pinning __queue__', () async {
       await settings.setFolderSortOrder('frequent_desc');
       await settings.incrementFolderFrequency('Receipts', delta: 5);
       await settings.incrementFolderFrequency('Travel', delta: 2);
@@ -67,12 +67,12 @@ void main() {
       final nodes = [
         const FolderNode(name: 'Alpha', path: '/a', relPath: 'Alpha'),
         const FolderNode(name: 'Travel', path: '/t', relPath: 'Travel'),
-        const FolderNode(name: '_queue', path: '/q', relPath: '_queue'),
+        const FolderNode(name: '__queue__', path: '/q', relPath: '__queue__'),
         const FolderNode(name: 'Receipts', path: '/r', relPath: 'Receipts'),
       ];
 
       settings.sortFolderNodes(nodes);
-      expect(nodes.map((n) => n.name).toList(), equals(['_queue', 'Receipts', 'Travel', 'Alpha']));
+      expect(nodes.map((n) => n.name).toList(), equals(['__queue__', 'Receipts', 'Travel', 'Alpha']));
     });
 
     test('GalleryViewModel re-sorts tags live on enterSelectionMode when frequent_desc is active', () async {

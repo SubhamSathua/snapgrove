@@ -214,7 +214,7 @@ class _DeleteConfirmationContentState
                 style: TextStyle(
                   fontFamily: 'Playfair Display',
                   fontSize: isMobile ? 22 : 24,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   height: 1.18,
                   color: headlineColor,
                 ),

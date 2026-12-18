@@ -132,6 +132,7 @@ class _PcBinPasswordPromptDialogState extends State<PcBinPasswordPromptDialog> {
                     style: TextStyle(
                       fontFamily: 'Playfair Display',
                       fontSize: 13,
+                      fontWeight: FontWeight.w500,
                       color: sc.muted,
                     ),
                   ),

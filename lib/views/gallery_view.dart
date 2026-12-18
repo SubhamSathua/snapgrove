@@ -444,7 +444,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 MaterialPageRoute(
                                   builder: (_) => ManageFoldersView(
                                     rootPath: widget.path,
-                                    rootTitle: widget.title,
+                                    rootTitle: _getDisplayFolderName(widget.path, widget.title),
                                   ),
                                 ),
                               ).then((_) async {
@@ -620,7 +620,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                     MaterialPageRoute(
                                       builder: (_) => ManageFoldersView(
                                         rootPath: widget.path,
-                                        rootTitle: widget.title,
+                                        rootTitle: _getDisplayFolderName(widget.path, widget.title),
                                         initialRelPath: resolveExistingQueueFolderName(
                                           _viewModel.subfolders,
                                         ),
@@ -788,7 +788,12 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         Text(
                           'Choose the number of columns',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontFamily: 'Playfair Display', fontSize: 14, color: sc.muted),
+                          style: TextStyle(
+                            fontFamily: 'Playfair Display',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: sc.muted,
+                          ),
                         ),
                         const SizedBox(height: 24),
                         Wrap(
@@ -1164,6 +1169,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         style: TextStyle(
                           fontFamily: 'Playfair Display',
                           fontSize: 14,
+                          fontWeight: FontWeight.w500,
                           color: sc.muted,
                         ),
                       ),
@@ -1287,6 +1293,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                   style: TextStyle(
                     fontFamily: 'Playfair Display',
                     fontSize: 14,
+                    fontWeight: FontWeight.w500,
                     color: sc.muted,
                   ),
                 ),
@@ -1676,7 +1683,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                               MaterialPageRoute(
                                 builder: (_) => ManageFoldersView(
                                   rootPath: widget.path,
-                                  rootTitle: widget.title,
+                                  rootTitle: _getDisplayFolderName(widget.path, widget.title),
                                 ),
                               ),
                             ).then((_) async {
@@ -1751,7 +1758,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                             MaterialPageRoute(
                               builder: (_) => ManageFoldersView(
                                 rootPath: widget.path,
-                                rootTitle: widget.title,
+                                rootTitle: _getDisplayFolderName(widget.path, widget.title),
                               ),
                             ),
                           ).then((_) async {
@@ -1909,7 +1916,10 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         Text(
                           'No screenshots found.',
                           style: TextStyle(
-                              fontFamily: 'Playfair Display', color: sc.muted, fontSize: 16),
+                              fontFamily: 'Playfair Display',
+                              color: sc.muted,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),
@@ -4586,7 +4596,10 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
                         textCapitalization: TextCapitalization.sentences,
                         decoration: InputDecoration(
                           hintText: 'Folder name',
-                          hintStyle: TextStyle(fontFamily: 'Playfair Display', color: sc.muted),
+                          hintStyle: TextStyle(
+                              fontFamily: 'Playfair Display',
+                              fontWeight: FontWeight.w500,
+                              color: sc.muted),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: BorderSide(color: sc.border),
@@ -4596,7 +4609,10 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
                             borderSide: BorderSide(color: sc.accent),
                           ),
                         ),
-                        style: const TextStyle(fontFamily: 'Playfair Display'),
+                        style: const TextStyle(
+                          fontFamily: 'Playfair Display',
+                          fontWeight: FontWeight.w500,
+                        ),
                         onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
                       ),
                       const SizedBox(height: 24),

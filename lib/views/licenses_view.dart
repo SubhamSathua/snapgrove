@@ -3,6 +3,7 @@ import 'widgets/esc_back_scope.dart';
 import 'package:flutter/services.dart';
 import '../core/app_constants.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/snap_symbols.dart';
 
 class LicensesView extends StatefulWidget {
@@ -29,7 +30,7 @@ class _LicensesViewState extends State<LicensesView> {
       SnackBar(
         content: Text(
           '$label copied to clipboard',
-          style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 12),
+          style: AppTypography.body(fontSize: 12),
         ),
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
@@ -141,20 +142,19 @@ class _LicensesViewState extends State<LicensesView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Open Source Licenses',
-                  style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontSize: 16.5,
+                  style: AppTypography.heading(
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
                   ),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   '${AppConstants.openSourcePackages.length} dependencies listed',
-                  style: TextStyle(
-                    fontFamily: 'Playfair Display',
-                    fontSize: 12,
+                  style: AppTypography.mono(
+                    fontSize: 11.5,
                     color: sc.muted,
                   ),
                 ),
@@ -179,8 +179,7 @@ class _LicensesViewState extends State<LicensesView> {
                 const SizedBox(width: 5),
                 Text(
                   'OSL',
-                  style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
+                  style: AppTypography.body(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: sc.accent,
@@ -212,11 +211,10 @@ class _LicensesViewState extends State<LicensesView> {
             child: TextField(
               controller: _searchController,
               onChanged: (v) => setState(() => _searchQuery = v),
-              style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
+              style: AppTypography.body(fontSize: 13.5),
               decoration: InputDecoration(
                 hintText: 'Search packages or licenses...',
-                hintStyle: TextStyle(
-                  fontFamily: 'Playfair Display',
+                hintStyle: AppTypography.body(
                   fontSize: 13,
                   color: sc.muted.withValues(alpha: 0.8),
                 ),
@@ -295,10 +293,10 @@ class _LicensesViewState extends State<LicensesView> {
                               name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'JetBrains Mono',
+                              style: AppTypography.body(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
+                                letterSpacing: -0.1,
                               ),
                             ),
                             Container(
@@ -309,8 +307,7 @@ class _LicensesViewState extends State<LicensesView> {
                               ),
                               child: Text(
                                 version,
-                                style: TextStyle(
-                                  fontFamily: 'JetBrains Mono',
+                                style: AppTypography.body(
                                   fontSize: 10.5,
                                   color: sc.muted,
                                 ),
@@ -324,8 +321,7 @@ class _LicensesViewState extends State<LicensesView> {
                               ),
                               child: Text(
                                 license,
-                                style: TextStyle(
-                                  fontFamily: 'JetBrains Mono',
+                                style: AppTypography.body(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w600,
                                   color: sc.accent,
@@ -337,18 +333,17 @@ class _LicensesViewState extends State<LicensesView> {
                         const SizedBox(height: 4),
                         Text(
                           description,
-                          style: TextStyle(
-                            fontFamily: 'Playfair Display',
+                          style: AppTypography.body(
                             fontSize: 12.5,
                             color: isDark ? const Color(0xFFBBBBBB) : const Color(0xFF555555),
+                            height: 1.4,
                           ),
                         ),
                         if (author.isNotEmpty) ...[
                           const SizedBox(height: 3),
                           Text(
                             'By $author',
-                            style: TextStyle(
-                              fontFamily: 'Playfair Display',
+                            style: AppTypography.body(
                               fontSize: 11,
                               color: sc.muted,
                               fontStyle: FontStyle.italic,
@@ -382,8 +377,7 @@ class _LicensesViewState extends State<LicensesView> {
                     children: [
                       Text(
                         'Full License Text',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
+                        style: AppTypography.body(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                           color: sc.muted,
@@ -395,9 +389,9 @@ class _LicensesViewState extends State<LicensesView> {
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                           child: Text(
                             'Copy',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
+                            style: AppTypography.body(
                               fontSize: 11,
+                              fontWeight: FontWeight.w600,
                               color: sc.accent,
                             ),
                           ),
@@ -418,10 +412,9 @@ class _LicensesViewState extends State<LicensesView> {
                     ),
                     child: Text(
                       text,
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 11.5,
-                        height: 1.45,
+                      style: AppTypography.body(
+                        fontSize: 12,
+                        height: 1.55,
                         color: isDark ? const Color(0xFFCCCCCC) : const Color(0xFF333333),
                       ),
                     ),
@@ -450,8 +443,7 @@ class _LicensesViewState extends State<LicensesView> {
             const SizedBox(height: 12),
             Text(
               'No matching packages found',
-              style: TextStyle(
-                fontFamily: 'JetBrains Mono',
+              style: AppTypography.body(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: sc.muted,
@@ -461,8 +453,7 @@ class _LicensesViewState extends State<LicensesView> {
             Text(
               'Try searching with a different package name or license keyword.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Playfair Display',
+              style: AppTypography.body(
                 fontSize: 12.5,
                 color: sc.muted,
               ),
@@ -488,20 +479,21 @@ class _LicensesViewState extends State<LicensesView> {
         children: [
           Text(
             'Snapgrove itself is licensed under the ${AppConstants.licenseType}.',
-            style: const TextStyle(
-              fontFamily: 'JetBrains Mono',
+            textAlign: TextAlign.center,
+            style: AppTypography.body(
               fontSize: 12,
               fontWeight: FontWeight.w700,
+              height: 1.4,
             ),
           ),
           const SizedBox(height: 6),
           Text(
             'All third-party libraries and fonts remain the property of their respective authors and copyright holders.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'Playfair Display',
+            style: AppTypography.body(
               fontSize: 11.5,
               color: sc.muted,
+              height: 1.4,
             ),
           ),
         ],

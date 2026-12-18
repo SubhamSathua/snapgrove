@@ -29,40 +29,40 @@ class _MemStorage implements StorageService {
 }
 
 void main() {
-  group('Queue (_queue) utils & pinning', () {
-    test('detects _queue case-insensitively and formats as Later', () {
+  group('Queue (__queue__) utils & pinning', () {
+    test('detects __queue__ case-insensitively and ignores legacy formats', () {
       expect(isQueueFolderName('__queue__'), isTrue);
-      expect(isQueueFolderName('_queue'), isTrue);
-      expect(isQueueFolderName('_QUEUE'), isTrue);
-      expect(isQueueFolderName('Queue'), isTrue);
+      expect(isQueueFolderName('__QUEUE__'), isTrue);
+      expect(isQueueFolderName('_queue'), isFalse);
+      expect(isQueueFolderName('Queue'), isFalse);
       expect(isQueueFolderName('Work'), isFalse);
       expect(displayFolderName('__queue__'), equals('Queue'));
-      expect(displayFolderName('_queue'), equals('Queue'));
+      expect(displayFolderName('_queue'), equals('_queue'));
       expect(displayFolderName('Queue'), equals('Queue'));
       expect(displayFolderName('Work'), equals('Work'));
       expect(resolveExistingQueueFolderName(['Work', '__queue__']), equals('__queue__'));
-      expect(resolveExistingQueueFolderName(['Work', '_queue']), equals('_queue'));
+      expect(resolveExistingQueueFolderName(['Work', '_queue']), equals('__queue__'));
       expect(resolveExistingQueueFolderName(['Work']), equals('__queue__'));
     });
 
-    test('SettingsService.sortFolderNodes pins _queue at index 0 for all sort orders', () async {
+    test('SettingsService.sortFolderNodes pins __queue__ at index 0 for all sort orders', () async {
       final settings = SettingsService(_MemStorage());
       await settings.init();
 
       final nodes = [
         const FolderNode(name: 'Alpha', path: '/a', relPath: 'Alpha', totalImageCount: 50),
-        const FolderNode(name: '_queue', path: '/q', relPath: '_queue', totalImageCount: 1),
+        const FolderNode(name: '__queue__', path: '/q', relPath: '__queue__', totalImageCount: 1),
         const FolderNode(name: 'Zeta', path: '/z', relPath: 'Zeta', totalImageCount: 20),
       ];
 
       await settings.setFolderSortOrder('name_asc');
       settings.sortFolderNodes(nodes);
-      expect(nodes.first.name, equals('_queue'));
+      expect(nodes.first.name, equals('__queue__'));
       expect(nodes.skip(1).map((n) => n.name), equals(['Alpha', 'Zeta']));
 
       await settings.setFolderSortOrder('items_desc');
       settings.sortFolderNodes(nodes);
-      expect(nodes.first.name, equals('_queue'));
+      expect(nodes.first.name, equals('__queue__'));
       expect(nodes.skip(1).map((n) => n.name), equals(['Alpha', 'Zeta']));
     });
   });
