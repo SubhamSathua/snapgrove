@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import '../core/locator.dart';
+import '../services/file_service.dart';
 import '../services/notification_service.dart';
 import '../services/picker_service.dart';
 import '../services/settings_service.dart';
@@ -31,6 +32,8 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
   final _settingsService = locator<SettingsService>();
   final _appViewModel = locator<AppViewModel>();
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  bool _isSearchFocused = false;
   final GlobalKey _binAuthKey = GlobalKey();
   late final AnimationController _pulseController;
   late final Animation<double> _pulseAnimation;
@@ -41,6 +44,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     super.initState();
     _settingsService.addListener(_onSettingsChanged);
     _appViewModel.addListener(_onSettingsChanged);
+    _searchFocusNode.addListener(_onSearchFocusChanged);
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
@@ -57,10 +61,18 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     }
   }
 
+  void _onSearchFocusChanged() {
+    if (mounted) {
+      setState(() => _isSearchFocused = _searchFocusNode.hasFocus);
+    }
+  }
+
   @override
   void dispose() {
     _settingsService.removeListener(_onSettingsChanged);
     _appViewModel.removeListener(_onSettingsChanged);
+    _searchFocusNode.removeListener(_onSearchFocusChanged);
+    _searchFocusNode.dispose();
     _pulseController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -450,7 +462,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Folder Tap Behavior',
+                          'Parent Folder Tap Action',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.heading(
@@ -592,7 +604,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                     children: [
                       Expanded(
                         child: Text(
-                          'Folder Tap Behavior',
+                          'Parent Folder Tap Action',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.heading(
@@ -726,7 +738,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
               borderRadius: BorderRadius.circular(14),
               sigmaX: 20,
               sigmaY: 20,
-              solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+              solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
               blurOpacity: 0.85,
               width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 340.0),
               padding: const EdgeInsets.all(20),
@@ -754,13 +766,12 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                           'Tag Bar Position',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : Colors.black,
+                          style: AppTypography.heading(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : Colors.black,
+                          ),
                         ),
-                      ),
                       ),
                       IconButton(
                         padding: EdgeInsets.zero,
@@ -805,10 +816,9 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                     children: [
                                       Text(
                                         opt['title'] as String,
-                                        style: TextStyle(
-                                          fontFamily: 'JetBrains Mono',
-                                          fontSize: 13,
-                                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                        style: AppTypography.body(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w400,
                                           color: isSelected
                                               ? sc.accent
                                               : (isDark ? Colors.white : Colors.black),
@@ -817,11 +827,10 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                       const SizedBox(height: 2),
                                       Text(
                                         opt['subtitle'] as String,
-                                        style: TextStyle(
-                                          fontFamily: 'Playfair Display',
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w500,
-                                          color: sc.muted.withValues(alpha: 0.8),
+                                        style: AppTypography.body(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w400,
+                                          color: sc.muted.withValues(alpha: 0.85),
                                         ),
                                       ),
                                     ],
@@ -909,7 +918,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
               borderRadius: BorderRadius.circular(14),
               sigmaX: 20,
               sigmaY: 20,
-              solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+              solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
               blurOpacity: 0.85,
               width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 360.0),
               constraints: BoxConstraints(
@@ -940,9 +949,8 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                               'Folder Sort Order',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontSize: 16,
+                              style: AppTypography.heading(
+                                fontSize: 18,
                                 fontWeight: FontWeight.w700,
                                 color: isDark ? Colors.white : Colors.black,
                               ),
@@ -993,10 +1001,9 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                         children: [
                                           Text(
                                             opt['title'] as String,
-                                            style: TextStyle(
-                                              fontFamily: 'JetBrains Mono',
-                                              fontSize: 13,
-                                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                            style: AppTypography.body(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w400,
                                               color: isSelected
                                                   ? sc.accent
                                                   : (isDark ? Colors.white : Colors.black),
@@ -1005,11 +1012,10 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                           const SizedBox(height: 2),
                                           Text(
                                             opt['subtitle'] as String,
-                                            style: TextStyle(
-                                              fontFamily: 'Playfair Display',
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w500,
-                                              color: sc.muted.withValues(alpha: 0.8),
+                                            style: AppTypography.body(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w400,
+                                              color: sc.muted.withValues(alpha: 0.85),
                                             ),
                                           ),
                                         ],
@@ -1057,6 +1063,145 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     if (dir != null) {
       _appViewModel.setPermanentScreenshotDir(dir);
     }
+  }
+
+  void _showFolderPathModal(
+    BuildContext context, {
+    required String title,
+    required String path,
+    required bool showChangeFolder,
+  }) {
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.25),
+      transitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (ctx, anim1, anim2) {
+        return Center(
+          child: Material(
+            color: Colors.transparent,
+            child: AppBlur(
+              borderRadius: BorderRadius.circular(14),
+              sigmaX: 20,
+              sigmaY: 20,
+              solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
+              blurOpacity: 0.85,
+              width: (MediaQuery.sizeOf(ctx).width * 0.92).clamp(0.0, 420.0),
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                border: Border.all(color: sc.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Icon(SnapSymbols.folder_open_rounded, size: 20, color: sc.accent),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.heading(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? Colors.white : Colors.black,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: sc.iconBg,
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => Navigator.of(ctx).pop(),
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: sc.iconBorder),
+                            ),
+                            child: Icon(SnapSymbols.close_rounded, size: 18, color: sc.muted),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: sc.surfaceMuted,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: sc.border),
+                    ),
+                    child: SelectableText(
+                      path,
+                      style: AppTypography.body(
+                        fontSize: 12.5,
+                        color: isDark ? Colors.white : Colors.black87,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (showChangeFolder) ...[
+                        Expanded(
+                          child: _DialogActionBtn(
+                            label: 'Change Folder',
+                            isPrimary: false,
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              _changePermanentScreenshotFolder();
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: _DialogActionBtn(
+                          label: 'Open in File Explorer',
+                          isPrimary: true,
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            locator<FileService>().openInFileManager(path);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: AppSprings.dialogTransitionBuilder,
+    );
   }
 
   @override
@@ -1172,13 +1317,21 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                           // ── Search Bar matching settings.png ────────────────
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
                     height: 44,
                     decoration: BoxDecoration(
-                      color: sc.surfaceElevated,
+                      color: _isSearchFocused
+                          ? Color.alphaBlend(
+                              sc.accent.withValues(alpha: isDark ? 0.08 : 0.06),
+                              sc.surfaceElevated,
+                            )
+                          : sc.surfaceElevated,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: sc.border,
+                        color: _isSearchFocused
+                            ? sc.accent.withValues(alpha: 0.45)
+                            : sc.border,
                       ),
                     ),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1187,12 +1340,15 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                         Icon(
                           SnapSymbols.search_rounded,
                           size: 20,
-                          color: sc.muted.withValues(alpha: 0.6),
+                          color: _isSearchFocused
+                              ? sc.accent
+                              : sc.muted.withValues(alpha: 0.6),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: TextField(
                             controller: _searchController,
+                            focusNode: _searchFocusNode,
                             onChanged: (val) => setState(() => _searchQuery = val),
                             style: TextStyle(
                               fontFamily: 'JetBrains Mono',
@@ -1399,7 +1555,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                             if (showTagTapAction)
                               _SettingsTile(
                                 icon: SnapSymbols.snippet_folder_outlined,
-                                title: 'Folder Tap Behavior (if contains subfolder)',
+                                title: 'Parent Folder Tap Action',
                                 titleSuffix: Tooltip(
                                   message: 'How this works',
                                   child: InkWell(
@@ -1415,7 +1571,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                     ),
                                   ),
                                 ),
-                                subtitle: 'Choose whether to open subfolders list or move immediately',
+                                subtitle: 'If a folder contains subfolders, choose to open subfolder list or move immediately.',
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -1618,12 +1774,26 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                 icon: SnapSymbols.folder_special_rounded,
                                 title: 'Screenshot Folder',
                                 subtitle: _appViewModel.permanentScreenshotDir ?? 'Not configured (Tap to choose)',
+                                subtitleMaxLines: 1,
+                                subtitleOverflow: TextOverflow.ellipsis,
                                 trailing: Icon(
                                   SnapSymbols.drive_file_move_outline,
                                   size: 19,
                                   color: sc.muted,
                                 ),
-                                onTap: _changePermanentScreenshotFolder,
+                                onTap: () {
+                                  final path = _appViewModel.permanentScreenshotDir;
+                                  if (path != null) {
+                                    _showFolderPathModal(
+                                      context,
+                                      title: 'Screenshot Folder',
+                                      path: path,
+                                      showChangeFolder: true,
+                                    );
+                                  } else {
+                                    _changePermanentScreenshotFolder();
+                                  }
+                                },
                               ),
                             if (showScreenshotFolder && showActiveBrowseFolder)
                               _buildDivider(isDark),
@@ -1632,8 +1802,19 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                 icon: SnapSymbols.folder_open_rounded,
                                 title: 'Active Browse Folder',
                                 subtitle: _appViewModel.screenshotDir!,
-                                trailing: null,
-                                onTap: null,
+                                subtitleMaxLines: 1,
+                                subtitleOverflow: TextOverflow.ellipsis,
+                                trailing: Icon(
+                                  SnapSymbols.chevron_right_rounded,
+                                  size: 19,
+                                  color: sc.muted,
+                                ),
+                                onTap: () => _showFolderPathModal(
+                                  context,
+                                  title: 'Active Browse Folder',
+                                  path: _appViewModel.screenshotDir!,
+                                  showChangeFolder: false,
+                                ),
                               ),
                           ],
                         ),
@@ -1724,9 +1905,15 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
         ),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: children,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Material(
+          color: Colors.transparent,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: children,
+          ),
+        ),
       ),
     );
   }
@@ -1911,6 +2098,8 @@ class _SettingsTile extends StatelessWidget {
   final String title;
   final Widget? titleSuffix;
   final String subtitle;
+  final int? subtitleMaxLines;
+  final TextOverflow? subtitleOverflow;
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -1919,6 +2108,8 @@ class _SettingsTile extends StatelessWidget {
     required this.title,
     this.titleSuffix,
     required this.subtitle,
+    this.subtitleMaxLines,
+    this.subtitleOverflow,
     this.trailing,
     this.onTap,
   });
@@ -1932,6 +2123,7 @@ class _SettingsTile extends StatelessWidget {
       onTap: onTap,
       mouseCursor: onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
       hoverColor: sc.menuHover,
+      focusColor: sc.menuHover,
       splashColor: sc.rippleColor,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1970,6 +2162,8 @@ class _SettingsTile extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     subtitle,
+                    maxLines: subtitleMaxLines,
+                    overflow: subtitleOverflow,
                     style: AppTypography.body(
                       fontSize: 12,
                       color: sc.muted,
@@ -2199,7 +2393,7 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
           borderRadius: BorderRadius.circular(14),
           sigmaX: 20,
           sigmaY: 20,
-          solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+          solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
           blurOpacity: 0.85,
           width: screenWidth * 0.92 > 380 ? 380 : screenWidth * 0.92,
           padding: const EdgeInsets.all(24),
@@ -2225,9 +2419,8 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
                   const SizedBox(width: 10),
                   Text(
                     _isChanging ? 'Change Bin Password' : 'Create Bin Password',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 16,
+                    style: AppTypography.heading(
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
                       color: isDark ? Colors.white : Colors.black,
                     ),
@@ -2239,10 +2432,9 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
                 _isChanging
                     ? 'Enter your current password before setting a new one.'
                     : 'Set a password to protect deleted screenshots in Bin.',
-                style: TextStyle(
-                  fontFamily: 'Playfair Display',
+                style: AppTypography.body(
                   fontSize: 13,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w400,
                   color: sc.muted,
                 ),
               ),
@@ -2295,11 +2487,10 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
                 const SizedBox(height: 8),
                 Text(
                   _errorMessage!,
-                  style: const TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontSize: 11,
-                    color: Color(0xFFE53935),
-                    fontWeight: FontWeight.w600,
+                  style: AppTypography.body(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w400,
+                    color: const Color(0xFFE53935),
                   ),
                 ),
               ],
@@ -2360,16 +2551,16 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
                 if (_errorMessage != null) setState(() => _errorMessage = null);
               },
               onSubmitted: onSubmitted,
-              style: TextStyle(
-                fontFamily: 'JetBrains Mono',
+              style: AppTypography.body(
                 fontSize: 13,
+                fontWeight: FontWeight.w400,
                 color: isDark ? Colors.white : Colors.black,
               ),
               decoration: InputDecoration(
                 hintText: hintText,
-                hintStyle: TextStyle(
-                  fontFamily: 'JetBrains Mono',
-                  fontSize: 12,
+                hintStyle: AppTypography.body(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w400,
                   color: sc.muted.withValues(alpha: 0.5),
                 ),
                 border: InputBorder.none,
@@ -2430,8 +2621,7 @@ class _DialogActionBtn extends StatelessWidget {
             child: Center(
               child: Text(
                 label,
-                style: TextStyle(
-                  fontFamily: 'JetBrains Mono',
+                style: AppTypography.button(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: fgColor,

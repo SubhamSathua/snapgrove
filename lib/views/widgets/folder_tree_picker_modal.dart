@@ -6,6 +6,7 @@ import '../../models/folder_node.dart';
 import '../../theme/app_blur.dart';
 import '../../theme/app_springs.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_typography.dart';
 import '../../theme/snap_symbols.dart';
 
 class FolderTreePickerModal extends StatefulWidget {
@@ -44,6 +45,7 @@ class FolderTreePickerModal extends StatefulWidget {
     String? currentFolderName,
     List<String> currentSelectedTags = const [],
     bool scopeToCurrentFolder = false,
+    bool showRootOption = true,
     String? title,
     Offset? anchorPosition,
   }) {
@@ -81,6 +83,7 @@ class FolderTreePickerModal extends StatefulWidget {
                     currentFolderName: currentFolderName,
                     currentSelectedTags: currentSelectedTags,
                     scopeToCurrentFolder: scopeToCurrentFolder,
+                    showRootOption: showRootOption,
                     title: title,
                     isPopover: true,
                     onFolderSelected: (relPath) => Navigator.of(ctx).pop(relPath),
@@ -103,6 +106,7 @@ class FolderTreePickerModal extends StatefulWidget {
         currentFolderName: currentFolderName,
         currentSelectedTags: currentSelectedTags,
         scopeToCurrentFolder: scopeToCurrentFolder,
+        showRootOption: showRootOption,
         title: title,
         onFolderSelected: (relPath) => Navigator.of(ctx).pop(relPath),
       ),
@@ -246,9 +250,8 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                               children: [
                                 Text(
                                   widget.title ?? 'Move To',
-                                  style: const TextStyle(
-                                    fontFamily: 'JetBrains Mono',
-                                    fontSize: 15,
+                                  style: AppTypography.heading(
+                                    fontSize: 18,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -265,9 +268,9 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                                       Expanded(
                                         child: Text(
                                           'Select at least ${widget.minSelectionCount} folders to merge',
-                                          style: TextStyle(
-                                            fontFamily: 'JetBrains Mono',
-                                            fontSize: 11,
+                                          style: AppTypography.body(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w400,
                                             color: sc.muted,
                                           ),
                                           maxLines: 1,
@@ -284,7 +287,7 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                             message: 'Collapse all',
                             child: IconButton(
                               icon: Icon(
-                                SnapSymbols.keyboard_arrow_up,
+                                SnapSymbols.collapse_all,
                                 size: 20,
                                 color: _expandedRelPaths.isEmpty
                                     ? sc.muted.withValues(alpha: 0.35)
@@ -321,9 +324,9 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                                 padding: const EdgeInsets.all(24),
                                 child: Text(
                                   'No folders created yet',
-                                  style: TextStyle(
-                                    fontFamily: 'JetBrains Mono',
+                                  style: AppTypography.body(
                                     fontSize: 13,
+                                    fontWeight: FontWeight.w400,
                                     color: sc.muted,
                                   ),
                                 ),
@@ -388,12 +391,11 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
-                                child: const Text(
+                                child: Text(
                                   'Cancel',
-                                  style: TextStyle(
-                                    fontFamily: 'JetBrains Mono',
+                                  style: AppTypography.button(
                                     fontWeight: FontWeight.w600,
-                                    fontSize: 13.5,
+                                    fontSize: 13,
                                   ),
                                 ),
                               ),
@@ -427,10 +429,9 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                                   widget.multiSelect
                                       ? '${widget.confirmLabel ?? 'Merge'}${dedupedMulti.isNotEmpty ? ' (${dedupedMulti.length})' : ''}'
                                       : (widget.confirmLabel ?? 'Move'),
-                                  style: const TextStyle(
-                                    fontFamily: 'JetBrains Mono',
+                                  style: AppTypography.button(
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 13.5,
+                                    fontSize: 13,
                                   ),
                                 ),
                               ),
@@ -507,11 +508,16 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
     final isDisabled =
         _isFolderDisabled(relPath) || (widget.multiSelect && isQueue);
 
+    const rootAccentColor = Color(0xFFF59E0B);
     final Color contentColor = isSelected && !widget.multiSelect
         ? Colors.white
         : (isDisabled
             ? sc.muted.withValues(alpha: 0.4)
-            : (isDark ? Colors.white : Colors.black87));
+            : (isRoot
+                ? rootAccentColor
+                : (isQueue
+                    ? kQueueFolderColor
+                    : (isDark ? Colors.white : Colors.black87))));
     final Color folderIconColor = isQueue
         ? (isSelected && !widget.multiSelect
             ? Colors.white
@@ -534,18 +540,7 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
     Widget row = InkWell(
       onTap: () {
         if (widget.multiSelect) {
-          // Expanding a parent folder does NOT select it; users can check a subfolder independently.
-          if (hasChildren) {
-            setState(() {
-              if (isExpanded) {
-                _expandedRelPaths.remove(relPath);
-              } else {
-                _expandedRelPaths.add(relPath);
-              }
-            });
-          } else {
-            toggleMultiCheck();
-          }
+          toggleMultiCheck();
           return;
         }
         setState(() {
@@ -561,12 +556,17 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
       borderRadius: BorderRadius.circular(8),
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 1),
-        padding: EdgeInsets.fromLTRB(6 + (depth * 18.0), 7, 12, 7),
+        padding: EdgeInsets.fromLTRB(2 + (depth * 18.0), 2, 12, 2),
         decoration: BoxDecoration(
           color: isSelected
               ? (widget.multiSelect ? sc.accent.withValues(alpha: 0.14) : sc.accent)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
+          border: isRoot && !isSelected
+              ? Border.all(
+                  color: rootAccentColor.withValues(alpha: 0.55),
+                )
+              : null,
         ),
         child: Row(
           children: [
@@ -585,23 +585,26 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                       }
                     });
                   },
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 6, top: 2, bottom: 2),
-                    child: AnimatedRotation(
-                      turns: isExpanded ? 0.25 : 0.0,
-                      duration: const Duration(milliseconds: 220),
-                      curve: AppSprings.spatialFastCurve,
-                      child: Icon(
-                        SnapSymbols.chevron_right,
-                        size: 18,
-                        color: isSelected && !widget.multiSelect ? Colors.white : sc.muted,
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Center(
+                      child: AnimatedRotation(
+                        turns: isExpanded ? 0.25 : 0.0,
+                        duration: const Duration(milliseconds: 220),
+                        curve: AppSprings.spatialFastCurve,
+                        child: Icon(
+                          SnapSymbols.chevron_right,
+                          size: 18,
+                          color: isSelected && !widget.multiSelect ? Colors.white : sc.muted,
+                        ),
                       ),
                     ),
                   ),
                 ),
               )
             else
-              const SizedBox(width: 24),
+              const SizedBox(width: 40, height: 40),
 
             if (widget.multiSelect) ...[
               SizedBox(
@@ -636,10 +639,9 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                 displayName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'JetBrains Mono',
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                style: AppTypography.body(
+                  fontSize: 13.5,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
                   color: contentColor,
                 ),
               ),

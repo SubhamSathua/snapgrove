@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/locator.dart';
 import '../theme/app_blur.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/snap_symbols.dart';
 import '../viewmodels/app_view_model.dart';
 
@@ -68,12 +69,12 @@ class ThemeDialog extends StatelessWidget {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
+                              Text(
                                 'Theme',
-                                style: TextStyle(
-                                  fontFamily: 'JetBrains Mono',
-                                  fontSize: 16,
+                                style: AppTypography.heading(
+                                  fontSize: 18,
                                   fontWeight: FontWeight.w700,
+                                  color: isDark ? Colors.white : Colors.black,
                                 ),
                               ),
                               SizedBox(
@@ -236,10 +237,9 @@ class _ThemeOptionState extends State<_ThemeOption>
                   const SizedBox(height: 6),
                   Text(
                     widget.label,
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                    style: AppTypography.body(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w400,
                       color: fgColor,
                     ),
                   ),

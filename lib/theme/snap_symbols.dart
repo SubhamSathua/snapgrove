@@ -30,6 +30,7 @@ abstract final class SnapSymbols {
   static const IconData chevron_right_rounded = chevron_right;
   static const IconData expand_less = IconData(0xe5ce, fontFamily: _family);
   static const IconData expand_more = IconData(0xe5cf, fontFamily: _family);
+  static const IconData collapse_all = IconData(0xe944, fontFamily: _family);
   static const IconData keyboard_arrow_down = IconData(0xe313, fontFamily: _family);
   static const IconData keyboard_arrow_down_rounded = keyboard_arrow_down;
   static const IconData keyboard_arrow_up = IconData(0xe316, fontFamily: _family);

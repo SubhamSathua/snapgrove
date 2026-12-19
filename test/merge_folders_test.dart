@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:snapgrove/models/folder_node.dart';
 import 'package:snapgrove/services/file_service.dart';
 import 'package:snapgrove/theme/app_theme.dart';
+import 'package:snapgrove/theme/snap_symbols.dart';
 import 'package:snapgrove/views/widgets/folder_tree_picker_modal.dart';
 
 void main() {
@@ -71,8 +72,8 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      // Tap parent "Work" row -> expands without selecting "Work"
-      await tester.tap(find.text('Work'));
+      // Tap parent "Work" chevron -> expands without selecting "Work"
+      await tester.tap(find.byIcon(SnapSymbols.chevron_right));
       await tester.pumpAndSettle();
       expect(find.text('Receipts'), findsOneWidget);
 

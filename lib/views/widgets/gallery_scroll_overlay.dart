@@ -2,9 +2,21 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import '../../core/locator.dart';
+import '../../services/settings_service.dart';
 import '../../theme/app_blur.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/snap_symbols.dart';
+
+void _triggerScrollHaptic() {
+  if (kIsWeb) return;
+  if (locator.isRegistered<SettingsService>() &&
+      !locator<SettingsService>().vibrationEnabled) {
+    return;
+  }
+  HapticFeedback.selectionClick().catchError((_) {});
+}
 
 /// Standalone Android fast-drag scrollbar overlay listening directly to
 /// [controller] so scrolling/dragging causes zero parent `setState` rebuilds.
@@ -33,6 +45,7 @@ class _AndroidFastDragScrollbarState extends State<AndroidFastDragScrollbar> {
   bool _isDragging = false;
   double _fraction = 0.0;
   double _thumbHeight = 52.0;
+  int _dragBound = 0; // -1 = top, 1 = bottom, 0 = middle
   Timer? _hideTimer;
 
   @override
@@ -93,7 +106,11 @@ class _AndroidFastDragScrollbarState extends State<AndroidFastDragScrollbar> {
     });
   }
 
-  void _jumpFromLocalY(double localY, double trackHeight) {
+  void _jumpFromLocalY(
+    double localY,
+    double trackHeight, {
+    bool isDragStart = false,
+  }) {
     if (!widget.controller.hasClients) return;
     final pos = widget.controller.position;
     final maxExtent = pos.maxScrollExtent;
@@ -102,6 +119,11 @@ class _AndroidFastDragScrollbarState extends State<AndroidFastDragScrollbar> {
     final usableTrack = (trackHeight - _thumbHeight).clamp(1.0, double.infinity);
     final nextFraction =
         ((localY - (_thumbHeight / 2)) / usableTrack).clamp(0.0, 1.0);
+    final nextBound = nextFraction <= 0.0 ? -1 : (nextFraction >= 1.0 ? 1 : 0);
+    if (!isDragStart && nextBound != 0 && nextBound != _dragBound) {
+      _triggerScrollHaptic();
+    }
+    _dragBound = nextBound;
     widget.controller.jumpTo(nextFraction * maxExtent);
   }
 
@@ -138,16 +160,23 @@ class _AndroidFastDragScrollbarState extends State<AndroidFastDragScrollbar> {
                   _isDragging = true;
                   _isVisible = true;
                 });
-                _jumpFromLocalY(details.localPosition.dy, trackHeight);
+                _triggerScrollHaptic();
+                _jumpFromLocalY(
+                  details.localPosition.dy,
+                  trackHeight,
+                  isDragStart: true,
+                );
               },
               onVerticalDragUpdate: (details) {
                 _jumpFromLocalY(details.localPosition.dy, trackHeight);
               },
               onVerticalDragEnd: (_) {
+                _dragBound = 0;
                 setState(() => _isDragging = false);
                 _scheduleHide();
               },
               onVerticalDragCancel: () {
+                _dragBound = 0;
                 setState(() => _isDragging = false);
                 _scheduleHide();
               },
@@ -276,6 +305,7 @@ class _DirectionalJumpButtonState extends State<DirectionalJumpButton> {
 
   Future<void> _executeJump() async {
     if (!widget.controller.hasClients) return;
+    _triggerScrollHaptic();
     final pos = widget.controller.position;
     final target = _jumpToBottom ? pos.maxScrollExtent : 0.0;
     final distance = (target - pos.pixels).abs();

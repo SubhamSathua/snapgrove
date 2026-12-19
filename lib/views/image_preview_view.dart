@@ -23,6 +23,7 @@ import '../services/share/share_service.dart';
 import '../theme/app_blur.dart';
 import '../theme/app_springs.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/snap_symbols.dart';
 import '../viewmodels/gallery_view_model.dart';
 import '../viewmodels/preview_undo_helper.dart';
@@ -1451,6 +1452,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
       },
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        resizeToAvoidBottomInset: false,
         extendBody: true,
         bottomNavigationBar: (!_isFullScreen && !isWide) ? _buildBottomActionBar() : null,
         body: Focus(
@@ -1703,8 +1705,9 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                 top: 0,
                 left: 0,
                 right: 0,
-                child: Container(
-                  decoration: BoxDecoration(
+                child: _wrapZoomNavBlur(
+                  Container(
+                    decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
@@ -1916,6 +1919,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                       ],
                     ),
                   ),
+                ),
                 ),
               ),
 
@@ -2217,11 +2221,24 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     );
   }
 
+  Widget _wrapZoomNavBlur(Widget child) {
+    if (_currentZoom > 1.01 && !AppBlur.isBlurDisabled) {
+      return ClipRect(
+        child: BackdropFilter(
+          filter: AppBlur.filter(sigmaX: 16, sigmaY: 16)!,
+          child: child,
+        ),
+      );
+    }
+    return child;
+  }
+
   Widget _buildBottomActionBar() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sc = context.snapgroveColors;
-    return Container(
-      decoration: BoxDecoration(
+    return _wrapZoomNavBlur(
+      Container(
+        decoration: BoxDecoration(
         color: (isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.95),
         border: Border(top: BorderSide(color: sc.hairline)),
         boxShadow: [
@@ -2305,7 +2322,8 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                         onTap: _toggleFullScreen,
                       ),
                     ),
-                  ],
+                    ],
+            ),
           ),
         ),
       ),
@@ -3299,26 +3317,28 @@ class _DialogActionButton extends StatefulWidget {
 
 class _DialogActionButtonState extends State<_DialogActionButton> {
   bool _isHovered = false;
+  bool _isFocused = false;
 
   @override
   Widget build(BuildContext context) {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isActive = _isHovered || _isFocused;
 
     Color bg;
     Color fg;
     Color border;
 
     if (widget.isPrimary) {
-      bg = _isHovered
+      bg = isActive
           ? (isDark ? const Color(0xFFE0E0E0) : const Color(0xFF333333))
           : (isDark ? Colors.white : Colors.black);
       fg = isDark ? Colors.black : Colors.white;
-      border = Colors.transparent;
+      border = _isFocused ? sc.accent : Colors.transparent;
     } else {
-      bg = _isHovered ? sc.surfaceMuted : Colors.transparent;
+      bg = isActive ? sc.surfaceMuted : Colors.transparent;
       fg = isDark ? Colors.white70 : Colors.black87;
-      border = sc.border;
+      border = _isFocused ? sc.accent : sc.border;
     }
 
     return MouseRegion(
@@ -3337,13 +3357,15 @@ class _DialogActionButtonState extends State<_DialogActionButton> {
           child: InkWell(
             borderRadius: BorderRadius.circular(8),
             onTap: widget.onTap,
+            onFocusChange: (focused) => setState(() => _isFocused = focused),
+            hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
             splashColor: sc.rippleColor,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Text(
                 widget.label,
-                style: TextStyle(
-                  fontFamily: 'JetBrains Mono',
+                style: AppTypography.button(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: fg,
@@ -3529,11 +3551,10 @@ class _PreviewCreateFolderDialogState
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Create Folder',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 16,
+                    style: AppTypography.heading(
+                      fontSize: 17,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -3542,10 +3563,17 @@ class _PreviewCreateFolderDialogState
                     controller: _controller,
                     autofocus: true,
                     textCapitalization: TextCapitalization.sentences,
-                    style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
+                    style: AppTypography.body(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                    ),
                     decoration: InputDecoration(
                       hintText: 'Folder name',
-                      hintStyle: TextStyle(color: sc.muted.withValues(alpha: 0.6), fontSize: 13),
+                      hintStyle: AppTypography.body(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w400,
+                        color: sc.muted.withValues(alpha: 0.6),
+                      ),
                       filled: true,
                       fillColor: sc.surfaceMuted,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -3642,11 +3670,10 @@ class _RenameImageDialogState extends State<_RenameImageDialog> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Rename Image',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 16,
+                    style: AppTypography.heading(
+                      fontSize: 17,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -3655,10 +3682,17 @@ class _RenameImageDialogState extends State<_RenameImageDialog> {
                     controller: _controller,
                     autofocus: true,
                     textCapitalization: TextCapitalization.sentences,
-                    style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
+                    style: AppTypography.body(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                    ),
                     decoration: InputDecoration(
                       hintText: 'New file name',
-                      hintStyle: TextStyle(color: sc.muted.withValues(alpha: 0.6), fontSize: 13),
+                      hintStyle: AppTypography.body(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w400,
+                        color: sc.muted.withValues(alpha: 0.6),
+                      ),
                       filled: true,
                       fillColor: sc.surfaceMuted,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

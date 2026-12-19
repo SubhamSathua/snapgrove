@@ -314,6 +314,8 @@ class GalleryViewModel extends ChangeNotifier {
       final loaded = await _fileService.listImages(path, includeSubfolders: _includeSubfolders);
       if (generation != _scanGeneration || _isDisposed) return;
       _files = loaded;
+      _statDateCache.clear();
+      _statSizeCache.clear();
       await _prefetchStatsAsync(_files);
       if (generation != _scanGeneration || _isDisposed) return;
       _applySort();
@@ -346,14 +348,21 @@ class GalleryViewModel extends ChangeNotifier {
     _sortField = field;
     _sortOrder = order;
     _applySort();
-    try {
-      locator<StorageService>().write('settings', 'sort_field', field.name);
-      locator<StorageService>().write('settings', 'sort_order', order.name);
-    } catch (_) {}
     notifyListeners();
+    try {
+      final storage = locator<StorageService>();
+      await Future.wait([
+        storage.write('settings', 'sort_field', field.name),
+        storage.write('settings', 'sort_order', order.name),
+      ]);
+    } catch (_) {}
+    if (_isDisposed) return;
 
     // If any files were not yet stat-cached, fetch async and re-sort smoothly
-    if (!kIsWeb && _files.any((p) => !p.startsWith('content://') && !_statDateCache.containsKey(p))) {
+    if (!kIsWeb &&
+        _files.any((p) =>
+            !p.startsWith('content://') &&
+            (!_statDateCache.containsKey(p) || !_statSizeCache.containsKey(p)))) {
       await _prefetchStatsAsync(_files);
       if (_isDisposed) return;
       _applySort();
@@ -559,7 +568,13 @@ class GalleryViewModel extends ChangeNotifier {
 
   static String _extractFileName(String path) {
     if (path.isEmpty) return '';
-    final clean = path.replaceAll(r'\', '/');
+    String decoded = path;
+    if (path.startsWith('content://')) {
+      try {
+        decoded = Uri.decodeComponent(path);
+      } catch (_) {}
+    }
+    final clean = decoded.replaceAll(r'\', '/');
     final lastSlash = clean.lastIndexOf('/');
     return lastSlash != -1 ? clean.substring(lastSlash + 1) : clean;
   }
@@ -872,6 +887,17 @@ class GalleryViewModel extends ChangeNotifier {
         // restored or externally changed files are not hidden by stale timers.
         _cancelDustFadeTimers();
         _files = newFiles;
+        _statDateCache.clear();
+        _statSizeCache.clear();
+        await _prefetchStatsAsync(_files);
+        if (_isDisposed || generation != _scanGeneration) return;
+        _applySort();
+      } else if ((_sortField == SortField.dateModified ||
+              _sortField == SortField.size) &&
+          !kIsWeb &&
+          _files.any((p) => !p.startsWith('content://'))) {
+        _statDateCache.clear();
+        _statSizeCache.clear();
         await _prefetchStatsAsync(_files);
         if (_isDisposed || generation != _scanGeneration) return;
         _applySort();

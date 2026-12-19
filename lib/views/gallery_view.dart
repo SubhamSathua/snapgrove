@@ -13,6 +13,7 @@ import '../core/system_ui_util.dart';
 import '../viewmodels/gallery_view_model.dart';
 import '../viewmodels/app_view_model.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/app_blur.dart';
 import '../theme/app_springs.dart';
 import '../theme/snap_symbols.dart';
@@ -776,11 +777,10 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text(
+                        Text(
                           'Grid Layout',
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 16,
+                          style: AppTypography.heading(
+                            fontSize: 17,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -788,10 +788,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         Text(
                           'Choose the number of columns',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'Playfair Display',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
+                          style: AppTypography.body(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w400,
                             color: sc.muted,
                           ),
                         ),
@@ -839,8 +838,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                   ),
                                   child: Text(
                                     '$opt',
-                                    style: TextStyle(
-                                      fontFamily: 'JetBrains Mono',
+                                    style: AppTypography.button(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 16,
                                       color: fgColor,
@@ -1005,12 +1003,11 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
+                        Text(
                           'Sort by',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 15,
+                          style: AppTypography.heading(
+                            fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -1022,9 +1019,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                               isActive: currentField == SortField.dateModified,
                               isFirst: true,
                               isLast: false,
-                              onTap: () {
+                              onTap: () async {
                                 setStateDialog(() {});
-                                _viewModel.setSort(SortField.dateModified, currentOrder);
+                                await _viewModel.setSort(SortField.dateModified, currentOrder);
                               },
                             ),
                             const SizedBox(height: 2),
@@ -1033,9 +1030,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                               isActive: currentField == SortField.name,
                               isFirst: false,
                               isLast: false,
-                              onTap: () {
+                              onTap: () async {
                                 setStateDialog(() {});
-                                _viewModel.setSort(SortField.name, currentOrder);
+                                await _viewModel.setSort(SortField.name, currentOrder);
                               },
                             ),
                             const SizedBox(height: 2),
@@ -1044,9 +1041,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                               isActive: currentField == SortField.size,
                               isFirst: false,
                               isLast: true,
-                              onTap: () {
+                              onTap: () async {
                                 setStateDialog(() {});
-                                _viewModel.setSort(SortField.size, currentOrder);
+                                await _viewModel.setSort(SortField.size, currentOrder);
                               },
                             ),
                           ],
@@ -1055,12 +1052,11 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           child: Divider(color: sc.border, height: 1),
                         ),
-                        const Text(
+                        Text(
                           'Order by',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 15,
+                          style: AppTypography.heading(
+                            fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -1072,9 +1068,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                               isActive: currentOrder == SortOrder.ascending,
                               isFirst: true,
                               isLast: false,
-                              onTap: () {
+                              onTap: () async {
                                 setStateDialog(() {});
-                                _viewModel.setSort(currentField, SortOrder.ascending);
+                                await _viewModel.setSort(currentField, SortOrder.ascending);
                               },
                             ),
                             const SizedBox(height: 2),
@@ -1083,9 +1079,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                               isActive: currentOrder == SortOrder.descending,
                               isFirst: false,
                               isLast: true,
-                              onTap: () {
+                              onTap: () async {
                                 setStateDialog(() {});
-                                _viewModel.setSort(currentField, SortOrder.descending);
+                                await _viewModel.setSort(currentField, SortOrder.descending);
                               },
                             ),
                           ],
@@ -1579,11 +1575,13 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     bool showTopTagsBar = true,
     double extraBottomPadding = 0,
   }) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final screenHeight = MediaQuery.sizeOf(context).height;
+    final double gridSpacing = (screenWidth < 600 && effectiveColumns >= 5) ? 3.0 : 6.0;
     final queueFolderName = _resolveQueueFolderName();
     final canMoveToQueue = _isQueueActionEnabled(queueFolderName);
     final queueTooltip = _getQueueActionTooltip(queueFolderName);
-    final itemWidth = (width - 20 - (effectiveColumns - 1) * 6) / effectiveColumns;
+    final itemWidth = (width - 20 - (effectiveColumns - 1) * gridSpacing) / effectiveColumns;
     final rowsNeeded = itemWidth > 0 ? ((screenHeight / itemWidth).ceil() + 1).clamp(4, 15) : 8;
     final skeletonCount = effectiveColumns * rowsNeeded;
 
@@ -1834,8 +1832,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                       folderName,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: 'JetBrains Mono',
+                                      style: AppTypography.heading(
                                         fontSize: 16.0,
                                         fontWeight: FontWeight.w700,
                                         color: isDark ? Colors.white : Colors.black,
@@ -1857,8 +1854,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                     folderName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: 'JetBrains Mono',
+                                    style: AppTypography.heading(
                                       fontSize: width < 380 ? 20.0 : (width < 600 ? 22.0 : 26.0),
                                       fontWeight: FontWeight.w700,
                                       height: 1.15,
@@ -1882,8 +1878,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
             sliver: SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: effectiveColumns,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
+                mainAxisSpacing: gridSpacing,
+                crossAxisSpacing: gridSpacing,
                 childAspectRatio: 1.0,
               ),
               delegate: SliverChildBuilderDelegate(
@@ -1931,8 +1927,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
             sliver: SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: effectiveColumns,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
+                mainAxisSpacing: gridSpacing,
+                crossAxisSpacing: gridSpacing,
                 childAspectRatio: 1.0,
               ),
               delegate: SliverChildBuilderDelegate(
@@ -2035,7 +2031,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    "That's all",
+                    'All caught up',
                     style: TextStyle(
                       fontFamily: 'JetBrains Mono',
                       fontSize: 12,
@@ -2145,6 +2141,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       context,
       rootNode: tree,
       currentSelectedTags: currentTags,
+      showRootOption: false,
     );
     if (chosenRelPath != null && mounted) {
       await _moveSelectedToFolder(chosenRelPath, skipSubfolderPrompt: true);
@@ -2172,6 +2169,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
           currentFolderName: folderName,
           currentSelectedTags: currentTags,
           scopeToCurrentFolder: true,
+          showRootOption: false,
           anchorPosition: anchorPosition,
         );
         if (chosenRelPath == null) return;
@@ -2379,6 +2377,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       currentFolderName: folder,
       currentSelectedTags: currentTags,
       scopeToCurrentFolder: true,
+      showRootOption: false,
       anchorPosition: position,
     );
     if (chosenRelPath == null || !mounted) return;
@@ -2612,6 +2611,7 @@ class _GroupedOptionTile extends StatefulWidget {
 
 class _GroupedOptionTileState extends State<_GroupedOptionTile> {
   bool _isHovered = false;
+  bool _isFocused = false;
 
   @override
   Widget build(BuildContext context) {
@@ -2648,11 +2648,11 @@ class _GroupedOptionTileState extends State<_GroupedOptionTile> {
 
     final Color bgColor = widget.isActive
         ? activeBg
-        : (_isHovered ? hoverBg : normalBg);
+        : ((_isHovered || _isFocused) ? hoverBg : normalBg);
 
     final Color fgColor = widget.isActive
         ? (isDark ? Colors.black : Colors.white)
-        : (widget.isActive || _isHovered ? (isDark ? Colors.white : Colors.black) : sc.muted);
+        : (widget.isActive || _isHovered || _isFocused ? (isDark ? Colors.white : Colors.black) : sc.muted);
 
     final Color ripple = widget.isActive
         ? (isDark ? Colors.black.withValues(alpha: 0.2) : Colors.white.withValues(alpha: 0.2))
@@ -2682,9 +2682,11 @@ class _GroupedOptionTileState extends State<_GroupedOptionTile> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: widget.onTap,
+            onFocusChange: (focused) => setState(() => _isFocused = focused),
             splashColor: ripple,
             highlightColor: ripple.withValues(alpha: 0.15),
             hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
               child: Row(
@@ -2692,10 +2694,9 @@ class _GroupedOptionTileState extends State<_GroupedOptionTile> {
                 children: [
                   Text(
                     widget.label,
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontWeight: widget.isActive ? FontWeight.w700 : FontWeight.w500,
-                      fontSize: 13,
+                    style: AppTypography.body(
+                      fontWeight: FontWeight.w400,
+                      fontSize: 13.5,
                       color: fgColor,
                     ),
                   ),
@@ -4581,11 +4582,10 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
+                      Text(
                         'Create New Folder',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
+                        style: AppTypography.heading(
+                          fontSize: 17,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -4596,10 +4596,11 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
                         textCapitalization: TextCapitalization.sentences,
                         decoration: InputDecoration(
                           hintText: 'Folder name',
-                          hintStyle: TextStyle(
-                              fontFamily: 'Playfair Display',
-                              fontWeight: FontWeight.w500,
-                              color: sc.muted),
+                          hintStyle: AppTypography.body(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w400,
+                            color: sc.muted,
+                          ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: BorderSide(color: sc.border),
@@ -4609,9 +4610,9 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
                             borderSide: BorderSide(color: sc.accent),
                           ),
                         ),
-                        style: const TextStyle(
-                          fontFamily: 'Playfair Display',
-                          fontWeight: FontWeight.w500,
+                        style: AppTypography.body(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
                         ),
                         onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
                       ),
@@ -4620,8 +4621,30 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
                         children: [
                           Expanded(
                             child: TextButton(
+                              style: ButtonStyle(
+                                shape: WidgetStatePropertyAll(
+                                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                                overlayColor: WidgetStateProperty.resolveWith((states) {
+                                  if (states.contains(WidgetState.pressed)) {
+                                    return sc.rippleColor.withValues(alpha: 0.18);
+                                  }
+                                  if (states.contains(WidgetState.hovered) ||
+                                      states.contains(WidgetState.focused)) {
+                                    return sc.surfaceMuted.withValues(alpha: 0.85);
+                                  }
+                                  return null;
+                                }),
+                              ),
                               onPressed: () => Navigator.of(context).pop(),
-                              child: Text('Cancel', style: TextStyle(color: sc.muted)),
+                              child: Text(
+                                'Cancel',
+                                style: AppTypography.button(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: sc.muted,
+                                ),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -4632,12 +4655,23 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
                                 foregroundColor: Colors.black,
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ).copyWith(
+                                overlayColor: WidgetStateProperty.resolveWith((states) {
+                                  if (states.contains(WidgetState.pressed)) {
+                                    return Colors.black.withValues(alpha: 0.16);
+                                  }
+                                  if (states.contains(WidgetState.hovered) ||
+                                      states.contains(WidgetState.focused)) {
+                                    return Colors.black.withValues(alpha: 0.08);
+                                  }
+                                  return null;
+                                }),
                               ),
                               onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-                              child: const Text(
+                              child: Text(
                                 'Create',
-                                style: TextStyle(
-                                  fontFamily: 'JetBrains Mono',
+                                style: AppTypography.button(
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),

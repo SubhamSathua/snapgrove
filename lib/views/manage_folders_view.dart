@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../core/locator.dart';
 import '../core/queue_utils.dart';
 import '../core/system_ui_util.dart';
 import '../models/folder_node.dart';
+import '../models/move_transaction.dart';
 import '../services/feedback_service.dart';
 import '../services/file_service.dart';
 import '../services/settings_service.dart';
@@ -21,6 +23,7 @@ import '../theme/snap_symbols.dart';
 import 'widgets/delete_confirmation_sheet.dart';
 import 'widgets/esc_back_scope.dart';
 import 'widgets/folder_tree_picker_modal.dart';
+import 'widgets/gallery_scroll_overlay.dart';
 import 'image_preview_view.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -54,6 +57,11 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   bool _isMerging = false;
   String? _mergeStatus;
   bool _hasPendingMergeUndo = false;
+  bool _isMoving = false;
+  bool _isRestoringMove = false;
+  int _moveProgressCurrent = 0;
+  int _moveProgressTotal = 0;
+  String? _moveTargetFolderName;
   int _navigationGeneration = 0;
   FolderNode? _rootTree;
   bool _isRootHidden = false;
@@ -175,12 +183,9 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   }
 
   void _navigateBack() {
-    if (_isMerging) return;
+    if (_isMerging || _isMoving) return;
     if (_isSelectionMode) {
-      setState(() {
-        _isSelectionMode = false;
-        _selectedImagePaths.clear();
-      });
+      unawaited(_confirmExitSelectionMode(context));
       return;
     }
 
@@ -191,6 +196,150 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     } else {
       _dismissPendingMergeUndo();
       Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _confirmExitSelectionMode(BuildContext context) async {
+    if (_selectedImagePaths.isEmpty) {
+      setState(() {
+        _isSelectionMode = false;
+        _selectedImagePaths.clear();
+      });
+      return;
+    }
+
+    final sc = context.snapgroveColors;
+    final result = await showGeneralDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: 0.5),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (ctx, anim1, anim2) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        return Center(
+          child: Material(
+            color: Colors.transparent,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: BackdropFilter(
+                filter: AppBlur.filter(sigmaX: 20, sigmaY: 20)!,
+                child: Container(
+                  width: 320,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppBlur.getBackgroundColor(
+                      (isDark ? const Color(0xFF0A0A0B) : Colors.white)
+                          .withValues(alpha: 0.88),
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0x22FFFFFF)
+                          : const Color(0x18000000),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        blurRadius: 30,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Discard selection?',
+                        style: AppTypography.heading(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? Colors.white : Colors.black,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Your current selection of ${_selectedImagePaths.length} item(s) will be lost.',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.body(
+                          fontSize: 13.5,
+                          color: sc.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: sc.accent,
+                                foregroundColor: Colors.black,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                              onPressed: () => Navigator.of(ctx).pop(false),
+                              child: Text(
+                                'Stay',
+                                style: AppTypography.button(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.black,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                foregroundColor: sc.muted,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                              onPressed: () => Navigator.of(ctx).pop(true),
+                              child: Text(
+                                'Discard',
+                                style: AppTypography.button(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: sc.muted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (ctx, anim1, anim2, child) {
+        return FadeTransition(
+          opacity: anim1,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.92, end: 1.0).animate(anim1),
+            child: child,
+          ),
+        );
+      },
+    );
+
+    if (result == true && mounted) {
+      setState(() {
+        _isSelectionMode = false;
+        _selectedImagePaths.clear();
+      });
     }
   }
 
@@ -276,7 +425,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                   borderRadius: BorderRadius.circular(12),
                   sigmaX: 20,
                   sigmaY: 20,
-                  solidColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                  solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
                   blurOpacity: 0.86,
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: BoxDecoration(
@@ -672,7 +821,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                   padding: const EdgeInsets.all(22),
                   decoration: BoxDecoration(
                     color: AppBlur.getBackgroundColor(
-                      (isDark ? const Color(0xFF1E1E1E) : Colors.white)
+                      (isDark ? const Color(0xFF0A0A0B) : Colors.white)
                           .withValues(alpha: 0.88),
                     ),
                     borderRadius: BorderRadius.circular(14),
@@ -1065,7 +1214,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   // ── Move images ────────────────────────────────────────────────────────────
 
   Future<void> _moveSelectedImages() async {
-    if (_selectedImagePaths.isEmpty) return;
+    if (_selectedImagePaths.isEmpty || _isMoving) return;
 
     final targetRelPath = await FolderTreePickerModal.show(
       context,
@@ -1079,36 +1228,236 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
     if (targetRelPath != null && mounted) {
       final selectedList = _selectedImagePaths.toList();
-      final result = await _fileService.moveFilesToFolder(
-        widget.rootPath,
-        targetRelPath,
-        selectedList,
-      );
+      final displayTarget = (targetRelPath == 'ROOT' || targetRelPath.isEmpty)
+          ? 'ROOT'
+          : displayFolderName(targetRelPath.split('/').last);
 
-      if (!mounted) return;
-      if (result.isSuccess) {
-        if (locator.isRegistered<FeedbackService>()) {
-          unawaited(locator<FeedbackService>().onMoveComplete());
+      setState(() {
+        _isMoving = true;
+        _isRestoringMove = false;
+        _moveProgressCurrent = 0;
+        _moveProgressTotal = selectedList.length;
+        _moveTargetFolderName = displayTarget;
+      });
+
+      try {
+        final result = await _fileService.moveFilesToFolder(
+          widget.rootPath,
+          targetRelPath,
+          selectedList,
+        );
+
+        if (!mounted) return;
+        final records = result.succeededRecords;
+        final movedCount = result.totalMoved;
+
+        if (movedCount > 0) {
+          setState(() {
+            _moveProgressCurrent = movedCount;
+          });
+          if (locator.isRegistered<FeedbackService>()) {
+            unawaited(locator<FeedbackService>().onMoveComplete());
+          }
+          if (result.isSuccess) {
+            _selectedImagePaths.clear();
+            _isSelectionMode = false;
+          } else {
+            final succeededKeys =
+                records.map((r) => r.originalSource).toSet();
+            _selectedImagePaths.removeWhere((p) => succeededKeys.contains(p));
+            if (_selectedImagePaths.isEmpty) {
+              _isSelectionMode = false;
+            }
+          }
+
+          await _loadTreeAndCurrentLevel();
+          if (!mounted) return;
+
+          final msgText = result.isPartial
+              ? 'Moved $movedCount ${movedCount == 1 ? "image" : "images"} to $displayTarget (${result.totalFailed} failed)'
+              : 'Moved $movedCount ${movedCount == 1 ? "image" : "images"} to $displayTarget';
+          _notificationService.showSnackBar(
+            msgText,
+            richMessage: NotificationService.buildBoldUnderlinedSpan(
+              'Moved $movedCount ${movedCount == 1 ? "image" : "images"} to ',
+              displayTarget,
+              suffix: result.isPartial ? ' (${result.totalFailed} failed)' : '',
+            ),
+            actionLabel: 'Undo',
+            onAction: () => _undoLastMove(selectedList, targetRelPath, records),
+            duration: const Duration(seconds: 6),
+          );
+        } else {
+          _notificationService.showSnackBar('Failed to move images',
+              isError: true);
         }
-        _notificationService.showSnackBar(
-            'Moved ${selectedList.length} image(s) to $targetRelPath');
-        _selectedImagePaths.clear();
-        _isSelectionMode = false;
-        await _loadTreeAndCurrentLevel();
-      } else if (result.isPartial) {
-        if (locator.isRegistered<FeedbackService>()) {
-          unawaited(locator<FeedbackService>().onMoveComplete());
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isMoving = false;
+            _isRestoringMove = false;
+            _moveProgressCurrent = 0;
+            _moveProgressTotal = 0;
+            _moveTargetFolderName = null;
+          });
         }
-        _notificationService.showSnackBar(
-            'Moved ${result.totalMoved} image(s) (${result.totalFailed} failed)');
-        final succeededKeys = result.succeededRecords.map((r) => r.originalSource).toSet();
-        _selectedImagePaths.removeWhere((p) => succeededKeys.contains(p));
-        await _loadTreeAndCurrentLevel();
-      } else {
-        _notificationService.showSnackBar('Failed to move images',
-            isError: true);
       }
     }
+  }
+
+  Future<void> _undoLastMove(
+    List<String> filesToRestore,
+    String targetRelPath,
+    List<MoveRecord> records,
+  ) async {
+    if (!mounted || records.isEmpty) return;
+    final displayTarget = (targetRelPath == 'ROOT' || targetRelPath.isEmpty)
+        ? 'ROOT'
+        : displayFolderName(targetRelPath.split('/').last);
+    final movedCount = records.length;
+
+    setState(() {
+      _isMoving = true;
+      _isRestoringMove = true;
+      _moveProgressCurrent = 0;
+      _moveProgressTotal = movedCount;
+      _moveTargetFolderName = displayTarget;
+    });
+
+    try {
+      final undoSuccess = await _fileService.undoMoveFiles(
+        widget.rootPath,
+        targetRelPath,
+        filesToRestore,
+        records: records,
+      );
+      if (!mounted) return;
+      if (undoSuccess) {
+        setState(() {
+          _moveProgressCurrent = movedCount;
+        });
+        await _loadTreeAndCurrentLevel();
+        if (!mounted) return;
+        _notificationService.showSnackBar(
+          'Restored $movedCount ${movedCount == 1 ? "image" : "images"} from $displayTarget',
+          richMessage: NotificationService.buildBoldUnderlinedSpan(
+            'Restored $movedCount ${movedCount == 1 ? "image" : "images"} from ',
+            displayTarget,
+          ),
+        );
+      } else {
+        _notificationService.showSnackBar(
+          'Failed to undo move',
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isMoving = false;
+          _isRestoringMove = false;
+          _moveProgressCurrent = 0;
+          _moveProgressTotal = 0;
+          _moveTargetFolderName = null;
+        });
+      }
+    }
+  }
+
+  Widget _buildMovingProgressFloatingCard(SnapgroveColors sc, bool isDark) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final targetName = _moveTargetFolderName ?? 'folder';
+    final statusText = _isRestoringMove
+        ? 'Restoring $_moveProgressTotal ${_moveProgressTotal == 1 ? "file" : "files"} from $targetName...'
+        : 'Moving $_moveProgressTotal ${_moveProgressTotal == 1 ? "file" : "files"} to $targetName...';
+    final double? progressValue =
+        (_moveProgressTotal > 0 && _moveProgressCurrent > 0)
+            ? (_moveProgressCurrent / _moveProgressTotal).clamp(0.0, 1.0)
+            : null;
+
+    return Positioned(
+      bottom: 24 + bottomInset,
+      left: 16,
+      right: 16,
+      child: Center(
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 380),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: (isDark ? const Color(0xFF0A0A0B) : Colors.white)
+                  .withValues(alpha: 0.95),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: sc.accent.withValues(alpha: 0.4),
+                width: 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.3),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(sc.accent),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        statusText,
+                        style: const TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (_moveProgressTotal > 0) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '$_moveProgressCurrent/$_moveProgressTotal',
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: sc.muted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    minHeight: 4,
+                    value: progressValue,
+                    backgroundColor: sc.accent.withValues(alpha: 0.15),
+                    valueColor: AlwaysStoppedAnimation<Color>(sc.accent),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
@@ -1134,6 +1483,11 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final width = MediaQuery.of(context).size.width;
+    final topPadding = MediaQuery.paddingOf(context).top;
+    const double headerBarHeight = 60.0;
+    const double breadcrumbHeight = 40.0;
+    final double stickyHeaderHeight =
+        topPadding + headerBarHeight + breadcrumbHeight;
     final isAndroid =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final isDesktop = !isAndroid && width >= 720;
@@ -1144,387 +1498,772 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     if (locator.isRegistered<SettingsService>()) {
       locator<SettingsService>().sortFolderNodes(childFolders);
     }
+    final hasAnyItems =
+        childFolders.isNotEmpty || (!isRoot && _currentImages.isNotEmpty);
+
+    final overlayStyle = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness:
+          isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+    );
 
     return EscBackScope(
       onBack: _navigateBack,
       child: PopScope(
-      canPop: !_isMerging && !_isSelectionMode && _navigationStack.length <= 1,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        _navigateBack();
-      },
-      child: AbsorbPointer(
-        absorbing: _isMerging,
-        child: Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        appBar: PreferredSize(
-          preferredSize: const Size.fromHeight(60),
-          child: AppBar(
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            elevation: 0,
-            shape: Border(bottom: BorderSide(color: sc.hairline)),
-            leading: Center(
-              child: Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: sc.iconBg,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: sc.iconBorder),
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: _navigateBack,
-                    splashColor: sc.rippleColor,
-                    child: Center(
-                      child: Icon(
-                        SnapSymbols.arrow_back_ios_new,
-                        size: 16,
-                        color: isDark ? const Color(0xFFD4D4D8) : Colors.black,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            title: Text(
-              _isSelectionMode
-                  ? '${_selectedImagePaths.length} selected'
-                  : (isRoot
-                      ? 'Manage Folders'
-                      : displayFolderName(_currentRelPath.split('/').last)),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.heading(
-                fontSize: 21,
-                fontWeight: FontWeight.w700,
-                color: isDark ? Colors.white : Colors.black,
-                height: 1.1,
-              ),
-            ),
-            actions: _buildAppBarActions(
-                context, sc, isDark, isDesktop, isAndroid, currentNode, width),
-          ),
-        ),
-        body: Stack(
-          children: [
-            _isLoading
-                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-                : CustomScrollView(
-                key: ValueKey<String>('manage_scroll_$_currentRelPath'),
-                controller: _scrollController,
-                slivers: [
-                  // ── Breadcrumbs ──────────────────────────────────────────
-                  SliverToBoxAdapter(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 9),
-                      decoration: BoxDecoration(
-                        color: sc.surfaceSubtle,
-                        border: Border(
-                          bottom: BorderSide(color: sc.hairline),
-                        ),
-                      ),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            InkWell(
-                              onTap: () {
-                                if (_navigationStack.length > 1) {
-                                  _switchFolderLevel(() {
-                                    _navigationStack.removeRange(
-                                        1, _navigationStack.length);
-                                  });
-                                }
-                              },
-                              child: Row(
-                                children: [
-                                  Icon(SnapSymbols.home_outlined,
-                                      size: 16, color: sc.accent),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    widget.rootTitle.isNotEmpty
-                                        ? widget.rootTitle
-                                        : 'ROOT',
-                                    style: TextStyle(
-                                      fontFamily: 'JetBrains Mono',
-                                      fontSize: 12,
-                                      fontWeight: isRoot
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: isRoot ? sc.accent : sc.muted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (!isRoot) ...[
-                              const SizedBox(width: 6),
-                              Icon(SnapSymbols.chevron_right,
-                                  size: 16, color: sc.muted),
-                              const SizedBox(width: 6),
-                              Text(
-                                _currentRelPath
-                                    .split('/')
-                                    .where((s) => s.isNotEmpty)
-                                    .map(displayFolderName)
-                                    .join(' > '),
-                                style: TextStyle(
-                                  fontFamily: 'JetBrains Mono',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: sc.accent,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // ── Root compact callout (only at root level) ───────────
-                  if (isRoot && currentNode != null)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 10, bottom: 4),
-                        child: _buildRootCard(
-                            context, sc, isDark, currentNode, width),
-                      ),
-                    ),
-
-                  // ── Sticky subfolders section header with blur ───────────
-                  if (childFolders.isNotEmpty)
-                    SliverPersistentHeader(
-                      pinned: true,
-                      delegate: _StickyFolderHeaderDelegate(
-                        title: isRoot ? 'FOLDERS' : 'SUBFOLDERS',
-                        folderCount: childFolders.length,
-                        isGridView: _isGridView,
-                        onToggleView: () =>
-                            setState(() => _isGridView = !_isGridView),
-                        isRoot: isRoot,
-                        isRootHidden: _isRootHidden,
-                        rootItemCount: _rootTree?.totalImageCount ?? 0,
-                        rootFolderCount: _rootTree?.children.length ?? 0,
-                        sc: sc,
-                        isDark: isDark,
-                      ),
-                    ),
-
-                  // ── Folder list / grid ──────────────────────────────────
-                  if (childFolders.isNotEmpty)
-                    _isGridView
-                        ? _buildFolderGrid(context, sc, isDark, childFolders,
-                            isAndroid, width)
-                        : _buildFolderList(
-                            context, sc, isDark, childFolders, isAndroid),
-
-                  // ── Images section ──────────────────────────────────────
-                  if (!isRoot) ...[
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'IMAGES IN THIS FOLDER (${_currentImages.length})',
-                              style: TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: sc.muted,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                            if (_currentImages.isNotEmpty && !_isSelectionMode)
-                              InkWell(
-                                onTap: () {
-                                  setState(() {
-                                    _isSelectionMode = true;
-                                  });
-                                },
-                                child: Text(
-                                  'Select',
-                                  style: TextStyle(
-                                    fontFamily: 'JetBrains Mono',
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: sc.accent,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (_isNavigatingFolder)
-                      const SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: 32),
-                          child: Center(
+        canPop: !_isMerging &&
+            !_isMoving &&
+            !_isSelectionMode &&
+            _navigationStack.length <= 1,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          _navigateBack();
+        },
+        child: AbsorbPointer(
+          absorbing: _isMerging,
+          child: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: overlayStyle,
+            child: Scaffold(
+              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+              body: Stack(
+                children: [
+                  _isLoading
+                      ? Padding(
+                          padding: EdgeInsets.only(top: stickyHeaderHeight),
+                          child: const Center(
                             child: CircularProgressIndicator(strokeWidth: 2),
                           ),
-                        ),
-                      )
-                    else if (_currentImages.isEmpty)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Center(
-                            child: Text(
-                              'No images directly in this folder',
-                              style: TextStyle(
-                                  fontFamily: 'JetBrains Mono',
-                                  fontSize: 13,
-                                  color: sc.muted),
+                        )
+                      : CustomScrollView(
+                          key: ValueKey<String>(
+                              'manage_scroll_$_currentRelPath'),
+                          controller: _scrollController,
+                          slivers: [
+                            SliverToBoxAdapter(
+                              child: SizedBox(height: stickyHeaderHeight),
                             ),
-                          ),
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 4),
-                        sliver: SliverGrid(
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 160,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
-                            childAspectRatio: 0.85,
-                          ),
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) =>
-                                _buildImageTile(context, sc, index),
-                            childCount: _currentImages.length,
-                          ),
-                        ),
-                      ),
-                  ],
 
-                  const SliverToBoxAdapter(child: SizedBox(height: 80)),
-                ],
-              ),
-            if (_isMerging)
-              Positioned(
-                bottom: 24 + MediaQuery.paddingOf(context).bottom,
-                left: 16,
-                right: 16,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: AppBlur(
-                      borderRadius: BorderRadius.circular(14),
-                      solidColor:
-                          isDark ? const Color(0xFF0A0A0A) : Colors.white,
-                      blurOpacity: 0.90,
-                      sigmaX: 20,
-                      sigmaY: 20,
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: isDark
-                              ? const Color(0xFF222222)
-                              : const Color(0xFFE4E4E7),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.28),
-                            blurRadius: 20,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Color(0xFFFF1E6E),
+                            // ── Root compact callout (only at root level) ────
+                            if (isRoot && currentNode != null)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.only(top: 10, bottom: 4),
+                                  child: _buildRootCard(
+                                      context, sc, isDark, currentNode, width),
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  _mergeStatus ?? 'Merging folders...',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: 'JetBrains Mono',
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
+
+                            // ── Folders / Subfolders section ─────────────────
+                            if (childFolders.isNotEmpty && isRoot) ...[
+                              SliverToBoxAdapter(
+                                child: _buildFolderSectionHeader(
+                                  title: 'FOLDERS',
+                                  folderCount: childFolders.length,
+                                  isRoot: true,
+                                  sc: sc,
+                                ),
+                              ),
+                              _isGridView
+                                  ? _buildFolderGrid(context, sc, isDark,
+                                      childFolders, isAndroid, width)
+                                  : _buildFolderList(context, sc, isDark,
+                                      childFolders, isAndroid),
+                            ] else if (childFolders.isNotEmpty && !isRoot)
+                              SliverToBoxAdapter(
+                                child: AnimatedSize(
+                                  duration: const Duration(milliseconds: 240),
+                                  curve: Curves.easeInOut,
+                                  alignment: Alignment.topCenter,
+                                  child: AnimatedOpacity(
+                                    duration: const Duration(milliseconds: 180),
+                                    opacity: _isSelectionMode ? 0.0 : 1.0,
+                                    child: _isSelectionMode
+                                        ? const SizedBox.shrink()
+                                        : Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              _buildFolderSectionHeader(
+                                                title: 'SUBFOLDERS',
+                                                folderCount:
+                                                    childFolders.length,
+                                                isRoot: false,
+                                                sc: sc,
+                                              ),
+                                              _isGridView
+                                                  ? _buildFolderGridBox(
+                                                      context,
+                                                      sc,
+                                                      isDark,
+                                                      childFolders,
+                                                      isAndroid,
+                                                      width,
+                                                    )
+                                                  : _buildFolderListBox(
+                                                      context,
+                                                      sc,
+                                                      isDark,
+                                                      childFolders,
+                                                      isAndroid,
+                                                    ),
+                                            ],
+                                          ),
                                   ),
                                 ),
                               ),
+
+                            // ── Images section ───────────────────────────────
+                            if (!isRoot) ...[
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(16, 18, 16, 8),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        'IMAGES IN THIS FOLDER (${_currentImages.length})',
+                                        style: TextStyle(
+                                          fontFamily: 'JetBrains Mono',
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: sc.muted,
+                                          letterSpacing: 0.8,
+                                        ),
+                                      ),
+                                      if (_currentImages.isNotEmpty &&
+                                          !_isSelectionMode)
+                                        InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          onTap: () {
+                                            setState(() {
+                                              _isSelectionMode = true;
+                                            });
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 3),
+                                            child: Text(
+                                              'Select',
+                                              style: TextStyle(
+                                                fontFamily: 'JetBrains Mono',
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: sc.accent,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (_isNavigatingFolder)
+                                const SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 32),
+                                    child: Center(
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    ),
+                                  ),
+                                )
+                              else if (_currentImages.isEmpty)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(32),
+                                    child: Center(
+                                      child: Text(
+                                        'No images directly in this folder',
+                                        style: TextStyle(
+                                            fontFamily: 'JetBrains Mono',
+                                            fontSize: 13,
+                                            color: sc.muted),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                SliverPadding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 4),
+                                  sliver: SliverGrid(
+                                    gridDelegate:
+                                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                                      maxCrossAxisExtent: 160,
+                                      crossAxisSpacing: 8,
+                                      mainAxisSpacing: 8,
+                                      childAspectRatio: 0.85,
+                                    ),
+                                    delegate: SliverChildBuilderDelegate(
+                                      (context, index) =>
+                                          _buildImageTile(context, sc, index),
+                                      childCount: _currentImages.length,
+                                    ),
+                                  ),
+                                ),
                             ],
-                          ),
-                          const SizedBox(height: 10),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(999),
-                            child: const LinearProgressIndicator(
-                              minHeight: 4,
-                              color: Color(0xFFFF1E6E),
-                              backgroundColor: Color(0x22FF1E6E),
+
+                            if (!_isLoading && hasAnyItems)
+                              SliverToBoxAdapter(
+                                child: _buildManageFooter(
+                                  context,
+                                  sc,
+                                  isDark,
+                                  isRoot
+                                      ? childFolders.length
+                                      : (childFolders.length +
+                                          _currentImages.length),
+                                ),
+                              )
+                            else
+                              const SliverToBoxAdapter(
+                                  child: SizedBox(height: 80)),
+                          ],
+                        ),
+
+                  // ── Sticky blurred Top Header + Breadcrumb ─────────────────
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: _buildStickyTopHeaderAndBreadcrumb(
+                      context: context,
+                      sc: sc,
+                      isDark: isDark,
+                      isDesktop: isDesktop,
+                      isAndroid: isAndroid,
+                      currentNode: currentNode,
+                      width: width,
+                      topPadding: topPadding,
+                      isRoot: isRoot,
+                    ),
+                  ),
+
+                  if (!_isLoading) ...[
+                    AndroidFastDragScrollbar(
+                      controller: _scrollController,
+                      topPadding: stickyHeaderHeight,
+                      bottomPadding: MediaQuery.paddingOf(context).bottom,
+                    ),
+                    DirectionalJumpButton(
+                      controller: _scrollController,
+                      bottomOffset: MediaQuery.paddingOf(context).bottom + 18,
+                      rightOffset: isAndroid ? 26 : 18,
+                    ),
+                  ],
+
+                  if (_isMerging)
+                    Positioned(
+                      bottom: 24 + MediaQuery.paddingOf(context).bottom,
+                      left: 16,
+                      right: 16,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: AppBlur(
+                            borderRadius: BorderRadius.circular(14),
+                            solidColor:
+                                isDark ? const Color(0xFF0A0A0A) : Colors.white,
+                            blurOpacity: 0.90,
+                            sigmaX: 20,
+                            sigmaY: 20,
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFF222222)
+                                    : const Color(0xFFE4E4E7),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.28),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Color(0xFFFF1E6E),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        _mergeStatus ?? 'Merging folders...',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontFamily: 'JetBrains Mono',
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: const LinearProgressIndicator(
+                                    minHeight: 4,
+                                    color: Color(0xFFFF1E6E),
+                                    backgroundColor: Color(0x22FF1E6E),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+
+                  if (_isMoving) _buildMovingProgressFloatingCard(sc, isDark),
+                ],
+              ),
+              bottomNavigationBar: (_isSelectionMode && !isDesktop)
+                  ? Container(
+                      padding: EdgeInsets.fromLTRB(
+                          16, 12, 16, 12 + MediaQuery.paddingOf(context).bottom),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+                        border: Border(top: BorderSide(color: sc.border)),
+                      ),
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFE11D48),
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor:
+                              const Color(0xFFE11D48).withValues(alpha: 0.5),
+                          disabledForegroundColor: Colors.white70,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                        onPressed: _selectedImagePaths.isNotEmpty && !_isMoving
+                            ? _moveSelectedImages
+                            : null,
+                        icon: const Icon(SnapSymbols.drive_file_move_outlined,
+                            size: 20),
+                        label: Text(
+                          'Move (${_selectedImagePaths.length}) to Folder',
+                          style: const TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _navigateToBreadcrumbRelPath(String targetRelPath) {
+    if (targetRelPath == _currentRelPath) return;
+    if (targetRelPath.isEmpty) {
+      if (_navigationStack.length > 1) {
+        _switchFolderLevel(() {
+          _navigationStack.removeRange(1, _navigationStack.length);
+        });
+      }
+      return;
+    }
+    final segments =
+        targetRelPath.split('/').where((s) => s.isNotEmpty).toList();
+    _switchFolderLevel(() {
+      _navigationStack
+        ..clear()
+        ..add('');
+      for (int i = 0; i < segments.length; i++) {
+        _navigationStack.add(segments.sublist(0, i + 1).join('/'));
+      }
+    });
+  }
+
+  Widget _buildStickyTopHeaderAndBreadcrumb({
+    required BuildContext context,
+    required SnapgroveColors sc,
+    required bool isDark,
+    required bool isDesktop,
+    required bool isAndroid,
+    required FolderNode? currentNode,
+    required double width,
+    required double topPadding,
+    required bool isRoot,
+  }) {
+    final bgColor = AppBlur.getBackgroundColor(
+      (isDark ? const Color(0xFF000000) : Colors.white)
+          .withValues(alpha: 0.85),
+      Theme.of(context).scaffoldBackgroundColor,
+    );
+
+    return ClipRect(
+      child: BackdropFilter(
+        filter: AppBlur.filter(sigmaX: 16, sigmaY: 16)!,
+        child: Container(
+          color: bgColor,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(height: topPadding),
+              Container(
+                height: 60,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: sc.hairline)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: sc.iconBg,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: sc.iconBorder),
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: _navigateBack,
+                          splashColor: sc.rippleColor,
+                          child: Center(
+                            child: Icon(
+                              SnapSymbols.arrow_back_ios_new,
+                              size: 16,
+                              color: isDark
+                                  ? const Color(0xFFD4D4D8)
+                                  : Colors.black,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        _isSelectionMode
+                            ? '${_selectedImagePaths.length} selected'
+                            : (isRoot
+                                ? 'Manage Folders'
+                                : displayFolderName(
+                                    _currentRelPath.split('/').last)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.heading(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? Colors.white : Colors.black,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                    ..._buildAppBarActions(context, sc, isDark, isDesktop,
+                        isAndroid, currentNode, width),
+                  ],
                 ),
               ),
-          ],
+              _buildBreadcrumbBar(context, sc, isDark, isRoot),
+            ],
+          ),
         ),
-        bottomNavigationBar: (_isSelectionMode && !isDesktop)
-            ? Container(
-                padding: EdgeInsets.fromLTRB(
-                    16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-                  border: Border(top: BorderSide(color: sc.border)),
+      ),
+    );
+  }
+
+  Widget _buildBreadcrumbBar(
+    BuildContext context,
+    SnapgroveColors sc,
+    bool isDark,
+    bool isRoot,
+  ) {
+    final segments = isRoot
+        ? const <String>[]
+        : _currentRelPath.split('/').where((s) => s.isNotEmpty).toList();
+
+    Widget buildCapsule({
+      required VoidCallback? onTap,
+      required Widget child,
+      bool isActive = false,
+    }) {
+      return Material(
+        color: isActive
+            ? sc.accent.withValues(alpha: 0.12)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          hoverColor: sc.menuHover,
+          focusColor: sc.accent.withValues(alpha: 0.16),
+          splashColor: sc.rippleColor,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: child,
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: 40,
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.02)
+            : Colors.black.withValues(alpha: 0.02),
+        border: Border(
+          bottom: BorderSide(color: sc.hairline),
+        ),
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              buildCapsule(
+                isActive: isRoot,
+                onTap: () => _navigateToBreadcrumbRelPath(''),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(SnapSymbols.home_outlined, size: 15, color: sc.accent),
+                    const SizedBox(width: 5),
+                    Text(
+                      widget.rootTitle.isNotEmpty ? widget.rootTitle : 'ROOT',
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 12,
+                        fontWeight: isRoot ? FontWeight.w700 : FontWeight.w500,
+                        color: isRoot ? sc.accent : sc.muted,
+                      ),
+                    ),
+                  ],
                 ),
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFE11D48),
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor:
-                        const Color(0xFFE11D48).withValues(alpha: 0.5),
-                    disabledForegroundColor: Colors.white70,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
-                  onPressed: _selectedImagePaths.isNotEmpty
-                      ? _moveSelectedImages
+              ),
+              for (int i = 0; i < segments.length; i++) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Icon(SnapSymbols.chevron_right,
+                      size: 15, color: sc.muted),
+                ),
+                buildCapsule(
+                  isActive: i == segments.length - 1,
+                  onTap: i < segments.length - 1
+                      ? () => _navigateToBreadcrumbRelPath(
+                            segments.sublist(0, i + 1).join('/'),
+                          )
                       : null,
-                  icon: const Icon(SnapSymbols.drive_file_move_outlined, size: 20),
-                  label: Text(
-                    'Move (${_selectedImagePaths.length}) to Folder',
-                    style: const TextStyle(
+                  child: Text(
+                    displayFolderName(segments[i]),
+                    style: TextStyle(
                       fontFamily: 'JetBrains Mono',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
+                      fontSize: 12,
+                      fontWeight: i == segments.length - 1
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: i == segments.length - 1 ? sc.accent : sc.muted,
                     ),
                   ),
                 ),
-              )
-            : null,
+              ],
+            ],
+          ),
+        ),
       ),
+    );
+  }
+
+  Widget _buildManageFooter(
+    BuildContext context,
+    SnapgroveColors sc,
+    bool isDark,
+    int itemCount,
+  ) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 28, 16, 75.0 + bottomInset),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0x1AFFFFFF)
+                    : const Color(0x0F000000),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0x18FFFFFF)
+                      : const Color(0x12000000),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    SnapSymbols.check,
+                    size: 14,
+                    color: sc.muted,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'All caught up',
+                    style: TextStyle(
+                      fontFamily: 'JetBrains Mono',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: sc.muted,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '$itemCount ${itemCount == 1 ? 'item' : 'items'}',
+              style: TextStyle(
+                fontFamily: 'JetBrains Mono',
+                fontSize: 10.5,
+                color: sc.dim,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
+    );
+  }
+
+  Widget _buildFolderSectionHeader({
+    required String title,
+    required int folderCount,
+    required bool isRoot,
+    required SnapgroveColors sc,
+  }) {
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$title ($folderCount)',
+                style: AppTypography.mono(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: sc.dim,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              if (isRoot && _isRootHidden) ...[
+                const SizedBox(width: 8),
+                Tooltip(
+                  message:
+                      '${_rootTree?.totalImageCount ?? 0} items • ${_rootTree?.children.length ?? 0} folders',
+                  triggerMode: TooltipTriggerMode.tap,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(SnapSymbols.folder_special_rounded,
+                            size: 11, color: Color(0xFFF59E0B)),
+                        SizedBox(width: 3),
+                        Text(
+                          'ROOT',
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFF59E0B),
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: () => setState(() => _isGridView = !_isGridView),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: sc.surfaceMuted,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: sc.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _isGridView
+                          ? SnapSymbols.view_list
+                          : SnapSymbols.grid_view,
+                      size: 15,
+                      color: sc.muted,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      _isGridView ? 'List' : 'Grid',
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: sc.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1712,36 +2451,10 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       }
     }
 
-    // 2. Normal mode at ROOT: Open in Explorer/Files + Merge + New Folder
+    // 2. Normal mode at ROOT: Merge + New Folder
     if (isRoot) {
       final canMerge = _countMergeableFolders(_rootTree) >= 2;
       return [
-        Center(
-          child: Tooltip(
-            message: (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
-                ? 'Open in Explorer'
-                : 'Open in File Manager',
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => _openFolderInFileManager(widget.rootPath),
-              child: Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: sc.iconBg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: sc.iconBorder),
-                ),
-                child: Icon(
-                  SnapSymbols.folder_open_rounded,
-                  size: 17,
-                  color: isDark ? const Color(0xFFD4D4D8) : Colors.black,
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
         Center(
           child: Tooltip(
             message: 'Merge folders (requires 2+)',
@@ -2008,6 +2721,37 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
   // ── Folder list (compact mobile view with focus support) ───────────────────
 
+  Widget _buildFolderListItem(
+    BuildContext context,
+    dynamic sc,
+    bool isDark,
+    FolderNode child,
+    bool isLast,
+    bool isAndroid,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LayoutBuilder(builder: (context, constraints) {
+          return _FocusableFolderListItem(
+            childNode: child,
+            sc: sc,
+            isDark: isDark,
+            isAndroid: isAndroid,
+            maxWidth: constraints.maxWidth,
+            onTap: () => _navigateToChild(child),
+            onAction: (pos) => _onFolderAction(context, child, pos),
+          );
+        }),
+        if (!isLast)
+          FractionallySizedBox(
+            widthFactor: MediaQuery.sizeOf(context).width >= 600 ? 1.0 : 0.78,
+            child: Container(height: 1, color: sc.hairline),
+          ),
+      ],
+    );
+  }
+
   Widget _buildFolderList(
     BuildContext context,
     dynamic sc,
@@ -2019,45 +2763,50 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            final child = folders[index];
-            final isLast = index == folders.length - 1;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LayoutBuilder(builder: (context, constraints) {
-                  return _FocusableFolderListItem(
-                    childNode: child,
-                    sc: sc,
-                    isDark: isDark,
-                    isAndroid: isAndroid,
-                    maxWidth: constraints.maxWidth,
-                    onTap: () => _navigateToChild(child),
-                    onAction: (pos) => _onFolderAction(context, child, pos),
-                  );
-                }),
-                if (!isLast)
-                  FractionallySizedBox(
-                    widthFactor: MediaQuery.sizeOf(context).width >= 600 ? 1.0 : 0.78,
-                    child: Container(height: 1, color: sc.hairline),
-                  ),
-              ],
-            );
-          },
+          (context, index) => _buildFolderListItem(
+            context,
+            sc,
+            isDark,
+            folders[index],
+            index == folders.length - 1,
+            isAndroid,
+          ),
           childCount: folders.length,
         ),
       ),
     );
   }
 
-  // ── Folder grid (compact UI-2 layout) ─────────────────────────────────────
-
-  Widget _buildFolderGrid(
+  Widget _buildFolderListBox(
     BuildContext context,
     dynamic sc,
     bool isDark,
     List<FolderNode> folders,
     bool isAndroid,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = 0; i < folders.length; i++)
+            _buildFolderListItem(
+              context,
+              sc,
+              isDark,
+              folders[i],
+              i == folders.length - 1,
+              isAndroid,
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ── Folder grid (compact UI-2 layout) ─────────────────────────────────────
+
+  SliverGridDelegateWithFixedCrossAxisCount _folderGridDelegate(
+    BuildContext context,
     double width,
   ) {
     final crossAxisCount = width < 360
@@ -2069,18 +2818,28 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                 : width < 1100
                     ? 6
                     : 7;
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: crossAxisCount,
+      crossAxisSpacing: 8,
+      mainAxisSpacing: 8,
+      mainAxisExtent:
+          (98 * MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35))
+              .ceilToDouble(),
+    );
+  }
 
+  Widget _buildFolderGrid(
+    BuildContext context,
+    dynamic sc,
+    bool isDark,
+    List<FolderNode> folders,
+    bool isAndroid,
+    double width,
+  ) {
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       sliver: SliverGrid(
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: crossAxisCount,
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
-          mainAxisExtent:
-              (98 * MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35))
-                  .ceilToDouble(),
-        ),
+        gridDelegate: _folderGridDelegate(context, width),
         delegate: SliverChildBuilderDelegate(
           (context, index) {
             final child = folders[index];
@@ -2096,6 +2855,34 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           childCount: folders.length,
         ),
       ),
+    );
+  }
+
+  Widget _buildFolderGridBox(
+    BuildContext context,
+    dynamic sc,
+    bool isDark,
+    List<FolderNode> folders,
+    bool isAndroid,
+    double width,
+  ) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      gridDelegate: _folderGridDelegate(context, width),
+      itemCount: folders.length,
+      itemBuilder: (context, index) {
+        final child = folders[index];
+        return _FolderGridCard(
+          node: child,
+          sc: sc,
+          isDark: isDark,
+          isAndroid: isAndroid,
+          onTap: () => _navigateToChild(child),
+          onAction: (pos) => _onFolderAction(context, child, pos),
+        );
+      },
     );
   }
 
@@ -2183,38 +2970,49 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           ? (details) =>
               _showImageContextMenu(context, imgPath, details.globalPosition)
           : null,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _ManageFolderImageTile(
-              path: imgPath,
-              thumbnailManager: _thumbnailManager,
-              fallbackColor: sc.surfaceMuted,
-            ),
-            if (_isSelectionMode)
-              Positioned(
-                top: 6,
-                right: 6,
-                child: Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isSelected
-                        ? sc.accent
-                        : Colors.black.withValues(alpha: 0.4),
-                    border:
-                        Border.all(color: Colors.white, width: 1.5),
-                  ),
-                  child: isSelected
-                      ? const Icon(SnapSymbols.check,
-                          size: 14, color: Colors.white)
-                      : null,
-                ),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isSelected ? sc.accent : sc.border,
+            width: isSelected ? 2.5 : 1.0,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(isSelected ? 5.5 : 7.0),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _ManageFolderImageTile(
+                path: imgPath,
+                thumbnailManager: _thumbnailManager,
+                fallbackColor: sc.surfaceMuted,
               ),
-          ],
+              if (isSelected)
+                Container(color: sc.accent.withValues(alpha: 0.25)),
+              if (_isSelectionMode)
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isSelected
+                          ? sc.accent
+                          : Colors.black.withValues(alpha: 0.4),
+                      border:
+                          Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    child: isSelected
+                        ? const Icon(SnapSymbols.check,
+                            size: 14, color: Colors.white)
+                        : null,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -2361,172 +3159,6 @@ class _FocusableFolderListItemState extends State<_FocusableFolderListItem> {
         ),
       ),
     );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Sticky persistent header for FOLDERS section (with blur & sticky ROOT badge)
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _StickyFolderHeaderDelegate extends SliverPersistentHeaderDelegate {
-  final String title;
-  final int folderCount;
-  final bool isGridView;
-  final VoidCallback onToggleView;
-  final bool isRoot;
-  final bool isRootHidden;
-  final int rootItemCount;
-  final int rootFolderCount;
-  final dynamic sc;
-  final bool isDark;
-
-  _StickyFolderHeaderDelegate({
-    required this.title,
-    required this.folderCount,
-    required this.isGridView,
-    required this.onToggleView,
-    required this.isRoot,
-    required this.isRootHidden,
-    required this.rootItemCount,
-    required this.rootFolderCount,
-    required this.sc,
-    required this.isDark,
-  });
-
-  @override
-  double get minExtent => 44.0;
-
-  @override
-  double get maxExtent => 44.0;
-
-  @override
-  Widget build(
-      BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: AppBlur.filter(sigmaX: 16, sigmaY: 16)!,
-        child: Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF000000) : Colors.white).withValues(alpha: 0.85)),
-            border: Border(
-              bottom: BorderSide(
-                color: overlapsContent ? sc.hairline : Colors.transparent,
-              ),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '$title ($folderCount)',
-                    style: AppTypography.mono(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: sc.dim,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  if (isRoot && isRootHidden) ...[
-                    const SizedBox(width: 8),
-                    Tooltip(
-                      message:
-                          '$rootItemCount items • $rootFolderCount folders',
-                      triggerMode: TooltipTriggerMode.tap,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color:
-                              const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(
-                            color:
-                                const Color(0xFFF59E0B).withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(SnapSymbols.folder_special_rounded,
-                                size: 11, color: Color(0xFFF59E0B)),
-                            SizedBox(width: 3),
-                            Text(
-                              'ROOT',
-                              style: TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFFF59E0B),
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              // List / Grid toggle
-              MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  onTap: onToggleView,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: sc.surfaceMuted,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: sc.border),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          isGridView
-                              ? SnapSymbols.view_list
-                              : SnapSymbols.grid_view,
-                          size: 15,
-                          color: sc.muted,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          isGridView ? 'List' : 'Grid',
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: sc.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  bool shouldRebuild(covariant _StickyFolderHeaderDelegate oldDelegate) {
-    return oldDelegate.title != title ||
-        oldDelegate.folderCount != folderCount ||
-        oldDelegate.isGridView != isGridView ||
-        oldDelegate.isRoot != isRoot ||
-        oldDelegate.isRootHidden != isRootHidden ||
-        oldDelegate.rootItemCount != rootItemCount ||
-        oldDelegate.rootFolderCount != rootFolderCount ||
-        oldDelegate.isDark != isDark;
   }
 }
 
@@ -2965,7 +3597,7 @@ class _ManageCreateFolderDialogState extends State<_ManageCreateFolderDialog> {
                   width: 320,
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.88)),
+                    color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.88)),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: isDark
@@ -2984,12 +3616,12 @@ class _ManageCreateFolderDialogState extends State<_ManageCreateFolderDialog> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Create New Folder',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 15,
+                        style: AppTypography.heading(
+                          fontSize: 20,
                           fontWeight: FontWeight.w700,
+                          color: isDark ? Colors.white : Colors.black,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -2997,14 +3629,18 @@ class _ManageCreateFolderDialogState extends State<_ManageCreateFolderDialog> {
                         controller: _controller,
                         autofocus: true,
                         textCapitalization: TextCapitalization.sentences,
-                        style: const TextStyle(
-                            fontFamily: 'JetBrains Mono', fontSize: 13),
+                        style: AppTypography.body(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w400,
+                          color: isDark ? Colors.white : Colors.black,
+                        ),
                         decoration: InputDecoration(
                           hintText: 'e.g. Work, Receipts, Memes',
-                          hintStyle: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontSize: 13,
-                              color: sc.muted),
+                          hintStyle: AppTypography.body(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w400,
+                            color: sc.muted,
+                          ),
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8)),
                           contentPadding: const EdgeInsets.symmetric(
@@ -3016,10 +3652,21 @@ class _ManageCreateFolderDialogState extends State<_ManageCreateFolderDialog> {
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           TextButton(
+                            style: TextButton.styleFrom(
+                              foregroundColor: sc.muted,
+                              overlayColor: sc.menuHover,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8)),
+                            ),
                             onPressed: () => Navigator.of(context).pop(),
-                            child: const Text('Cancel',
-                                style:
-                                    TextStyle(fontFamily: 'JetBrains Mono')),
+                            child: Text(
+                              'Cancel',
+                              style: AppTypography.button(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: sc.muted,
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 8),
                           ElevatedButton(
@@ -3028,16 +3675,22 @@ class _ManageCreateFolderDialogState extends State<_ManageCreateFolderDialog> {
                                   isDark ? Colors.white : Colors.black,
                               foregroundColor:
                                   isDark ? Colors.black : Colors.white,
+                              overlayColor: (isDark ? Colors.black : Colors.white)
+                                  .withValues(alpha: 0.12),
                               elevation: 0,
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(8)),
                             ),
                             onPressed: () => Navigator.of(context)
                                 .pop(_controller.text.trim()),
-                            child: const Text('Create',
-                                style: TextStyle(
-                                    fontFamily: 'JetBrains Mono',
-                                    fontWeight: FontWeight.w700)),
+                            child: Text(
+                              'Create',
+                              style: AppTypography.button(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.black : Colors.white,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -3079,6 +3732,7 @@ class _RenameFolderDialogState extends State<_RenameFolderDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return AnimatedPadding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -3097,7 +3751,7 @@ class _RenameFolderDialogState extends State<_RenameFolderDialog> {
                   width: 320,
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF1E1E1E) : Colors.white).withValues(alpha: 0.88)),
+                    color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.88)),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: isDark
@@ -3114,19 +3768,26 @@ class _RenameFolderDialogState extends State<_RenameFolderDialog> {
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Rename Folder',
-                          style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15)),
+                      Text(
+                        'Rename Folder',
+                        style: AppTypography.heading(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? Colors.white : Colors.black,
+                        ),
+                      ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _controller,
                         autofocus: true,
                         textCapitalization: TextCapitalization.sentences,
-                        style: const TextStyle(
-                            fontFamily: 'JetBrains Mono', fontSize: 13),
+                        style: AppTypography.body(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w400,
+                          color: isDark ? Colors.white : Colors.black,
+                        ),
                         decoration: InputDecoration(
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8)),
@@ -3139,10 +3800,21 @@ class _RenameFolderDialogState extends State<_RenameFolderDialog> {
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           TextButton(
+                            style: TextButton.styleFrom(
+                              foregroundColor: sc.muted,
+                              overlayColor: sc.menuHover,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8)),
+                            ),
                             onPressed: () => Navigator.of(context).pop(),
-                            child: const Text('Cancel',
-                                style:
-                                    TextStyle(fontFamily: 'JetBrains Mono')),
+                            child: Text(
+                              'Cancel',
+                              style: AppTypography.button(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: sc.muted,
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 8),
                           ElevatedButton(
@@ -3151,15 +3823,22 @@ class _RenameFolderDialogState extends State<_RenameFolderDialog> {
                                   isDark ? Colors.white : Colors.black,
                               foregroundColor:
                                   isDark ? Colors.black : Colors.white,
+                              overlayColor: (isDark ? Colors.black : Colors.white)
+                                  .withValues(alpha: 0.12),
                               elevation: 0,
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(8)),
                             ),
                             onPressed: () => Navigator.of(context)
                                 .pop(_controller.text.trim()),
-                            child: const Text('Save',
-                                style:
-                                    TextStyle(fontFamily: 'JetBrains Mono')),
+                            child: Text(
+                              'Save',
+                              style: AppTypography.button(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.black : Colors.white,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -3296,8 +3975,7 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                   const SizedBox(height: 6),
                   Text(
                     'Name your merged folder',
-                    style: TextStyle(
-                      fontFamily: 'Playfair Display',
+                    style: AppTypography.heading(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
                       color: isDark
@@ -3310,9 +3988,9 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                     'Sources: ${selectedRelPaths.join(', ')}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 11.5,
+                    style: AppTypography.body(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w400,
                       color: isDark
                           ? const Color(0xFF8E8E93)
                           : sc.muted,
@@ -3335,12 +4013,11 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'What happens on merge',
-                                  style: TextStyle(
-                                    fontFamily: 'JetBrains Mono',
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
+                                  style: AppTypography.body(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
                                     color: _roseAccent,
                                   ),
                                 ),
@@ -3350,9 +4027,9 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                                   '• Places them into 1 flat folder inside Root.\n'
                                   '• Keeps original folders & non-image files untouched.\n'
                                   '• Auto-renames filename clashes; Undo restores everything.',
-                                  style: TextStyle(
-                                    fontFamily: 'JetBrains Mono',
-                                    fontSize: 11,
+                                  style: AppTypography.body(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w400,
                                     height: 1.45,
                                     color: isDark
                                         ? const Color(0xFFD4D4D8)
@@ -3368,15 +4045,16 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                   TextField(
                     controller: _controller,
                     autofocus: true,
-                    style: const TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 13,
+                    style: AppTypography.body(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w400,
+                      color: isDark ? Colors.white : Colors.black,
                     ),
                     decoration: InputDecoration(
                       labelText: 'Target folder name (in Root)',
-                      labelStyle: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 11.5,
+                      labelStyle: AppTypography.body(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w400,
                         color: sc.muted,
                       ),
                       errorText: _errorText,
@@ -3409,6 +4087,7 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                                 : const Color(0xFFF4F4F5),
                             foregroundColor:
                                 isDark ? Colors.white : Colors.black,
+                            overlayColor: sc.menuHover,
                             side: BorderSide(
                               color: isDark
                                   ? const Color(0xFF2A2A2A)
@@ -3420,12 +4099,12 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                             padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
                           onPressed: () => Navigator.of(context).pop(),
-                          child: const Text(
+                          child: Text(
                             'Cancel',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
+                            style: AppTypography.button(
                               fontWeight: FontWeight.w500,
                               fontSize: 12.5,
+                              color: isDark ? Colors.white : Colors.black,
                             ),
                           ),
                         ),
@@ -3436,6 +4115,7 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: _roseAccent,
                             foregroundColor: Colors.black,
+                            overlayColor: Colors.black.withValues(alpha: 0.12),
                             elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -3461,12 +4141,12 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                             }
                             Navigator.of(context).pop(name);
                           },
-                          child: const Text(
+                          child: Text(
                             'Merge Images',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
+                            style: AppTypography.button(
                               fontWeight: FontWeight.w700,
                               fontSize: 12.5,
+                              color: Colors.black,
                             ),
                           ),
                         ),
