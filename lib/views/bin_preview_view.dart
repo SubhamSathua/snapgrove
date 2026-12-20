@@ -11,9 +11,11 @@ import '../services/notification_service.dart';
 import '../services/share/share_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_blur.dart';
+import '../theme/app_typography.dart';
 import '../theme/snap_symbols.dart';
 import '../viewmodels/app_view_model.dart';
 import '../viewmodels/bin_view_model.dart';
+import 'widgets/delete_confirmation_sheet.dart';
 
 class BinPreviewView extends StatefulWidget {
   final BinViewModel viewModel;
@@ -245,107 +247,23 @@ class _BinPreviewViewState extends State<BinPreviewView> {
   Future<void> _confirmDeleteCurrentImage() async {
     if (_files.isEmpty || _isActionInProgress) return;
     final file = _files[_currentIndex];
-    final sc = context.snapgroveColors;
 
     setState(() => _isActionInProgress = true);
     try {
-      final confirmed = await showGeneralDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Dismiss',
-      barrierColor: Colors.black.withValues(alpha: 0.6),
-      transitionDuration: const Duration(milliseconds: 250),
-      pageBuilder: (ctx, anim1, anim2) {
-        return Center(
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              width: MediaQuery.of(ctx).size.width * 0.9 > 380 ? 380 : MediaQuery.of(ctx).size.width * 0.9,
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: sc.surfaceElevated,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: sc.border),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 30,
-                    offset: const Offset(0, 15),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEF4444).withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Center(
-                          child: Icon(SnapSymbols.delete_forever, color: Color(0xFFEF4444), size: 22),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        'Permanently Delete',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Are you sure you want to permanently delete "${AppConstants.truncateFileName(file.originalName, maxLength: 28)}"? This action cannot be undone.',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 13,
-                      color: sc.muted,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      _BinActionButton(
-                        label: 'Cancel',
-                        isPrimary: false,
-                        onTap: () => Navigator.of(ctx).pop(false),
-                      ),
-                      const SizedBox(width: 10),
-                      _BinActionButton(
-                        label: 'Delete Permanently',
-                        isPrimary: true,
-                        isDestructive: true,
-                        onTap: () => Navigator.of(ctx).pop(true),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        final curve = Curves.easeOutBack.transform(anim1.value);
-        return Transform.scale(
-          scale: 0.9 + (0.1 * curve),
-          child: Opacity(opacity: anim1.value, child: child),
-        );
-      },
-    );
+      final choice = await DeleteConfirmationSheet.show(
+        context,
+        eyebrow: 'PERMANENT ACTION',
+        title: 'Delete permanently?',
+        message:
+            '“${AppConstants.truncateFileName(file.originalName)}” will be permanently erased and cannot be recovered.',
+        binLabel: 'Delete Forever',
+        primaryLabel: 'Delete Forever',
+        primaryValue: 'permanent',
+        primaryDestructive: true,
+        showSecondary: false,
+      );
 
-      if (confirmed == true && mounted) {
+      if (choice == 'permanent' && mounted) {
         final success = await widget.viewModel.deleteSingleFile(file.path);
         if (!mounted) return;
         if (success) {
@@ -364,114 +282,150 @@ class _BinPreviewViewState extends State<BinPreviewView> {
     }
   }
 
-  Future<void> _showInfoDialog() async {
-    if (_files.isEmpty) return;
-    final file = _files[_currentIndex];
-    final sc = context.snapgroveColors;
-
-    int? imgWidth;
-    int? imgHeight;
-
+  Future<ui.Size?> _resolveImageDimensions(String path) async {
     try {
-      final bytes = await _decryptFile(file.path);
-      if (bytes != null) {
-        final codec = await ui.instantiateImageCodec(bytes);
-        final frame = await codec.getNextFrame();
-        imgWidth = frame.image.width;
-        imgHeight = frame.image.height;
-        frame.image.dispose();
-      }
-    } catch (_) {}
+      final bytes = await _decryptFile(path);
+      if (bytes == null) return null;
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      final size = ui.Size(
+        frame.image.width.toDouble(),
+        frame.image.height.toDouble(),
+      );
+      frame.image.dispose();
+      return size;
+    } catch (_) {
+      return null;
+    }
+  }
 
-    if (!mounted) return;
+  Future<void> _showFileInfoSheet(BinFileInfo file) async {
+    if (_files.isEmpty) return;
+    final dimensionsFuture = _resolveImageDimensions(file.path);
+    final originalPath =
+        file.parentBreadcrumb != null && file.parentBreadcrumb!.isNotEmpty
+            ? '${file.parentBreadcrumb}/${file.folderName}'
+            : file.folderName;
+    final expiringSoon = file.daysRemaining <= 7;
 
-    await showGeneralDialog(
+    await showModalBottomSheet<void>(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Dismiss',
-      barrierColor: Colors.black.withValues(alpha: 0.6),
-      transitionDuration: const Duration(milliseconds: 250),
-      pageBuilder: (ctx, anim1, anim2) {
-        return Center(
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              width: MediaQuery.of(ctx).size.width * 0.9 > 400 ? 400 : MediaQuery.of(ctx).size.width * 0.9,
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: sc.surfaceElevated,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: sc.border),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 30,
-                    offset: const Offset(0, 15),
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      barrierColor: Colors.black.withValues(alpha: 0.72),
+      builder: (sheetCtx) {
+        return Container(
+          decoration: const BoxDecoration(
+            color: Color(0xFF0A0A0A),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            border: Border(top: BorderSide(color: Color(0xFF222222))),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            14,
+            20,
+            20 + MediaQuery.paddingOf(sheetCtx).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2A2A30),
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                ],
+                ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFf89838).withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Center(
-                          child: Icon(SnapSymbols.info, color: Color(0xFFf89838), size: 20),
+                  Text(
+                    'File Details',
+                    style: AppTypography.heading(
+                      fontSize: 20,
+                      color: Colors.white,
+                      height: 1.0,
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () => Navigator.of(sheetCtx).pop(),
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF161619),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFF242429)),
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          SnapSymbols.close,
+                          size: 15,
+                          color: Color(0xFF8E8E93),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        'Bin Item Details',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  _InfoRow(label: 'File name', value: file.originalName),
-                  _InfoRow(label: 'Folder', value: file.folderName),
-                  if (file.parentBreadcrumb != null && file.parentBreadcrumb!.isNotEmpty)
-                    _InfoRow(label: 'Origin breadcrumb', value: file.parentBreadcrumb!),
-                  _InfoRow(label: 'Restores to', value: file.parentBreadcrumb != null ? '${file.parentBreadcrumb}/${file.folderName}' : file.folderName),
-                  _InfoRow(label: 'Size', value: file.formattedSize),
-                  _InfoRow(label: 'Dimensions', value: imgWidth != null ? '$imgWidth × $imgHeight px' : 'Calculating...'),
-                  _InfoRow(label: 'Deleted on', value: file.formattedDeletedDate),
-                  _InfoRow(
-                    label: 'Days remaining',
-                    value: '${file.daysRemaining} day${file.daysRemaining == 1 ? '' : 's'} before auto-delete',
-                    valueColor: file.daysRemaining <= 5 ? const Color(0xFFEF4444) : const Color(0xFF10B981),
-                  ),
-                  const SizedBox(height: 20),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: _BinActionButton(
-                      label: 'Close',
-                      isPrimary: false,
-                      onTap: () => Navigator.of(ctx).pop(),
                     ),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 14),
+              Container(
+                decoration: const BoxDecoration(
+                  border: Border.symmetric(
+                    horizontal: BorderSide(color: Color(0xFF1A1A1E)),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _SheetDetailRow(
+                      label: 'File',
+                      value: file.originalName,
+                    ),
+                    const Divider(height: 1, thickness: 1, color: Color(0xFF1A1A1E)),
+                    _SheetDetailRow(
+                      label: 'Original',
+                      value: originalPath,
+                    ),
+                    const Divider(height: 1, thickness: 1, color: Color(0xFF1A1A1E)),
+                    _SheetDetailRow(
+                      label: 'Deleted',
+                      value: file.formattedDeletedDate,
+                    ),
+                    const Divider(height: 1, thickness: 1, color: Color(0xFF1A1A1E)),
+                    _SheetDetailRow(
+                      label: 'Auto-Delete',
+                      value:
+                          '${file.daysRemaining} day${file.daysRemaining == 1 ? '' : 's'} remaining',
+                      valueColor: expiringSoon
+                          ? const Color(0xFFFBBF24)
+                          : const Color(0xFFE4E4E7),
+                    ),
+                    const Divider(height: 1, thickness: 1, color: Color(0xFF1A1A1E)),
+                    FutureBuilder<ui.Size?>(
+                      future: dimensionsFuture,
+                      builder: (context, snapshot) {
+                        final dims = snapshot.data;
+                        final sizeText = dims != null
+                            ? '${dims.width.toInt()} × ${dims.height.toInt()} · ${file.formattedSize}'
+                            : file.formattedSize;
+                        return _SheetDetailRow(
+                          label: 'Size',
+                          value: sizeText,
+                          valueColor: const Color(0xFFA1A1AA),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        );
-      },
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        final curve = Curves.easeOutBack.transform(anim1.value);
-        return Transform.scale(
-          scale: 0.9 + (0.1 * curve),
-          child: Opacity(opacity: anim1.value, child: child),
         );
       },
     );
@@ -489,7 +443,9 @@ class _BinPreviewViewState extends State<BinPreviewView> {
     }
 
     final currentFile = _files[_currentIndex];
+    final sc = context.snapgroveColors;
     final isDesktopOrWeb = kIsWeb || Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+    final expiringSoon = currentFile.daysRemaining <= 7;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -508,7 +464,7 @@ class _BinPreviewViewState extends State<BinPreviewView> {
               _toggleFullScreen();
               return KeyEventResult.handled;
             } else if (event.logicalKey == LogicalKeyboardKey.keyI) {
-              _showInfoDialog();
+              _showFileInfoSheet(currentFile);
               return KeyEventResult.handled;
             } else if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
               _goNext();
@@ -607,130 +563,300 @@ class _BinPreviewViewState extends State<BinPreviewView> {
               ),
             ),
 
-          // Top Header Bar
+          // Top Floating Bar
           if (!_isFullScreen)
             Positioned(
               top: 0,
               left: 0,
               right: 0,
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Row(
-                    children: [
-                      // Back Button
-                      _BlurCircleButton(
-                        icon: SnapSymbols.arrow_back,
-                        tooltip: isDesktopOrWeb ? 'Back (Esc)' : 'Back',
-                        onTap: () => Navigator.of(context).pop(),
-                      ),
-                      const SizedBox(width: 12),
-                      // Title & Days Remaining
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              AppConstants.truncateFileName(currentFile.originalName, maxLength: 28),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                color: Colors.white,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.55),
+                      Colors.black.withValues(alpha: 0.20),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.55, 1.0],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Left: Back Button
+                        _BlurCircleButton(
+                          size: 36,
+                          icon: SnapSymbols.chevron_left,
+                          iconSize: 20,
+                          tooltip: isDesktopOrWeb ? 'Back (Esc)' : 'Back',
+                          onTap: () => Navigator.of(context).pop(),
+                        ),
+                        const SizedBox(width: 8),
+                        // Center: Frosted Metadata Pill
+                        Expanded(
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 210),
+                              child: AppBlur(
+                                solidColor: const Color(0xFF0C0C0F),
+                                blurOpacity: 0.72,
+                                sigmaX: 12,
+                                sigmaY: 12,
+                                borderRadius: BorderRadius.circular(16),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.15),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.35),
+                                      blurRadius: 14,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      currentFile.originalName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: AppTypography.mono(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w500,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          '${currentFile.daysRemaining}d left',
+                                          style: AppTypography.mono(
+                                            fontSize: 9.5,
+                                            fontWeight: expiringSoon
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                            color: expiringSoon
+                                                ? const Color(0xFFFBBF24)
+                                                : const Color(0xFFD4D4D8),
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                          ),
+                                          child: Text(
+                                            '·',
+                                            style: AppTypography.mono(
+                                              fontSize: 9.5,
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.30),
+                                            ),
+                                          ),
+                                        ),
+                                        Flexible(
+                                          child: Text(
+                                            currentFile.folderName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTypography.mono(
+                                              fontSize: 9.5,
+                                              color: const Color(0xFFA1A1AA),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${currentFile.daysRemaining} days left in bin',
-                              style: TextStyle(
-                                fontFamily: 'JetBrains Mono',
-                                color: currentFile.daysRemaining <= 5
-                                    ? const Color(0xFFEF4444)
-                                    : const Color(0xFF10B981),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                              ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        // Right: Info + Share
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _BlurCircleButton(
+                              size: 36,
+                              icon: SnapSymbols.info_outline,
+                              iconSize: 18,
+                              tooltip: isDesktopOrWeb ? 'Info (i)' : 'Info',
+                              onTap: () => _showFileInfoSheet(currentFile),
+                            ),
+                            const SizedBox(width: 6),
+                            _BlurCircleButton(
+                              size: 36,
+                              icon: SnapSymbols.share,
+                              iconSize: 18,
+                              tooltip: 'Share',
+                              onTap: _shareCurrentImage,
                             ),
                           ],
                         ),
-                      ),
-                      // Action buttons
-                      _BlurCircleButton(
-                        icon: SnapSymbols.info,
-                        tooltip: isDesktopOrWeb ? 'Info (i)' : 'Info',
-                        onTap: _showInfoDialog,
-                      ),
-                      const SizedBox(width: 8),
-                      _BlurCircleButton(
-                        icon: SnapSymbols.share_outlined,
-                        tooltip: 'Share',
-                        onTap: _shareCurrentImage,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
 
-          // Bottom Action Bar
+          // Prev / Next Floating Arrows
+          if (_files.length > 1 && !_isFullScreen && _currentIndex > 0)
+            Positioned(
+              left: 10,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: _BlurCircleButton(
+                  size: 32,
+                  icon: SnapSymbols.chevron_left,
+                  iconSize: 18,
+                  iconColor: Colors.white.withValues(alpha: 0.85),
+                  tooltip: isDesktopOrWeb ? 'Previous (←)' : 'Previous',
+                  onTap: _goPrev,
+                ),
+              ),
+            ),
+          if (_files.length > 1 && !_isFullScreen && _currentIndex < _files.length - 1)
+            Positioned(
+              right: 10,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: _BlurCircleButton(
+                  size: 32,
+                  icon: SnapSymbols.chevron_right,
+                  iconSize: 18,
+                  iconColor: Colors.white.withValues(alpha: 0.85),
+                  tooltip: isDesktopOrWeb ? 'Next (→)' : 'Next',
+                  onTap: _goNext,
+                ),
+              ),
+            ),
+
+          // Bottom Floating Action Dock
           if (!_isFullScreen)
             Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Row(
-                    children: [
-                      // Permanently Delete Button
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: _isActionInProgress ? null : _confirmDeleteCurrentImage,
-                          icon: const Icon(SnapSymbols.delete_forever, color: Colors.white, size: 20),
-                          label: const Text(
-                            'Delete',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                            ),
+              left: 12,
+              right: 12,
+              bottom: 12 + MediaQuery.paddingOf(context).bottom,
+              child: AppBlur(
+                solidColor: const Color(0xFF0E0E11),
+                blurOpacity: 0.94,
+                sigmaX: 14,
+                sigmaY: 14,
+                borderRadius: BorderRadius.circular(16),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFF26262C)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.75),
+                      blurRadius: 32,
+                      offset: const Offset(0, 12),
+                    ),
+                  ],
+                ),
+                padding: const EdgeInsets.all(6),
+                child: Row(
+                  children: [
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: _isActionInProgress
+                            ? null
+                            : _confirmDeleteCurrentImage,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
                           ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFEF4444),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                SnapSymbols.delete_outline,
+                                size: 16,
+                                color: Color(0xFFA1A1AA),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Delete',
+                                style: AppTypography.mono(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: const Color(0xFFA1A1AA),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      const SizedBox(width: 14),
-                      // Restore Button
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: _isActionInProgress ? null : _restoreCurrentImage,
-                          icon: const Icon(SnapSymbols.restore, color: Colors.black, size: 20),
-                          label: const Text(
-                            'Restore',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Material(
+                        color: _isActionInProgress
+                            ? sc.accent.withValues(alpha: 0.45)
+                            : sc.accent,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          onTap: _isActionInProgress
+                              ? null
+                              : _restoreCurrentImage,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
                             ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF2fad5c),
-                            foregroundColor: Colors.black,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  SnapSymbols.restore,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    'Restore to ${currentFile.folderName}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.mono(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -742,38 +868,52 @@ class _BinPreviewViewState extends State<BinPreviewView> {
 }
 
 class _BlurCircleButton extends StatelessWidget {
+  final double size;
   final IconData icon;
+  final double iconSize;
+  final Color iconColor;
   final VoidCallback onTap;
   final String? tooltip;
 
   const _BlurCircleButton({
+    this.size = 36,
     required this.icon,
+    this.iconSize = 18,
+    this.iconColor = Colors.white,
     required this.onTap,
     this.tooltip,
   });
 
   @override
   Widget build(BuildContext context) {
-    Widget button = ClipOval(
-      child: BackdropFilter(
-        filter: AppBlur.filter(sigmaX: 10, sigmaY: 10)!,
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: AppBlur.getBackgroundColor(Colors.black.withValues(alpha: 0.5)),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white24),
+    final radius = size / 2;
+    Widget button = AppBlur(
+      width: size,
+      height: size,
+      solidColor: const Color(0xFF0C0C0F),
+      blurOpacity: 0.58,
+      sigmaX: 12,
+      sigmaY: 12,
+      borderRadius: BorderRadius.circular(radius),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
           ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              mouseCursor: SystemMouseCursors.click,
-              onTap: onTap,
-              child: Center(
-                child: Icon(icon, color: Colors.white, size: 20),
-              ),
-            ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(radius),
+          child: Center(
+            child: Icon(icon, color: iconColor, size: iconSize),
           ),
         ),
       ),
@@ -786,99 +926,45 @@ class _BlurCircleButton extends StatelessWidget {
   }
 }
 
-class _InfoRow extends StatelessWidget {
+class _SheetDetailRow extends StatelessWidget {
   final String label;
   final String value;
-  final Color? valueColor;
+  final Color valueColor;
 
-  const _InfoRow({required this.label, required this.value, this.valueColor});
-
-  @override
-  Widget build(BuildContext context) {
-    final sc = context.snapgroveColors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontSize: 12,
-                color: sc.muted,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: valueColor ?? (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BinActionButton extends StatelessWidget {
-  final String label;
-  final bool isPrimary;
-  final bool isDestructive;
-  final VoidCallback onTap;
-
-  const _BinActionButton({
+  const _SheetDetailRow({
     required this.label,
-    required this.isPrimary,
-    this.isDestructive = false,
-    required this.onTap,
+    required this.value,
+    this.valueColor = const Color(0xFFE4E4E7),
   });
 
   @override
   Widget build(BuildContext context) {
-    final sc = context.snapgroveColors;
-    final Color bgColor = isPrimary
-        ? (isDestructive ? const Color(0xFFEF4444) : const Color(0xFFff2a7b))
-        : Colors.transparent;
-    final Color fgColor = isPrimary
-        ? Colors.white
-        : (isDestructive ? const Color(0xFFEF4444) : sc.muted);
-
-    return Container(
-      constraints: const BoxConstraints(minWidth: 90, minHeight: 38),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(6),
-        border: !isPrimary ? Border.all(color: sc.border) : null,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(6),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 14),
-            child: Center(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontFamily: 'JetBrains Mono',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: fgColor,
-                ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: AppTypography.mono(
+              fontSize: 11,
+              color: const Color(0xFF66666E),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Flexible(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: AppTypography.mono(
+                fontSize: 11,
+                color: valueColor,
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

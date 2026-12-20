@@ -29,6 +29,7 @@ class DeleteConfirmationSheet {
     String? secondaryArmedLabel,
     String? secondaryValue,
     bool showSecondary = true,
+    bool primaryDestructive = false,
   }) {
     final effectivePrimaryLabel =
         primaryLabel ?? (kIsWeb ? 'Permanently Delete' : binLabel);
@@ -59,6 +60,7 @@ class DeleteConfirmationSheet {
               showSecondary ? effectiveSecondaryLabel : null,
           secondaryArmedLabel: effectiveSecondaryArmedLabel,
           secondaryValue: effectiveSecondaryValue,
+          primaryDestructive: primaryDestructive,
         );
       },
       transitionBuilder: (ctx, anim1, anim2, child) {
@@ -97,6 +99,7 @@ class _DeleteConfirmationContent extends StatefulWidget {
   final String? secondaryLabel;
   final String secondaryArmedLabel;
   final String secondaryValue;
+  final bool primaryDestructive;
 
   const _DeleteConfirmationContent({
     this.eyebrow,
@@ -109,6 +112,7 @@ class _DeleteConfirmationContent extends StatefulWidget {
     this.secondaryLabel,
     required this.secondaryArmedLabel,
     required this.secondaryValue,
+    this.primaryDestructive = false,
   });
 
   @override
@@ -356,13 +360,20 @@ class _DeleteConfirmationContentState
                   Expanded(
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: DeleteConfirmationSheet._roseAccent,
-                        foregroundColor: Colors.black,
-                        disabledBackgroundColor:
-                            DeleteConfirmationSheet._roseAccent
-                                .withValues(alpha: 0.25),
-                        disabledForegroundColor:
-                            Colors.black.withValues(alpha: 0.45),
+                        backgroundColor: widget.primaryDestructive
+                            ? DeleteConfirmationSheet._dangerRed
+                            : DeleteConfirmationSheet._roseAccent,
+                        foregroundColor: widget.primaryDestructive
+                            ? Colors.white
+                            : Colors.black,
+                        disabledBackgroundColor: (widget.primaryDestructive
+                                ? DeleteConfirmationSheet._dangerRed
+                                : DeleteConfirmationSheet._roseAccent)
+                            .withValues(alpha: 0.25),
+                        disabledForegroundColor: (widget.primaryDestructive
+                                ? Colors.white
+                                : Colors.black)
+                            .withValues(alpha: 0.45),
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),

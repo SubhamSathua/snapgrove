@@ -1,14 +1,17 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'widgets/esc_back_scope.dart';
 import '../core/locator.dart';
 import '../services/bin_service.dart';
+import '../theme/app_blur.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/snap_symbols.dart';
 import '../viewmodels/app_view_model.dart';
 import '../viewmodels/bin_view_model.dart';
 import 'bin_preview_view.dart';
+import 'widgets/delete_confirmation_sheet.dart';
+import 'widgets/esc_back_scope.dart';
 
 class BinView extends StatefulWidget {
   final String? targetDirectory;
@@ -24,12 +27,21 @@ class BinView extends StatefulWidget {
 
 class _BinViewState extends State<BinView> {
   late BinViewModel _viewModel;
+  bool _isExplicitSelectionMode = false;
+
+  bool get _inSelectionMode =>
+      _isExplicitSelectionMode || _viewModel.isSelectionMode;
 
   @override
   void initState() {
     super.initState();
     _viewModel = locator<BinViewModel>();
     _viewModel.loadBin();
+  }
+
+  void _exitSelectionMode() {
+    setState(() => _isExplicitSelectionMode = false);
+    _viewModel.clearSelection();
   }
 
   Future<void> _openWindowsRecycleBin() async {
@@ -41,210 +53,48 @@ class _BinViewState extends State<BinView> {
   }
 
   Future<void> _confirmEmptyFullBin() async {
-    final sc = context.snapgroveColors;
-    final confirmed = await showGeneralDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Dismiss',
-      barrierColor: Colors.black.withValues(alpha: 0.6),
-      transitionDuration: const Duration(milliseconds: 250),
-      pageBuilder: (ctx, anim1, anim2) {
-        return Center(
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              width: MediaQuery.of(ctx).size.width * 0.9 > 380 ? 380 : MediaQuery.of(ctx).size.width * 0.9,
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: sc.surfaceElevated,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: sc.border),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 30,
-                    offset: const Offset(0, 15),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEF4444).withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Center(
-                          child: Icon(SnapSymbols.delete_forever, color: Color(0xFFEF4444), size: 22),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        'Empty Full Bin',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Are you sure you want to permanently delete ALL files in the bin? This cannot be undone.',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 13,
-                      color: sc.muted,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      _DialogBtn(
-                        label: 'Cancel',
-                        isPrimary: false,
-                        onTap: () => Navigator.of(ctx).pop(false),
-                      ),
-                      const SizedBox(width: 10),
-                      _DialogBtn(
-                        label: 'Empty Bin',
-                        isPrimary: true,
-                        isDestructive: true,
-                        onTap: () => Navigator.of(ctx).pop(true),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        final curve = Curves.easeOutBack.transform(anim1.value);
-        return Transform.scale(
-          scale: 0.9 + (0.1 * curve),
-          child: Opacity(opacity: anim1.value, child: child),
-        );
-      },
+    final count = _viewModel.allFiles.length;
+    final result = await DeleteConfirmationSheet.show(
+      context,
+      eyebrow: 'PERMANENT ACTION',
+      title: 'Empty Recycle Bin?',
+      message:
+          'All $count items in the bin will be permanently deleted. This cannot be undone.',
+      binLabel: 'Empty',
+      primaryLabel: 'Empty ($count)',
+      primaryValue: 'permanent',
+      primaryDestructive: true,
+      showSecondary: false,
     );
 
-    if (confirmed == true) {
+    if (result == 'permanent') {
       await _viewModel.emptyFullBin();
+      if (mounted) {
+        setState(() => _isExplicitSelectionMode = false);
+      }
     }
   }
 
   Future<void> _confirmDeleteSelected() async {
-    final sc = context.snapgroveColors;
     final count = _viewModel.selectedCount;
-    final confirmed = await showGeneralDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Dismiss',
-      barrierColor: Colors.black.withValues(alpha: 0.6),
-      transitionDuration: const Duration(milliseconds: 250),
-      pageBuilder: (ctx, anim1, anim2) {
-        return Center(
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              width: MediaQuery.of(ctx).size.width * 0.9 > 380 ? 380 : MediaQuery.of(ctx).size.width * 0.9,
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: sc.surfaceElevated,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: sc.border),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 30,
-                    offset: const Offset(0, 15),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEF4444).withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Center(
-                          child: Icon(SnapSymbols.delete_outline, color: Color(0xFFEF4444), size: 22),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        'Delete $count ${count == 1 ? "Item" : "Items"}?',
-                        style: const TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Are you sure you want to permanently delete $count ${count == 1 ? "file" : "files"}? This action cannot be undone.',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 13,
-                      color: sc.muted,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      _DialogBtn(
-                        label: 'Cancel',
-                        isPrimary: false,
-                        onTap: () => Navigator.of(ctx).pop(false),
-                      ),
-                      _DialogBtn(
-                        label: 'Delete Permanently',
-                        isPrimary: true,
-                        isDestructive: true,
-                        onTap: () => Navigator.of(ctx).pop(true),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        final curve = Curves.easeOutBack.transform(anim1.value);
-        return Transform.scale(
-          scale: 0.9 + (0.1 * curve),
-          child: Opacity(opacity: anim1.value, child: child),
-        );
-      },
+    final result = await DeleteConfirmationSheet.show(
+      context,
+      eyebrow: 'PERMANENT ACTION',
+      title: 'Delete $count ${count == 1 ? 'screenshot' : 'screenshots'}?',
+      message:
+          'These items will be permanently removed from your device and cannot be recovered.',
+      binLabel: 'Delete',
+      primaryLabel: 'Delete ($count)',
+      primaryValue: 'permanent',
+      primaryDestructive: true,
+      showSecondary: false,
     );
 
-    if (confirmed == true) {
+    if (result == 'permanent') {
       await _viewModel.deleteSelectedFiles();
+      if (mounted) {
+        setState(() => _isExplicitSelectionMode = false);
+      }
     }
   }
 
@@ -257,6 +107,9 @@ class _BinViewState extends State<BinView> {
       }
     }
     await _viewModel.restoreSelectedFiles(targetDirectory: target);
+    if (mounted) {
+      setState(() => _isExplicitSelectionMode = false);
+    }
   }
 
   @override
@@ -267,150 +120,248 @@ class _BinViewState extends State<BinView> {
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (context, _) {
+        final inSelectMode = _inSelectionMode;
+
         return EscBackScope(
           onBack: _viewModel.isRestoring
               ? null
               : () {
-                  if (_viewModel.isSelectionMode) {
-                    _viewModel.clearSelection();
+                  if (inSelectMode) {
+                    _exitSelectionMode();
                   } else {
                     Navigator.of(context).pop();
                   }
                 },
           child: PopScope(
-            canPop: !_viewModel.isRestoring && !_viewModel.isSelectionMode,
+            canPop: !_viewModel.isRestoring && !inSelectMode,
             onPopInvokedWithResult: (didPop, result) {
               if (didPop) return;
               if (_viewModel.isRestoring) return;
-              if (_viewModel.isSelectionMode) {
-                _viewModel.clearSelection();
+              if (inSelectMode) {
+                _exitSelectionMode();
               }
             },
             child: Scaffold(
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(60),
-            child: AppBar(
-              backgroundColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
-              elevation: 0,
-              surfaceTintColor: Colors.transparent,
-              leading: IconButton(
-                icon: Icon(
-                  SnapSymbols.arrow_back_ios_new,
-                  size: 20,
-                  color: isDark ? Colors.white : Colors.black,
-                ),
-                onPressed: _viewModel.isRestoring
-                    ? null
-                    : () {
-                        if (_viewModel.isSelectionMode) {
-                          _viewModel.clearSelection();
-                        } else {
-                          Navigator.of(context).pop();
-                        }
-                      },
-              ),
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+              backgroundColor:
+                  isDark ? Colors.black : Theme.of(context).scaffoldBackgroundColor,
+              body: Column(
                 children: [
-                  Text(
-                    _viewModel.isSelectionMode
-                        ? '${_viewModel.selectedCount} Selected'
-                        : 'Bin',
-                    style: const TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
+                  _buildTopAppBar(sc, isDark, inSelectMode),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        if (_viewModel.isLoading && !_viewModel.isRestoring)
+                          Center(
+                            child: CircularProgressIndicator(
+                              color: sc.accent,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        else
+                          IgnorePointer(
+                            ignoring: _viewModel.isRestoring,
+                            child: _buildBody(sc, isDark),
+                          ),
+                        if (_viewModel.selectedCount > 0 && !_viewModel.isRestoring)
+                          _buildFloatingActionDock(sc, isDark),
+                        if (_viewModel.isRestoring)
+                          _buildRestoringProgressCard(sc, isDark),
+                      ],
                     ),
                   ),
-                  if (!_viewModel.isSelectionMode && _viewModel.allFiles.isNotEmpty)
-                    Text(
-                      '${_viewModel.allFiles.length} item${_viewModel.allFiles.length == 1 ? '' : 's'}',
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 11,
-                        color: sc.muted,
-                      ),
-                    ),
                 ],
               ),
-              actions: [
-                if (!_viewModel.isSelectionMode) ...[
-                  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
-                    IconButton(
-                      tooltip: 'Open Windows Recycle Bin',
-                      icon: const Icon(SnapSymbols.open_in_new, size: 20),
-                      onPressed: _openWindowsRecycleBin,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTopAppBar(
+    SnapgroveColors sc,
+    bool isDark,
+    bool inSelectMode,
+  ) {
+    final isWindows = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+    final hasFiles = _viewModel.files.isNotEmpty;
+    final btnBg = isDark ? const Color(0xFF141418) : sc.surfaceMuted;
+    final btnHover = isDark ? const Color(0xFF1E1E24) : sc.border;
+    final iconColor = isDark ? const Color(0xFFD4D4D8) : Colors.black87;
+    final titleColor = isDark ? Colors.white : Colors.black;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? Colors.black : Colors.white,
+        border: Border(
+          bottom: BorderSide(color: sc.hairline, width: 1),
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: inSelectMode
+              ? Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        _CircleIconButton(
+                          icon: SnapSymbols.close,
+                          iconSize: 16,
+                          bgColor: btnBg,
+                          hoverColor: btnHover,
+                          iconColor: iconColor,
+                          tooltip: 'Exit selection',
+                          onTap: _viewModel.isRestoring
+                              ? null
+                              : _exitSelectionMode,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          '${_viewModel.selectedCount} Selected',
+                          style: AppTypography.heading(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w600,
+                            color: titleColor,
+                            height: 1.0,
+                          ),
+                        ),
+                      ],
                     ),
-                  if (_viewModel.allFiles.isNotEmpty) ...[
-                    IconButton(
-                      tooltip: 'Select',
-                      icon: const Icon(SnapSymbols.checklist, size: 22),
-                      onPressed: _viewModel.isRestoring ? null : () => _viewModel.selectAll(),
-                    ),
-                    TextButton.icon(
-                      onPressed: _viewModel.isRestoring ? null : _confirmEmptyFullBin,
-                      icon: const Icon(SnapSymbols.delete_sweep_outlined, color: Color(0xFFEF4444), size: 18),
-                      label: const Text(
-                        'Empty Bin',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFFEF4444),
+                    TextButton(
+                      onPressed: _viewModel.isRestoring
+                          ? null
+                          : () {
+                              if (_viewModel.isAllSelected) {
+                                _viewModel.clearSelection();
+                              } else {
+                                _viewModel.selectAll();
+                              }
+                            },
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        _viewModel.isAllSelected ? 'Deselect All' : 'Select All',
+                        style: AppTypography.mono(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: _viewModel.isRestoring ? sc.muted : sc.accent,
                         ),
                       ),
                     ),
                   ],
-                ] else ...[
-                  TextButton(
-                    onPressed: _viewModel.isRestoring
-                        ? null
-                        : () {
-                            if (_viewModel.isAllSelected) {
-                              _viewModel.clearSelection();
-                            } else {
-                              _viewModel.selectAll();
-                            }
-                          },
-                    child: Text(
-                      _viewModel.isAllSelected ? 'Deselect All' : 'Select All',
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: _viewModel.isRestoring ? sc.muted : sc.accent,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 8),
-              ],
-            ),
-          ),
-          body: Stack(
-            children: [
-              if (_viewModel.isLoading && !_viewModel.isRestoring)
-                const Center(
-                  child: CircularProgressIndicator(color: Color(0xFFff2a7b), strokeWidth: 2),
                 )
-              else
-                IgnorePointer(
-                  ignoring: _viewModel.isRestoring,
-                  child: _buildBody(sc, isDark),
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        _CircleIconButton(
+                          icon: SnapSymbols.arrow_back_ios_new,
+                          iconSize: 16,
+                          bgColor: btnBg,
+                          hoverColor: btnHover,
+                          iconColor: iconColor,
+                          tooltip: 'Back',
+                          onTap: _viewModel.isRestoring
+                              ? null
+                              : () => Navigator.of(context).pop(),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Recycle Bin',
+                          style: AppTypography.heading(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w600,
+                            color: titleColor,
+                            height: 1.0,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isWindows) ...[
+                          _RoundedIconButton(
+                            icon: SnapSymbols.open_in_new,
+                            iconSize: 15,
+                            bgColor: btnBg,
+                            hoverColor: btnHover,
+                            iconColor: iconColor,
+                            tooltip: 'Open Windows Recycle Bin',
+                            onTap: _openWindowsRecycleBin,
+                          ),
+                          if (hasFiles) const SizedBox(width: 6),
+                        ],
+                        if (hasFiles) ...[
+                          _RoundedIconButton(
+                            icon: SnapSymbols.checklist,
+                            iconSize: 16,
+                            bgColor: btnBg,
+                            hoverColor: btnHover,
+                            iconColor: iconColor,
+                            tooltip: 'Start selecting',
+                            onTap: _viewModel.isRestoring
+                                ? null
+                                : () => setState(
+                                      () => _isExplicitSelectionMode = true,
+                                    ),
+                          ),
+                          const SizedBox(width: 6),
+                          TextButton(
+                            onPressed: _viewModel.isRestoring
+                                ? null
+                                : _confirmEmptyFullBin,
+                            style: ButtonStyle(
+                              padding: const WidgetStatePropertyAll(
+                                EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                              ),
+                              minimumSize: const WidgetStatePropertyAll(Size.zero),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: WidgetStatePropertyAll(
+                                RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              foregroundColor: WidgetStateProperty.resolveWith(
+                                (states) {
+                                  if (states.contains(WidgetState.hovered)) {
+                                    return const Color(0xFFEF4444);
+                                  }
+                                  return const Color(0xFF8E8E93);
+                                },
+                              ),
+                            ),
+                            child: Text(
+                              'Empty',
+                              style: AppTypography.mono(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
                 ),
-              if (_viewModel.isRestoring)
-                _buildRestoringProgressCard(sc, isDark),
-            ],
-          ),
-          bottomNavigationBar: _viewModel.isSelectionMode
-              ? _buildSelectionBottomBar(sc, isDark)
-              : null,
-          ),
-          ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -433,24 +384,27 @@ class _BinViewState extends State<BinView> {
                     border: Border.all(color: sc.border),
                   ),
                   child: Center(
-                    child: Icon(SnapSymbols.delete_outline, size: 40, color: sc.accent),
+                    child: Icon(
+                      SnapSymbols.delete_outline,
+                      size: 40,
+                      color: sc.accent,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   'Windows Recycle Bin',
-                  style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
+                  style: AppTypography.heading(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white : Colors.black,
                   ),
                 ),
                 const SizedBox(height: 10),
                 Text(
                   'On Windows, deleted screenshots are securely sent\nto your Windows Recycle Bin.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
+                  style: AppTypography.body(
                     fontSize: 12.5,
                     color: sc.muted,
                     height: 1.5,
@@ -460,10 +414,9 @@ class _BinViewState extends State<BinView> {
                 OutlinedButton.icon(
                   onPressed: _openWindowsRecycleBin,
                   icon: const Icon(SnapSymbols.open_in_new, size: 16),
-                  label: const Text(
+                  label: Text(
                     'Open Windows Recycle Bin',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
+                    style: AppTypography.mono(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -471,7 +424,10 @@ class _BinViewState extends State<BinView> {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: sc.accent,
                     side: BorderSide(color: sc.accent.withValues(alpha: 0.5)),
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 12,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -485,39 +441,42 @@ class _BinViewState extends State<BinView> {
 
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.symmetric(horizontal: 32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 76,
-                height: 76,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
-                  color: sc.surfaceMuted,
-                  shape: BoxShape.circle,
+                  color: isDark ? const Color(0xFF121216) : sc.surfaceMuted,
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Center(
-                  child: Icon(SnapSymbols.delete_outline, size: 38, color: sc.muted),
+                  child: Icon(
+                    SnapSymbols.check,
+                    size: 26,
+                    color: sc.accent,
+                  ),
                 ),
               ),
-              const SizedBox(height: 18),
-              const Text(
-                'Bin is empty',
-                style: TextStyle(
-                  fontFamily: 'JetBrains Mono',
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               Text(
-                'Items deleted from screenshots are moved here\nand automatically cleared after 30 days.',
+                'Bin is spotless.',
+                style: AppTypography.heading(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white : Colors.black,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Deleted screenshots stay here for 30 days before being permanently erased.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'JetBrains Mono',
+                style: AppTypography.body(
                   fontSize: 12.5,
-                  color: sc.muted,
-                  height: 1.45,
+                  color: isDark ? const Color(0xFF71717A) : sc.muted,
+                  height: 1.5,
                 ),
               ),
             ],
@@ -526,148 +485,50 @@ class _BinViewState extends State<BinView> {
       );
     }
 
+    final files = _viewModel.files;
+
     return Column(
       children: [
-        if (isWindows)
+        if (files.isNotEmpty)
           Container(
             width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: sc.surfaceMuted.withValues(alpha: 0.7),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: sc.border),
+              color: isDark ? const Color(0xFF050506) : sc.surfaceSubtle,
+              border: Border(
+                bottom: BorderSide(color: sc.hairline, width: 1),
+              ),
             ),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(SnapSymbols.info_outline, size: 16, color: sc.accent),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Active deletions go to your Windows Recycle Bin.',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 11.5,
-                      color: sc.muted,
+                Row(
+                  children: [
+                    Icon(
+                      Icons.access_time_rounded,
+                      size: 13,
+                      color: isDark ? const Color(0xFF5A5A62) : sc.dim,
                     ),
-                  ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Auto-deleted after 30 days',
+                      style: AppTypography.body(
+                        fontSize: 11.5,
+                        color: isDark ? const Color(0xFF71717A) : sc.muted,
+                      ),
+                    ),
+                  ],
                 ),
-                TextButton.icon(
-                  onPressed: _openWindowsRecycleBin,
-                  icon: const Icon(SnapSymbols.open_in_new, size: 14),
-                  label: const Text(
-                    'Open Recycle Bin',
-                    style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 11),
+                Text(
+                  '${files.length} ${files.length == 1 ? 'item' : 'items'}',
+                  style: AppTypography.mono(
+                    fontSize: 10,
+                    color: isDark ? const Color(0xFF5A5A62) : sc.dim,
                   ),
-                  style: TextButton.styleFrom(foregroundColor: sc.accent),
                 ),
               ],
             ),
           ),
-        // 30 Days Retention Notice Banner
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: sc.surfaceMuted.withValues(alpha: 0.6),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: sc.border),
-          ),
-          child: Row(
-            children: [
-              Icon(SnapSymbols.info_outline, size: 16, color: sc.muted),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Items are permanently deleted after 30 days.',
-                  style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontSize: 11.5,
-                    color: sc.muted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // Horizontal Folder Filter Chips
-        if (_viewModel.filterChips.length > 2)
-          SizedBox(
-            height: 44,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              scrollDirection: Axis.horizontal,
-              itemCount: _viewModel.filterChips.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final chip = _viewModel.filterChips[index];
-                final isSelected = _viewModel.activeFilter == chip.folderName;
-
-                return InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => _viewModel.setFilter(chip.folderName),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? (isDark ? Colors.white : Colors.black)
-                          : (isDark ? const Color(0xFF0A0A0B) : const Color(0xFFF3F3F3)),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isSelected
-                            ? Colors.transparent
-                            : (isDark ? const Color(0x33FFFFFF) : const Color(0x22000000)),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          chip.label,
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 12,
-                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                            color: isSelected
-                                ? (isDark ? Colors.black : Colors.white)
-                                : (isDark ? Colors.white70 : Colors.black87),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? (isDark ? Colors.black.withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.25))
-                                : sc.surfaceElevated,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '${chip.count}',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: isSelected
-                                  ? (isDark ? Colors.black : Colors.white)
-                                  : sc.muted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-
-        const SizedBox(height: 6),
-
-        // Unified Thumbnail Grid
         Expanded(
           child: _buildFilesGrid(sc, isDark),
         ),
@@ -682,8 +543,7 @@ class _BinViewState extends State<BinView> {
       return Center(
         child: Text(
           'No items in this category',
-          style: TextStyle(
-            fontFamily: 'JetBrains Mono',
+          style: AppTypography.mono(
             fontSize: 14,
             color: sc.muted,
           ),
@@ -691,16 +551,16 @@ class _BinViewState extends State<BinView> {
       );
     }
 
-    final width = MediaQuery.of(context).size.width;
+    final width = MediaQuery.sizeOf(context).width;
     final crossAxisCount = width > 900 ? 5 : (width > 600 ? 4 : 3);
 
     return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 112),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: crossAxisCount,
         crossAxisSpacing: 8,
         mainAxisSpacing: 8,
-        childAspectRatio: 0.8,
+        childAspectRatio: 9 / 15,
       ),
       itemCount: files.length,
       itemBuilder: (context, index) {
@@ -711,9 +571,8 @@ class _BinViewState extends State<BinView> {
           key: ValueKey<String>(file.path),
           file: file,
           isSelected: isSelected,
-          isSelectionMode: _viewModel.isSelectionMode,
           onTap: () {
-            if (_viewModel.isSelectionMode) {
+            if (_inSelectionMode) {
               _viewModel.toggleSelection(file.path);
             } else {
               Navigator.of(context).push(
@@ -727,11 +586,115 @@ class _BinViewState extends State<BinView> {
               );
             }
           },
+          onCheckboxTap: () {
+            _viewModel.toggleSelection(file.path);
+          },
           onLongPress: () {
             _viewModel.toggleSelection(file.path);
           },
         );
       },
+    );
+  }
+
+  Widget _buildFloatingActionDock(SnapgroveColors sc, bool isDark) {
+    final count = _viewModel.selectedCount;
+    final dockBg = isDark ? const Color(0xFF0E0E11) : Colors.white;
+    final dockBorder = isDark ? const Color(0xFF26262C) : sc.border;
+
+    return Positioned(
+      left: 12,
+      right: 12,
+      bottom: 12 + MediaQuery.paddingOf(context).bottom,
+      child: AppBlur(
+        solidColor: dockBg,
+        blurOpacity: 0.94,
+        sigmaX: 14,
+        sigmaY: 14,
+        borderRadius: BorderRadius.circular(16),
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: dockBorder),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.75 : 0.16),
+              blurRadius: 32,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 10,
+              child: TextButton.icon(
+                onPressed: _viewModel.isRestoring ? null : _confirmDeleteSelected,
+                style: ButtonStyle(
+                  padding: const WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+                  ),
+                  shape: WidgetStatePropertyAll(
+                    RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  overlayColor: WidgetStatePropertyAll(
+                    (isDark ? Colors.white : Colors.black)
+                        .withValues(alpha: 0.05),
+                  ),
+                  foregroundColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.hovered)) {
+                      return const Color(0xFFEF4444);
+                    }
+                    return isDark ? const Color(0xFFA1A1AA) : sc.muted;
+                  }),
+                ),
+                icon: const Icon(SnapSymbols.delete_outline, size: 15),
+                label: Text(
+                  'Delete ($count)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.mono(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              flex: 14,
+              child: ElevatedButton.icon(
+                onPressed: _viewModel.isRestoring ? null : _restoreSelected,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: sc.accent,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 11,
+                    horizontal: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(SnapSymbols.restore_rounded, size: 15),
+                label: Text(
+                  'Restore ($count)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.mono(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -752,7 +715,8 @@ class _BinViewState extends State<BinView> {
             constraints: const BoxConstraints(maxWidth: 380),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: (isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.95),
+              color: (isDark ? const Color(0xFF0A0A0B) : Colors.white)
+                  .withValues(alpha: 0.95),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: sc.accent.withValues(alpha: 0.5),
@@ -786,8 +750,7 @@ class _BinViewState extends State<BinView> {
                         total > 0
                             ? 'Restoring $current of $total files...'
                             : 'Restoring files...',
-                        style: const TextStyle(
-                          fontFamily: 'JetBrains Mono',
+                        style: AppTypography.mono(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
@@ -798,8 +761,7 @@ class _BinViewState extends State<BinView> {
                     if (total > 0)
                       Text(
                         '${((progress ?? 0) * 100).toInt()}%',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
+                        style: AppTypography.mono(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: sc.accent,
@@ -824,79 +786,89 @@ class _BinViewState extends State<BinView> {
       ),
     );
   }
+}
 
-  Widget _buildSelectionBottomBar(SnapgroveColors sc, bool isDark) {
-    return Container(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-        border: Border(top: BorderSide(color: sc.border)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: const Offset(0, -3),
+class _CircleIconButton extends StatelessWidget {
+  final IconData icon;
+  final double iconSize;
+  final Color bgColor;
+  final Color hoverColor;
+  final Color iconColor;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  const _CircleIconButton({
+    required this.icon,
+    required this.iconSize,
+    required this.bgColor,
+    required this.hoverColor,
+    required this.iconColor,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: bgColor,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          hoverColor: hoverColor,
+          child: SizedBox(
+            width: 32,
+            height: 32,
+            child: Center(
+              child: Icon(icon, size: iconSize, color: iconColor),
+            ),
           ),
-        ],
+        ),
       ),
-      child: Row(
-        children: [
-          // Restore Button (Solid / Primary)
-          Expanded(
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isDark ? Colors.white : Colors.black,
-                foregroundColor: isDark ? Colors.black : Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(vertical: 13),
-              ),
-              onPressed: (_viewModel.selectedCount > 0 && !_viewModel.isRestoring) ? _restoreSelected : null,
-              icon: _viewModel.isRestoring
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(isDark ? Colors.black : Colors.white),
-                      ),
-                    )
-                  : const Icon(SnapSymbols.restore_rounded, size: 19),
-              label: Text(
-                _viewModel.isRestoring
-                    ? 'Restoring...'
-                    : 'Restore (${_viewModel.selectedCount})',
-                style: const TextStyle(
-                  fontFamily: 'JetBrains Mono',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                ),
-              ),
+    );
+  }
+}
+
+class _RoundedIconButton extends StatelessWidget {
+  final IconData icon;
+  final double iconSize;
+  final Color bgColor;
+  final Color hoverColor;
+  final Color iconColor;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  const _RoundedIconButton({
+    required this.icon,
+    required this.iconSize,
+    required this.bgColor,
+    required this.hoverColor,
+    required this.iconColor,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          hoverColor: hoverColor,
+          child: SizedBox(
+            width: 32,
+            height: 32,
+            child: Center(
+              child: Icon(icon, size: iconSize, color: iconColor),
             ),
           ),
-          const SizedBox(width: 12),
-          // Delete Permanently Button (Destructive Outlined)
-          Expanded(
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFEF4444),
-                side: const BorderSide(color: Color(0xFFEF4444)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(vertical: 13),
-              ),
-              onPressed: (_viewModel.selectedCount > 0 && !_viewModel.isRestoring) ? _confirmDeleteSelected : null,
-              icon: const Icon(SnapSymbols.delete_forever, size: 19, color: Color(0xFFEF4444)),
-              label: Text(
-                'Delete (${_viewModel.selectedCount})',
-                style: const TextStyle(
-                  fontFamily: 'JetBrains Mono',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -905,16 +877,16 @@ class _BinViewState extends State<BinView> {
 class _BinThumbnailTile extends StatefulWidget {
   final BinFileInfo file;
   final bool isSelected;
-  final bool isSelectionMode;
   final VoidCallback onTap;
+  final VoidCallback onCheckboxTap;
   final VoidCallback onLongPress;
 
   const _BinThumbnailTile({
     super.key,
     required this.file,
     required this.isSelected,
-    required this.isSelectionMode,
     required this.onTap,
+    required this.onCheckboxTap,
     required this.onLongPress,
   });
 
@@ -960,198 +932,162 @@ class _BinThumbnailTileState extends State<_BinThumbnailTile> {
   @override
   Widget build(BuildContext context) {
     final sc = context.snapgroveColors;
-    final days = widget.file.daysRemaining;
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Image / Thumbnail
-          Container(
-            color: sc.surfaceMuted,
-            child: _isLoading
-                ? Center(child: CircularProgressIndicator(strokeWidth: 1.5, color: sc.accent))
-                : (_decryptedBytes != null
-                    ? Image.memory(
-                        _decryptedBytes!,
-                        fit: BoxFit.cover,
-                        cacheWidth: 300,
-                        errorBuilder: (context, error, stackTrace) => Center(
-                          child: Icon(SnapSymbols.broken_image_outlined, color: sc.muted, size: 28),
-                        ),
-                      )
-                    : Center(
-                        child: Icon(SnapSymbols.broken_image_outlined, color: sc.muted, size: 28),
-                      )),
-          ),
-
-          // Bottom Gradient Overlay with Days & Folder Badge
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(6, 18, 6, 6),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.8),
-                    Colors.black.withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // Days Remaining Pill
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: days <= 5
-                          ? const Color(0xFFEF4444).withValues(alpha: 0.9)
-                          : Colors.black.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      '${days}d',
-                      style: const TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  // Origin Folder Pill
-                  Flexible(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        widget.file.folderName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // Selection Overlay Indicator
-          if (widget.isSelectionMode)
-            Positioned(
-              top: 6,
-              left: 6,
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: widget.isSelected ? const Color(0xFFff2a7b) : Colors.black.withValues(alpha: 0.5),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white,
-                    width: 1.5,
-                  ),
-                ),
-                child: widget.isSelected
-                    ? const Icon(SnapSymbols.check, size: 14, color: Colors.white)
-                    : null,
-              ),
-            ),
-
-          // Selection Border Highlight
-          if (widget.isSelected)
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: const Color(0xFFff2a7b),
-                  width: 3,
-                ),
-              ),
-            ),
-
-          // Tap gesture
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: widget.onTap,
-              onLongPress: widget.onLongPress,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DialogBtn extends StatelessWidget {
-  final String label;
-  final bool isPrimary;
-  final bool isDestructive;
-  final VoidCallback onTap;
-
-  const _DialogBtn({
-    required this.label,
-    required this.isPrimary,
-    this.isDestructive = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final days = widget.file.daysRemaining;
+    final expiringSoon = days <= 7;
 
-    Color bg;
-    Color fg;
-    Color border;
+    return GestureDetector(
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0D0D10) : sc.surfaceMuted,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: widget.isSelected ? sc.accent : sc.border,
+            width: widget.isSelected ? 2 : 1,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(widget.isSelected ? 10 : 11),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Thumbnail image with animated scale & opacity when selected
+              AnimatedScale(
+                scale: widget.isSelected ? 0.96 : 1.0,
+                duration: const Duration(milliseconds: 150),
+                child: AnimatedOpacity(
+                  opacity: widget.isSelected ? 0.90 : 1.0,
+                  duration: const Duration(milliseconds: 150),
+                  child: _isLoading
+                      ? Center(
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.5,
+                            color: sc.accent,
+                          ),
+                        )
+                      : (_decryptedBytes != null
+                          ? Image.memory(
+                              _decryptedBytes!,
+                              fit: BoxFit.cover,
+                              cacheWidth: 300,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  Center(
+                                child: Icon(
+                                  SnapSymbols.broken_image_outlined,
+                                  color: sc.muted,
+                                  size: 28,
+                                ),
+                              ),
+                            )
+                          : Center(
+                              child: Icon(
+                                SnapSymbols.broken_image_outlined,
+                                color: sc.muted,
+                                size: 28,
+                              ),
+                            )),
+                ),
+              ),
 
-    if (isDestructive) {
-      bg = isPrimary ? const Color(0xFFEF4444) : Colors.transparent;
-      fg = isPrimary ? Colors.white : const Color(0xFFEF4444);
-      border = isPrimary ? Colors.transparent : const Color(0xFFEF4444).withValues(alpha: 0.4);
-    } else if (isPrimary) {
-      bg = isDark ? Colors.white : Colors.black;
-      fg = isDark ? Colors.black : Colors.white;
-      border = Colors.transparent;
-    } else {
-      bg = Colors.transparent;
-      fg = isDark ? Colors.white70 : Colors.black87;
-      border = sc.border;
-    }
+              // Bottom Gradient Scrim with Days & Folder Badge
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(6, 24, 6, 6),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.90),
+                          Colors.black.withValues(alpha: 0.55),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.70),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            '${days}d',
+                            style: AppTypography.mono(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w500,
+                              color: expiringSoon
+                                  ? const Color(0xFFFBBF24)
+                                  : const Color(0xFFD4D4D8),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            widget.file.folderName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.mono(
+                              fontSize: 9,
+                              color: const Color(0xFFA1A1AA),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
 
-    return OutlinedButton(
-      style: OutlinedButton.styleFrom(
-        backgroundColor: bg,
-        foregroundColor: fg,
-        side: BorderSide(color: border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      ),
-      onPressed: onTap,
-      child: Text(
-        label,
-        style: TextStyle(
-          fontFamily: 'JetBrains Mono',
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: fg,
+              // Top-Left 24x24 Circular Selection Checkbox
+              Positioned(
+                top: 6,
+                left: 6,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onCheckboxTap,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: widget.isSelected
+                          ? sc.accent
+                          : Colors.black.withValues(alpha: 0.55),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: widget.isSelected
+                            ? Colors.transparent
+                            : Colors.white.withValues(alpha: 0.40),
+                        width: 1,
+                      ),
+                    ),
+                    child: widget.isSelected
+                        ? const Center(
+                            child: Icon(
+                              SnapSymbols.check,
+                              size: 12,
+                              color: Colors.white,
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
