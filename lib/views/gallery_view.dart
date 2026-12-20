@@ -10,6 +10,7 @@ import '../core/app_constants.dart';
 import '../core/locator.dart';
 import '../core/queue_utils.dart';
 import '../core/system_ui_util.dart';
+import '../models/folder_node.dart';
 import '../viewmodels/gallery_view_model.dart';
 import '../viewmodels/app_view_model.dart';
 import '../theme/app_theme.dart';
@@ -1338,13 +1339,53 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     return Focus(
       autofocus: true,
       onKeyEvent: (node, event) {
-        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
           if (_isSelectionMode) {
             _confirmExitSelectionMode(context);
             return KeyEventResult.handled;
           } else {
             _showExitConfirmation(context);
             return KeyEventResult.handled;
+          }
+        }
+        final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+        final isDesktop = !isAndroid && MediaQuery.sizeOf(context).width >= 720;
+        if (_isSelectionMode && isDesktop && (ModalRoute.of(context)?.isCurrent ?? true)) {
+          final isControlOrMeta = HardwareKeyboard.instance.isControlPressed ||
+              HardwareKeyboard.instance.isMetaPressed;
+          if (isControlOrMeta && event.logicalKey == LogicalKeyboardKey.keyA) {
+            _selectAll();
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.delete ||
+              event.logicalKey == LogicalKeyboardKey.backspace) {
+            if (_viewModel.selectedCount > 0) {
+              _showDeleteConfirmationDialog();
+              return KeyEventResult.handled;
+            }
+          }
+          if (!isControlOrMeta && !HardwareKeyboard.instance.isAltPressed) {
+            if (event.logicalKey == LogicalKeyboardKey.keyQ) {
+              final queueFolderName = _resolveQueueFolderName();
+              if (_isQueueActionEnabled(queueFolderName)) {
+                _moveSelectedToFolder(queueFolderName);
+                return KeyEventResult.handled;
+              }
+            }
+            final digitIndex = _digitKeyIndex(event.logicalKey);
+            if (digitIndex != null) {
+              final visibleFolders = _viewModel.subfolders
+                  .where((f) => !isQueueFolderName(f))
+                  .toList();
+              if (digitIndex < visibleFolders.length) {
+                final target = visibleFolders[digitIndex];
+                if (_isFolderActionEnabled(target)) {
+                  _moveSelectedToFolder(target);
+                  return KeyEventResult.handled;
+                }
+              }
+            }
           }
         }
         return KeyEventResult.ignored;
@@ -1414,32 +1455,66 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     return Stack(
                       children: [
                         useSidePane
-                            ? Row(
+                            ? Column(
                                 children: [
-                                  Expanded(
-                                    child: _buildGalleryScrollView(
-                                      context: context,
-                                      width: width - 280,
-                                      effectiveColumns: effectiveColumns,
-                                      isLoading: isLoading,
-                                      isDark: isDark,
-                                      sc: sc,
-                                      useTopPane: false,
-                                    ),
-                                  ),
-                                  _RightSideSelectionPane(
+                                  _DesktopSelectionTopBar(
+                                    title: _getDisplayFolderName(widget.path, widget.title),
+                                    remainingCount: _viewModel.files.length,
                                     selectedCount: _viewModel.selectedCount,
-                                    subfolders: _viewModel.subfolders,
-                                    isTagsLoading: _viewModel.isTagsLoading,
-                                    queueFolderName: queueFolderName,
-                                    canMoveToQueue: canMoveToQueue,
-                                    queueTooltip: queueTooltip,
-                                    onCreateFolder: _showCreateFolderDialog,
-                                    onMoveToFolder: _moveSelectedToFolder,
-                                    onRenameFolder: (folder, pos) => _showTagSubfoldersMenu(context, folder, pos),
-                                    isFolderEnabled: _isFolderActionEnabled,
-                                    getFolderTooltip: _getFolderActionTooltip,
-                                    hasSubfolders: (folder) => _viewModel.folderTree?.findByRelPath(folder)?.hasChildren ?? false,
+                                    showManageLabel: width >= 820,
+                                    onExit: _exitSelectionMode,
+                                    onSelectAll: _selectAll,
+                                    onUnselectAll: _unselectAll,
+                                    onMoveTo: _showMoveToTreePicker,
+                                    onDelete: _showDeleteConfirmationDialog,
+                                    onManage: () {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => ManageFoldersView(
+                                            rootPath: widget.path,
+                                            rootTitle: _getDisplayFolderName(widget.path, widget.title),
+                                            initialTree: _viewModel.folderTree,
+                                          ),
+                                        ),
+                                      ).then((_) async {
+                                        if (!mounted) return;
+                                        await _viewModel.loadFiles();
+                                      });
+                                    },
+                                    onSettings: _openSettings,
+                                  ),
+                                  Expanded(
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: _buildGalleryScrollView(
+                                            context: context,
+                                            width: width - 272,
+                                            effectiveColumns: effectiveColumns,
+                                            isLoading: isLoading,
+                                            isDark: isDark,
+                                            sc: sc,
+                                            useTopPane: false,
+                                            showSliverAppBar: false,
+                                          ),
+                                        ),
+                                        _RightSideSelectionPane(
+                                          selectedCount: _viewModel.selectedCount,
+                                          subfolders: _viewModel.subfolders,
+                                          folderTree: _viewModel.folderTree,
+                                          isTagsLoading: _viewModel.isTagsLoading,
+                                          queueFolderName: queueFolderName,
+                                          canMoveToQueue: canMoveToQueue,
+                                          queueTooltip: queueTooltip,
+                                          onCreateFolder: _showCreateFolderDialog,
+                                          onMoveToFolder: _moveSelectedToFolder,
+                                          onRenameFolder: (folder, pos) => _showTagSubfoldersMenu(context, folder, pos),
+                                          isFolderEnabled: _isFolderActionEnabled,
+                                          getFolderTooltip: _getFolderActionTooltip,
+                                          hasSubfolders: (folder) => _viewModel.folderTree?.findByRelPath(folder)?.hasChildren ?? false,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ],
                               )
@@ -1469,7 +1544,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         DirectionalJumpButton(
                           controller: _scrollController,
                           bottomOffset: MediaQuery.paddingOf(context).bottom + 18 + bottomOverlayHeight,
-                          rightOffset: isAndroid ? 26 : (useSidePane ? 298 : 18),
+                          rightOffset: isAndroid ? 26 : (useSidePane ? 290 : 18),
                         ),
                         if (isAndroid &&
                             MediaQuery.paddingOf(context).bottom > 0 &&
@@ -1755,6 +1830,19 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     );
   }
 
+  int? _digitKeyIndex(LogicalKeyboardKey key) {
+    if (key == LogicalKeyboardKey.digit1 || key == LogicalKeyboardKey.numpad1) return 0;
+    if (key == LogicalKeyboardKey.digit2 || key == LogicalKeyboardKey.numpad2) return 1;
+    if (key == LogicalKeyboardKey.digit3 || key == LogicalKeyboardKey.numpad3) return 2;
+    if (key == LogicalKeyboardKey.digit4 || key == LogicalKeyboardKey.numpad4) return 3;
+    if (key == LogicalKeyboardKey.digit5 || key == LogicalKeyboardKey.numpad5) return 4;
+    if (key == LogicalKeyboardKey.digit6 || key == LogicalKeyboardKey.numpad6) return 5;
+    if (key == LogicalKeyboardKey.digit7 || key == LogicalKeyboardKey.numpad7) return 6;
+    if (key == LogicalKeyboardKey.digit8 || key == LogicalKeyboardKey.numpad8) return 7;
+    if (key == LogicalKeyboardKey.digit9 || key == LogicalKeyboardKey.numpad9) return 8;
+    return null;
+  }
+
   Widget _buildGalleryScrollView({
     required BuildContext context,
     required double width,
@@ -1763,6 +1851,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     required bool isDark,
     required SnapgroveColors sc,
     required bool useTopPane,
+    bool showSliverAppBar = true,
     bool showTopTagsBar = true,
     bool showQueueButtonInHeader = true,
     double extraBottomPadding = 0,
@@ -1813,7 +1902,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
               accentColor: sc.accent,
             ),
           )
-        else
+        else if (showSliverAppBar)
           SliverAppBar(
             expandedHeight: _isSelectionMode ? kToolbarHeight : ((width < 400) ? 132.0 : 136.0),
             floating: false,
@@ -1836,96 +1925,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
               ),
             ),
             actions: [
-              if (_isSelectionMode)
-                Padding(
-                  padding: const EdgeInsets.only(right: 16),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (width >= 820) ...[
-                        _SelectionActionButton(
-                          icon: SnapSymbols.done_all,
-                          label: 'Select All',
-                          isEnabled: _viewModel.files.isNotEmpty && _viewModel.selectedCount < _viewModel.files.length,
-                          onTap: _selectAll,
-                        ),
-                        const SizedBox(width: 8),
-                        _SelectionActionButton(
-                          icon: SnapSymbols.deselect,
-                          label: 'Unselect',
-                          isEnabled: _viewModel.selectedCount > 0,
-                          onTap: _unselectAll,
-                        ),
-                        const SizedBox(width: 8),
-                        _SelectionActionButton(
-                          icon: SnapSymbols.drive_file_move_outlined,
-                          label: 'Move To',
-                          isEnabled: _viewModel.selectedCount > 0,
-                          onTap: _showMoveToTreePicker,
-                        ),
-                        const SizedBox(width: 8),
-                        _SelectionActionButton(
-                          icon: SnapSymbols.folder_open,
-                          label: 'Manage',
-                          isEnabled: true,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => ManageFoldersView(
-                                  rootPath: widget.path,
-                                  rootTitle: _getDisplayFolderName(widget.path, widget.title),
-                                  initialTree: _viewModel.folderTree,
-                                ),
-                              ),
-                            ).then((_) async {
-                              if (!mounted) return;
-                              await _viewModel.loadFiles();
-                            });
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                        _SelectionActionButton(
-                          icon: SnapSymbols.delete_outline_rounded,
-                          label: 'Delete',
-                          isEnabled: _viewModel.selectedCount > 0,
-                          isDestructive: true,
-                          onTap: _showDeleteConfirmationDialog,
-                        ),
-                        const SizedBox(width: 8),
-                        _SelectionActionButton(
-                          icon: SnapSymbols.settings_outlined,
-                          label: 'Settings',
-                          isEnabled: true,
-                          onTap: _openSettings,
-                        ),
-                      ] else ...[
-                        IconButton(
-                          tooltip: 'Delete selected',
-                          hoverColor: sc.deleteRed.withValues(alpha: 0.12),
-                          icon: Icon(
-                            SnapSymbols.delete_outline_rounded,
-                            size: 22,
-                            color: _viewModel.selectedCount > 0
-                                ? sc.deleteRed
-                                : sc.deleteRed.withValues(alpha: 0.35),
-                          ),
-                          onPressed: _viewModel.selectedCount > 0 ? _showDeleteConfirmationDialog : null,
-                        ),
-                        const SizedBox(width: 4),
-                        IconButton(
-                          tooltip: 'More options',
-                          icon: Icon(
-                            SnapSymbols.more_vert,
-                            size: 22,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                          onPressed: () => _showSelectionMoreMenu(context),
-                        ),
-                      ],
-                    ],
-                  ),
-                )
-            else if (!isLoading)
+              if (!isLoading)
               Padding(
                 padding: const EdgeInsets.only(right: 16),
                 child: Row(
@@ -3797,9 +3797,396 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
   }
 }
 
+class _DesktopSelectionTopBar extends StatefulWidget {
+  final String title;
+  final int remainingCount;
+  final int selectedCount;
+  final bool showManageLabel;
+  final VoidCallback onExit;
+  final VoidCallback onSelectAll;
+  final VoidCallback onUnselectAll;
+  final VoidCallback onMoveTo;
+  final VoidCallback onDelete;
+  final VoidCallback onManage;
+  final VoidCallback onSettings;
+
+  const _DesktopSelectionTopBar({
+    required this.title,
+    required this.remainingCount,
+    required this.selectedCount,
+    required this.showManageLabel,
+    required this.onExit,
+    required this.onSelectAll,
+    required this.onUnselectAll,
+    required this.onMoveTo,
+    required this.onDelete,
+    required this.onManage,
+    required this.onSettings,
+  });
+
+  @override
+  State<_DesktopSelectionTopBar> createState() => _DesktopSelectionTopBarState();
+}
+
+class _DesktopSelectionTopBarState extends State<_DesktopSelectionTopBar> {
+  bool _isSelectMenuOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final topPadding = MediaQuery.paddingOf(context).top;
+    final hasSelection = widget.selectedCount > 0;
+    final allSelected = widget.remainingCount > 0 && widget.selectedCount == widget.remainingCount;
+
+    return Container(
+      height: 56 + topPadding,
+      padding: EdgeInsets.only(top: topPadding, left: 16, right: 16),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.black : Theme.of(context).scaffoldBackgroundColor,
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? const Color(0xFF1A1A20) : sc.border,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          // Zone 1 (Left): Exit Selection + Title + remaining · SELECTED
+          Expanded(
+            child: Row(
+              children: [
+                _RoundBackButton(onTap: widget.onExit),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    widget.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.heading(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : Colors.black,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${widget.remainingCount} left',
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 11,
+                          color: sc.dim,
+                        ),
+                      ),
+                      TextSpan(
+                        text: ' · ',
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 11,
+                          color: sc.dim,
+                        ),
+                      ),
+                      TextSpan(
+                        text: '${widget.selectedCount} SELECTED',
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.4,
+                          color: hasSelection ? sc.accent : sc.dim,
+                        ),
+                      ),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                ),
+              ],
+            ),
+          ),
+
+          // Zone 2 (Center): Select Dropdown + Grouped [ Move To | Delete ] Pill
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PopupMenuButton<String>(
+                offset: const Offset(0, 40),
+                padding: EdgeInsets.zero,
+                color: isDark ? const Color(0xFF101014) : sc.surfaceElevated,
+                elevation: 12,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: isDark ? const Color(0xFF24242C) : sc.border,
+                  ),
+                ),
+                onOpened: () => setState(() => _isSelectMenuOpen = true),
+                onCanceled: () => setState(() => _isSelectMenuOpen = false),
+                onSelected: (value) {
+                  setState(() => _isSelectMenuOpen = false);
+                  if (value == 'all') {
+                    widget.onSelectAll();
+                  } else if (value == 'none') {
+                    widget.onUnselectAll();
+                  }
+                },
+                itemBuilder: (ctx) => [
+                  PopupMenuItem<String>(
+                    value: 'all',
+                    height: 36,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Select All',
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 11.5,
+                            color: isDark ? const Color(0xFFE4E4E7) : Colors.black,
+                          ),
+                        ),
+                        if (allSelected)
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: sc.accent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'none',
+                    height: 36,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Unselect All',
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 11.5,
+                            color: sc.muted,
+                          ),
+                        ),
+                        if (!hasSelection)
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: sc.dim,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF121216) : sc.surfaceMuted,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: isDark ? const Color(0xFF22222A) : sc.border,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Select',
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: isDark ? const Color(0xFFE4E4E7) : Colors.black,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      AnimatedRotation(
+                        turns: _isSelectMenuOpen ? 0.5 : 0.0,
+                        duration: const Duration(milliseconds: 150),
+                        child: Icon(
+                          SnapSymbols.keyboard_arrow_down,
+                          size: 15,
+                          color: sc.dim,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF141419) : sc.surfaceMuted,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: isDark ? const Color(0xFF22222A) : sc.border,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Opacity(
+                      opacity: hasSelection ? 1.0 : 0.35,
+                      child: Material(
+                        color: sc.accent,
+                        borderRadius: BorderRadius.circular(999),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: hasSelection ? widget.onMoveTo : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  SnapSymbols.drive_file_move_outline,
+                                  size: 14,
+                                  color: isDark ? Colors.black : Colors.white,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Move To',
+                                  style: TextStyle(
+                                    fontFamily: 'JetBrains Mono',
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark ? Colors.black : Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Opacity(
+                      opacity: hasSelection ? 1.0 : 0.35,
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(999),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: hasSelection ? widget.onDelete : null,
+                          hoverColor: sc.deleteRed.withValues(alpha: 0.12),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  SnapSymbols.delete_outline,
+                                  size: 14,
+                                  color: sc.deleteRed,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Delete',
+                                  style: TextStyle(
+                                    fontFamily: 'JetBrains Mono',
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: sc.deleteRed,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          // Zone 3 (Right): Manage + Settings
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(8),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: widget.onManage,
+                    hoverColor: sc.menuHover,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            SnapSymbols.folder_open_rounded,
+                            size: 15,
+                            color: sc.muted,
+                          ),
+                          if (widget.showManageLabel) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              'Manage',
+                              style: TextStyle(
+                                fontFamily: 'JetBrains Mono',
+                                fontSize: 11.5,
+                                color: sc.muted,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: 'Settings',
+                  child: SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: widget.onSettings,
+                        hoverColor: sc.menuHover,
+                        child: Center(
+                          child: Icon(
+                            SnapSymbols.settings_outlined,
+                            size: 17,
+                            color: sc.muted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _RightSideSelectionPane extends StatelessWidget {
   final int selectedCount;
   final List<String> subfolders;
+  final FolderNode? folderTree;
   final bool isTagsLoading;
   final String queueFolderName;
   final bool canMoveToQueue;
@@ -3814,6 +4201,7 @@ class _RightSideSelectionPane extends StatelessWidget {
   const _RightSideSelectionPane({
     required this.selectedCount,
     required this.subfolders,
+    this.folderTree,
     this.isTagsLoading = false,
     required this.queueFolderName,
     required this.canMoveToQueue,
@@ -3830,299 +4218,297 @@ class _RightSideSelectionPane extends StatelessWidget {
   Widget build(BuildContext context) {
     final sc = context.snapgroveColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final queueCount = folderTree?.findByRelPath(queueFolderName)?.totalImageCount;
+    final visibleTags = subfolders.where((f) => !isQueueFolderName(f)).toList();
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: AppBlur.filter(sigmaX: 24, sigmaY: 24)!,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 280),
-          curve: AppSprings.spatialDefaultCurve,
-          width: 280,
-          decoration: BoxDecoration(
-            color: AppBlur.getBackgroundColor((isDark ? sc.surfaceElevated : Colors.white).withValues(alpha: 0.85)),
-            border: Border(
-              left: BorderSide(
-                color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 280),
+      curve: AppSprings.spatialDefaultCurve,
+      width: 272,
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF070709) : sc.surfaceElevated,
+        border: Border(
+          left: BorderSide(
+            color: isDark ? const Color(0xFF1A1A20) : sc.border,
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Top Actions Block: New Folder + Queue
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: isDark ? const Color(0xFF16161C) : sc.border,
+                ),
               ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Top Header (total selected, create folder at top)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text.rich(
-                      TextSpan(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Material(
+                  color: const Color(0xFFF59E0B),
+                  borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: onCreateFolder,
+                    splashColor: Colors.black.withValues(alpha: 0.2),
+                    highlightColor: Colors.black.withValues(alpha: 0.1),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          TextSpan(
-                            text: '$selectedCount ',
-                            style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: isDark ? Colors.white : Colors.black,
-                            ),
+                          Icon(
+                            SnapSymbols.create_new_folder_outlined,
+                            size: 15,
+                            color: Color(0xFF0A0A0B),
                           ),
-                          TextSpan(
-                            text: 'selected',
+                          SizedBox(width: 8),
+                          Text(
+                            'New Folder',
                             style: TextStyle(
                               fontFamily: 'JetBrains Mono',
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: sc.muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF0A0A0B),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _CreateFolderButton(
-                            onTap: onCreateFolder,
-                            fullWidth: true,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Tooltip(
-                          message: queueTooltip ?? 'Move to Queue',
-                          child: Material(
-                            color: canMoveToQueue
-                                ? kQueueFolderColor
-                                : sc.muted.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(10),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: canMoveToQueue
-                                  ? () => onMoveToFolder(queueFolderName)
-                                  : null,
-                              child: SizedBox(
-                                height: 38,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        SnapSymbols.snooze,
-                                        size: 17,
-                                        color: canMoveToQueue
-                                            ? const Color(0xFF0A0A0B)
-                                            : sc.muted.withValues(alpha: 0.4),
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        'Queue',
-                                        style: TextStyle(
-                                          fontFamily: 'JetBrains Mono',
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: canMoveToQueue
-                                              ? const Color(0xFF0A0A0B)
-                                              : sc.muted.withValues(alpha: 0.4),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              // Subfolders / Tags (2 per row with vertical scroll if overflow, including ROOT)
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 320),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) {
-                    return FadeTransition(opacity: animation, child: child);
-                  },
-                  child: (isTagsLoading && subfolders.isEmpty)
-                      ? GridView.builder(
-                          key: const ValueKey('grid_skeleton_chips'),
-                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 8,
-                            crossAxisSpacing: 8,
-                            childAspectRatio: 2.6,
+                const SizedBox(height: 10),
+                Tooltip(
+                  message: queueTooltip ?? 'Move to Queue (Q)',
+                  child: Opacity(
+                    opacity: canMoveToQueue ? 1.0 : 0.45,
+                    child: Material(
+                      color: kQueueFolderColor,
+                      borderRadius: BorderRadius.circular(12),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: canMoveToQueue
+                            ? () => onMoveToFolder(queueFolderName)
+                            : null,
+                        splashColor: Colors.black.withValues(alpha: 0.2),
+                        highlightColor: Colors.black.withValues(alpha: 0.1),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 12),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    SnapSymbols.snooze,
+                                    size: 14,
+                                    color: Color(0xFF0A0A0B),
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Queue',
+                                    style: TextStyle(
+                                      fontFamily: 'JetBrains Mono',
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF0A0A0B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (queueCount != null) ...[
+                                    Text(
+                                      '$queueCount',
+                                      style: TextStyle(
+                                        fontFamily: 'JetBrains Mono',
+                                        fontSize: 10,
+                                        color: const Color(0xFF0A0A0B).withValues(alpha: 0.75),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: const Text(
+                                      'Q',
+                                      style: TextStyle(
+                                        fontFamily: 'JetBrains Mono',
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF0A0A0B),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                          itemCount: 4,
-                          itemBuilder: (context, index) {
-                            return _SkeletonChip(
-                              width: double.infinity,
-                              isRoot: index == 0,
-                            );
-                          },
-                        )
-                      : Scrollbar(
-                          key: ValueKey('grid_real_${subfolders.join("_")}'),
-                          thumbVisibility: true,
-                          child: Builder(
-                            builder: (context) {
-                              final visibleTags = subfolders
-                                  .where((f) => !isQueueFolderName(f))
-                                  .toList();
-                              return GridView.builder(
-                                padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 2,
-                                  mainAxisSpacing: 8,
-                                  crossAxisSpacing: 8,
-                                  childAspectRatio: 2.6,
-                                ),
-                                itemCount: visibleTags.length + (isFolderEnabled('ROOT') ? 1 : 0),
-                                itemBuilder: (context, index) {
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Destination Folders Section
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'FOLDERS (${visibleTags.length})',
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 10,
+                          letterSpacing: 1.2,
+                          color: sc.dim,
+                        ),
+                      ),
+                      if (selectedCount > 0)
+                        Text(
+                          'Keys 1–9',
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 9.5,
+                            color: sc.dim,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 320),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) {
+                        return FadeTransition(opacity: animation, child: child);
+                      },
+                      child: (isTagsLoading && subfolders.isEmpty)
+                          ? GridView.builder(
+                              key: const ValueKey('grid_skeleton_chips'),
+                              physics: const NeverScrollableScrollPhysics(),
+                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                mainAxisSpacing: 8,
+                                crossAxisSpacing: 8,
+                                childAspectRatio: 1.65,
+                              ),
+                              itemCount: 4,
+                              itemBuilder: (context, index) {
+                                return _SkeletonChip(
+                                  width: double.infinity,
+                                  isRoot: index == 0,
+                                );
+                              },
+                            )
+                          : Scrollbar(
+                              key: ValueKey('grid_real_${subfolders.join("_")}'),
+                              thumbVisibility: true,
+                              child: Builder(
+                                builder: (context) {
                                   final showRoot = isFolderEnabled('ROOT');
-                                  if (showRoot && index == 0) {
-                                    return _ActionChip(
-                                      label: 'ROOT',
-                                      isRoot: true,
-                                      isEnabled: true,
-                                      tooltip: getFolderTooltip('ROOT'),
-                                      onTap: () => onMoveToFolder('ROOT'),
-                                    );
-                                  }
-                                  final folder = visibleTags[showRoot ? index - 1 : index];
-                                  final isEnabled = isFolderEnabled(folder);
-                                  return _ActionChip(
-                                    label: displayFolderName(folder),
-                                    isQueue: isQueueFolderName(folder),
-                                    hasSubfolders: hasSubfolders?.call(folder) ?? false,
-                                    isEnabled: isEnabled,
-                                    tooltip: getFolderTooltip(folder),
-                                    onTap: null,
-                                    onTapAt: isEnabled ? (pos) => onMoveToFolder(folder, anchorPosition: pos) : null,
-                                    onRename: (pos) => onRenameFolder?.call(folder, pos),
+                                  return GridView.builder(
+                                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 2,
+                                      mainAxisSpacing: 8,
+                                      crossAxisSpacing: 8,
+                                      childAspectRatio: 1.65,
+                                    ),
+                                    itemCount: visibleTags.length + (showRoot ? 1 : 0),
+                                    itemBuilder: (context, index) {
+                                      if (showRoot && index == 0) {
+                                        return _DesktopFolderCard(
+                                          label: 'ROOT',
+                                          isEnabled: true,
+                                          hasSubfolders: false,
+                                          showKeyHint: false,
+                                          tooltip: getFolderTooltip('ROOT'),
+                                          onTap: (_) => onMoveToFolder('ROOT'),
+                                        );
+                                      }
+                                      final tagIndex = showRoot ? index - 1 : index;
+                                      final folder = visibleTags[tagIndex];
+                                      final isEnabled = isFolderEnabled(folder);
+                                      final itemCount = folderTree?.findByRelPath(folder)?.totalImageCount;
+                                      return _DesktopFolderCard(
+                                        label: displayFolderName(folder),
+                                        itemCount: itemCount,
+                                        keyHint: selectedCount > 0 && tagIndex < 9 ? '${tagIndex + 1}' : null,
+                                        showKeyHint: selectedCount > 0 && tagIndex < 9,
+                                        hasSubfolders: hasSubfolders?.call(folder) ?? false,
+                                        isEnabled: isEnabled,
+                                        tooltip: getFolderTooltip(folder),
+                                        onTap: isEnabled
+                                            ? (pos) => onMoveToFolder(folder, anchorPosition: pos)
+                                            : null,
+                                        onSecondaryTap: (pos) => onRenameFolder?.call(folder, pos),
+                                      );
+                                    },
                                   );
                                 },
-                              );
-                            },
-                          ),
-                        ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CreateFolderButton extends StatefulWidget {
-  final VoidCallback onTap;
-  final bool fullWidth;
-
-  const _CreateFolderButton({
-    required this.onTap,
-    this.fullWidth = false,
-  });
-
-  @override
-  State<_CreateFolderButton> createState() => _CreateFolderButtonState();
-}
-
-class _CreateFolderButtonState extends State<_CreateFolderButton> {
-  bool _isHovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    const Color defaultBg = Color(0xFFf89838);
-    const Color hoverBg = Color(0xFFe68524);
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: widget.fullWidth ? double.infinity : null,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(6),
-          boxShadow: _isHovered
-              ? [
-                  BoxShadow(
-                    color: const Color(0xFFf89838).withValues(alpha: 0.35),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ]
-              : null,
-        ),
-        child: Material(
-          color: _isHovered ? hoverBg : defaultBg,
-          borderRadius: BorderRadius.circular(6),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: widget.onTap,
-            splashColor: Colors.black.withValues(alpha: 0.25),
-            highlightColor: Colors.black.withValues(alpha: 0.12),
-            hoverColor: Colors.transparent,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                mainAxisSize: widget.fullWidth ? MainAxisSize.max : MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: const [
-                  Icon(SnapSymbols.create_new_folder, size: 15, color: Color(0xFF000000)),
-                  SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      'Create Folder',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF000000),
-                      ),
+                              ),
+                            ),
                     ),
                   ),
                 ],
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-class _SelectionActionButton extends StatefulWidget {
-  final IconData icon;
+class _DesktopFolderCard extends StatefulWidget {
   final String label;
-  final VoidCallback? onTap;
+  final int? itemCount;
+  final String? keyHint;
+  final bool showKeyHint;
+  final bool hasSubfolders;
   final bool isEnabled;
-  final bool isDestructive;
+  final String? tooltip;
+  final void Function(Offset? position)? onTap;
+  final void Function(Offset position)? onSecondaryTap;
 
-  const _SelectionActionButton({
-    required this.icon,
+  const _DesktopFolderCard({
     required this.label,
-    required this.onTap,
-    this.isEnabled = true,
-    this.isDestructive = false,
+    this.itemCount,
+    this.keyHint,
+    this.showKeyHint = false,
+    this.hasSubfolders = false,
+    required this.isEnabled,
+    this.tooltip,
+    this.onTap,
+    this.onSecondaryTap,
   });
 
   @override
-  State<_SelectionActionButton> createState() => _SelectionActionButtonState();
+  State<_DesktopFolderCard> createState() => _DesktopFolderCardState();
 }
 
-class _SelectionActionButtonState extends State<_SelectionActionButton> {
+class _DesktopFolderCardState extends State<_DesktopFolderCard> {
   bool _isHovered = false;
 
   @override
@@ -4131,64 +4517,127 @@ class _SelectionActionButtonState extends State<_SelectionActionButton> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final enabled = widget.isEnabled && widget.onTap != null;
 
-    final Color contentColor = enabled
-        ? (widget.isDestructive
-            ? sc.deleteRed
-            : (isDark ? Colors.white : Colors.black))
-        : (widget.isDestructive
-            ? sc.deleteRed.withValues(alpha: 0.35)
-            : sc.muted.withValues(alpha: 0.4));
-
-    final Color bgColor = enabled
-        ? (_isHovered
-            ? (widget.isDestructive
-                ? sc.deleteRed.withValues(alpha: 0.12)
-                : sc.menuHover)
-            : sc.surfaceMuted)
-        : sc.surfaceMuted.withValues(alpha: 0.4);
-
-    return MouseRegion(
+    final card = MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: widget.isDestructive && enabled
-                ? sc.deleteRed.withValues(alpha: _isHovered ? 0.45 : 0.25)
-                : (isDark ? const Color(0x22FFFFFF) : const Color(0x18000000)),
-          ),
-        ),
-        child: Material(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(8),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: enabled ? widget.onTap : null,
-            splashColor: sc.rippleColor,
-            highlightColor: sc.rippleColor.withValues(alpha: 0.15),
-            hoverColor: Colors.transparent,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.45,
+        child: GestureDetector(
+          onSecondaryTapUp: widget.onSecondaryTap != null
+              ? (details) => widget.onSecondaryTap!(details.globalPosition)
+              : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: _isHovered && enabled
+                  ? (isDark ? const Color(0xFF17171E) : sc.surfaceElevated)
+                  : (isDark ? const Color(0xFF101014) : sc.surfaceMuted),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _isHovered && enabled
+                    ? (isDark ? const Color(0xFF2E2E3A) : sc.border)
+                    : (isDark ? const Color(0xFF1E1E26) : sc.border),
+              ),
+            ),
+            child: InkWell(
+              onTap: enabled
+                  ? () {
+                      final box = context.findRenderObject() as RenderBox?;
+                      final pos = box?.localToGlobal(box.size.center(Offset.zero));
+                      widget.onTap?.call(pos);
+                    }
+                  : null,
+              onLongPress: widget.onSecondaryTap != null
+                  ? () {
+                      final box = context.findRenderObject() as RenderBox?;
+                      final pos = box?.localToGlobal(box.size.center(Offset.zero));
+                      if (pos != null) widget.onSecondaryTap!(pos);
+                    }
+                  : null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Icon(
-                    widget.icon,
-                    size: 16,
-                    color: contentColor,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Icon(
+                        SnapSymbols.folder_outlined,
+                        size: 14,
+                        color: _isHovered && enabled
+                            ? (isDark ? Colors.white : Colors.black)
+                            : sc.dim,
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (widget.hasSubfolders)
+                            Container(
+                              width: 6,
+                              height: 6,
+                              margin: EdgeInsets.only(
+                                right: widget.showKeyHint && widget.keyHint != null ? 4 : 0,
+                              ),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFFACC15),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          if (widget.showKeyHint && widget.keyHint != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: isDark ? const Color(0xFF1D1D24) : sc.surfaceElevated,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                widget.keyHint!,
+                                style: TextStyle(
+                                  fontFamily: 'JetBrains Mono',
+                                  fontSize: 9,
+                                  color: _isHovered && enabled
+                                      ? (isDark ? Colors.white : Colors.black)
+                                      : sc.muted,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: contentColor,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: _isHovered && enabled
+                                ? (isDark ? Colors.white : Colors.black)
+                                : (isDark ? const Color(0xFFE4E4E7) : Colors.black87),
+                          ),
+                        ),
+                      ),
+                      if (widget.itemCount != null) ...[
+                        const SizedBox(width: 4),
+                        Text(
+                          '${widget.itemCount}',
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 9.5,
+                            color: sc.dim,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
@@ -4197,6 +4646,11 @@ class _SelectionActionButtonState extends State<_SelectionActionButton> {
         ),
       ),
     );
+
+    if (widget.tooltip != null) {
+      return Tooltip(message: widget.tooltip!, child: card);
+    }
+    return card;
   }
 }
 

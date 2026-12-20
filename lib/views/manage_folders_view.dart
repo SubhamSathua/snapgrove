@@ -2105,7 +2105,57 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
     return EscBackScope(
       onBack: _navigateBack,
-      child: PopScope(
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: (node, event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          if (!isDesktop || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+            return KeyEventResult.ignored;
+          }
+          final primaryFocus = FocusManager.instance.primaryFocus;
+          if (primaryFocus?.context?.widget is EditableText) {
+            return KeyEventResult.ignored;
+          }
+          final isControlOrMeta =
+              HardwareKeyboard.instance.isControlPressed ||
+              HardwareKeyboard.instance.isMetaPressed;
+          if (isControlOrMeta &&
+              event.logicalKey == LogicalKeyboardKey.keyA) {
+            if (_currentRelPath.isNotEmpty && _currentImages.isNotEmpty) {
+              if (!_isSelectionMode) {
+                setState(() {
+                  _isSelectionMode = true;
+                });
+              }
+              _selectAllImages();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          }
+          if (!isControlOrMeta &&
+              !HardwareKeyboard.instance.isAltPressed &&
+              event.logicalKey == LogicalKeyboardKey.keyM) {
+            if (_isSelectionMode &&
+                _selectedImagePaths.isNotEmpty &&
+                !_isMoving) {
+              unawaited(_moveSelectedImages());
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.delete ||
+              event.logicalKey == LogicalKeyboardKey.backspace) {
+            if (_isSelectionMode &&
+                _selectedImagePaths.isNotEmpty &&
+                !_isMoving) {
+              unawaited(_deleteSelectedImages());
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: PopScope(
         canPop: !_isMerging &&
             !_isMoving &&
             !_isSelectionMode &&
@@ -2514,6 +2564,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -2570,51 +2621,134 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
                   children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: sc.iconBg,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: sc.iconBorder),
-                      ),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: _navigateBack,
-                          splashColor: sc.rippleColor,
-                          child: Center(
-                            child: Icon(
-                              SnapSymbols.arrow_back_ios_new,
-                              size: 16,
-                              color: isDark
-                                  ? const Color(0xFFD4D4D8)
-                                  : Colors.black,
+                    if (isDesktop && _isSelectionMode) ...[
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF141418)
+                              : sc.iconBg,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isDark
+                                ? const Color(0xFF22222A)
+                                : sc.iconBorder,
+                          ),
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: _navigateBack,
+                            splashColor: sc.rippleColor,
+                            child: Center(
+                              child: Icon(
+                                SnapSymbols.close,
+                                size: 16,
+                                color: isDark
+                                    ? const Color(0xFFD4D4D8)
+                                    : Colors.black,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        _isSelectionMode
-                            ? '${_selectedImagePaths.length} selected'
-                            : (isRoot
-                                ? 'Manage Folders'
-                                : displayFolderName(
-                                    _currentRelPath.split('/').last)),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.heading(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : Colors.black,
-                          height: 1.1,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                currentNode?.name ?? 'Folder',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.heading(
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? Colors.white : Colors.black,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text.rich(
+                              TextSpan(
+                                style: const TextStyle(
+                                  fontFamily: 'JetBrains Mono',
+                                  fontSize: 11,
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text: '${_currentImages.length} items · ',
+                                    style: TextStyle(color: sc.dim),
+                                  ),
+                                  TextSpan(
+                                    text:
+                                        '${_selectedImagePaths.length} SELECTED',
+                                    style: TextStyle(
+                                      color: _selectedImagePaths.isNotEmpty
+                                          ? sc.accent
+                                          : sc.dim,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              maxLines: 1,
+                            ),
+                          ],
                         ),
                       ),
-                    ),
+                    ] else ...[
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: sc.iconBg,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: sc.iconBorder),
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: _navigateBack,
+                            splashColor: sc.rippleColor,
+                            child: Center(
+                              child: Icon(
+                                SnapSymbols.arrow_back_ios_new,
+                                size: 16,
+                                color: isDark
+                                    ? const Color(0xFFD4D4D8)
+                                    : Colors.black,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _isSelectionMode
+                              ? '${_selectedImagePaths.length} selected'
+                              : (isRoot
+                                  ? 'Manage Folders'
+                                  : displayFolderName(
+                                      _currentRelPath.split('/').last)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.heading(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : Colors.black,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ],
                     ..._buildAppBarActions(context, sc, isDark, isDesktop,
                         isAndroid, currentNode, width),
                   ],
@@ -2853,148 +2987,208 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     // 1. Selection mode
     if (_isSelectionMode) {
       if (isDesktop) {
-        // Larger display: Grouped button [Select all | Unselect all | Cancel] + Solid rose Move button
+        final hasSelection = _selectedImagePaths.isNotEmpty;
+        final allSelected = _currentImages.isNotEmpty &&
+            _selectedImagePaths.length == _currentImages.length;
+        final pillBg = isDark ? const Color(0xFF141419) : sc.surfaceMuted;
+        final pillBorder =
+            Border.all(color: isDark ? const Color(0xFF22222A) : sc.border);
+
         return [
-          Container(
-            decoration: BoxDecoration(
-              color: sc.surfaceMuted,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: sc.border),
+          PopupMenuButton<String>(
+            tooltip: 'Selection options',
+            offset: const Offset(0, 42),
+            color: isDark ? const Color(0xFF101014) : sc.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(
+                color: isDark ? const Color(0xFF24242C) : sc.border,
+              ),
             ),
-            child: IntrinsicHeight(
+            onSelected: (value) {
+              if (value == 'select_all') {
+                _selectAllImages();
+              } else if (value == 'unselect_all') {
+                _clearImageSelection();
+              }
+            },
+            itemBuilder: (ctx) => [
+              PopupMenuItem<String>(
+                value: 'select_all',
+                height: 36,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Select All',
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: isDark
+                            ? const Color(0xFFE4E4E7)
+                            : Colors.black,
+                      ),
+                    ),
+                    if (allSelected)
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: sc.accent,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'unselect_all',
+                height: 36,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Unselect All',
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: sc.muted,
+                      ),
+                    ),
+                    if (!hasSelection)
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: sc.dim,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: pillBg,
+                borderRadius: BorderRadius.circular(999),
+                border: pillBorder,
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  InkWell(
-                    borderRadius: const BorderRadius.horizontal(
-                        left: Radius.circular(7)),
-                    onTap: () {
-                      setState(() {
-                        _selectedImagePaths.addAll(_currentImages);
-                        _selectionVersion.value++;
-                      });
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 11, vertical: 7),
-                      child: Text(
-                        'Select all',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: sc.accent,
-                        ),
-                      ),
+                  Text(
+                    'Select',
+                    style: TextStyle(
+                      fontFamily: 'JetBrains Mono',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: isDark ? const Color(0xFFE4E4E7) : Colors.black,
                     ),
                   ),
-                  VerticalDivider(
-                      width: 1, thickness: 1, color: sc.border),
-                  InkWell(
-                    onTap: () {
-                      setState(() {
-                        _selectedImagePaths.clear();
-                        _selectionVersion.value++;
-                      });
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 11, vertical: 7),
-                      child: Text(
-                        'Unselect all',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: sc.muted,
-                        ),
-                      ),
-                    ),
-                  ),
-                  VerticalDivider(
-                      width: 1, thickness: 1, color: sc.border),
-                  InkWell(
-                    borderRadius: const BorderRadius.horizontal(
-                        right: Radius.circular(7)),
-                    onTap: () {
-                      setState(() {
-                        _isSelectionMode = false;
-                        _selectedImagePaths.clear();
-                        _selectionVersion.value++;
-                      });
-                    },
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
-                          horizontal: 11, vertical: 7),
-                      child: Text(
-                        'Cancel',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFFEF4444),
-                        ),
-                      ),
-                    ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    SnapSymbols.keyboard_arrow_down,
+                    size: 14,
+                    color: sc.muted,
                   ),
                 ],
               ),
             ),
           ),
           const SizedBox(width: 10),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFE11D48),
-              foregroundColor: Colors.white,
-              disabledBackgroundColor:
-                  const Color(0xFFE11D48).withValues(alpha: 0.5),
-              disabledForegroundColor: Colors.white70,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: pillBg,
+              borderRadius: BorderRadius.circular(999),
+              border: pillBorder,
             ),
-            onPressed: _selectedImagePaths.isNotEmpty
-                ? _moveSelectedImages
-                : null,
-            icon: const Icon(SnapSymbols.drive_file_move_outlined, size: 16),
-            label: Text(
-              'Move (${_selectedImagePaths.length}) to Folder',
-              style: const TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: sc.deleteRed,
-              disabledForegroundColor: sc.deleteRed.withValues(alpha: 0.35),
-              overlayColor: sc.deleteRed.withValues(alpha: 0.1),
-              side: BorderSide(
-                color: sc.deleteRed.withValues(
-                  alpha: _selectedImagePaths.isNotEmpty ? 0.45 : 0.2,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedOpacity(
+                  opacity: hasSelection ? 1.0 : 0.35,
+                  duration: const Duration(milliseconds: 150),
+                  child: Material(
+                    color: sc.accent,
+                    borderRadius: BorderRadius.circular(999),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: hasSelection ? _moveSelectedImages : null,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              SnapSymbols.drive_file_move_outline,
+                              size: 14,
+                              color: isDark ? Colors.black : Colors.white,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Move (${_selectedImagePaths.length})',
+                              style: TextStyle(
+                                fontFamily: 'JetBrains Mono',
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? Colors.black : Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            ),
-            onPressed: _selectedImagePaths.isNotEmpty
-                ? _deleteSelectedImages
-                : null,
-            icon: const Icon(SnapSymbols.delete_outline, size: 16),
-            label: const Text(
-              'Delete',
-              style: TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontWeight: FontWeight.w600,
-                fontSize: 12,
-              ),
+                const SizedBox(width: 2),
+                AnimatedOpacity(
+                  opacity: hasSelection ? 1.0 : 0.35,
+                  duration: const Duration(milliseconds: 150),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      hoverColor: sc.deleteRed.withValues(alpha: 0.12),
+                      onTap: hasSelection ? _deleteSelectedImages : null,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              SnapSymbols.delete_outline,
+                              size: 14,
+                              color: sc.deleteRed,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Delete',
+                              style: TextStyle(
+                                fontFamily: 'JetBrains Mono',
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color: sc.deleteRed,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(width: 8),
@@ -3896,6 +4090,22 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     });
   }
 
+  void _selectAllImages() {
+    setState(() {
+      _selectedImagePaths.addAll(
+        _currentImages.where((path) => !_fadingOutPaths.containsKey(path)),
+      );
+      _selectionVersion.value++;
+    });
+  }
+
+  void _clearImageSelection() {
+    setState(() {
+      _selectedImagePaths.clear();
+      _selectionVersion.value++;
+    });
+  }
+
   void _openImagePreview(int index, {bool selectionPreview = false}) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -3971,8 +4181,16 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     final isRestoring = _restoringPaths.contains(imgPath);
     final isAndroid =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final isDesktop = !isAndroid && MediaQuery.sizeOf(context).width >= 720;
 
-    return InkWell(
+    return _ManageFolderImageTile(
+      path: imgPath,
+      thumbnailManager: _thumbnailManager,
+      fallbackColor: sc.surfaceMuted,
+      isDesktop: isDesktop,
+      isSelectionMode: _isSelectionMode,
+      isSelected: isSelected,
+      isRestoring: isRestoring,
       onTap: () {
         if (_isSelectionMode) {
           _toggleImageSelection(imgPath);
@@ -3991,80 +4209,19 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           ? (details) =>
               _showImageContextMenu(context, imgPath, details.globalPosition)
           : null,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isSelected ? sc.accent : sc.border,
-            width: isSelected ? 2.5 : 1.0,
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(isSelected ? 5.5 : 7.0),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _ManageFolderImageTile(
-                path: imgPath,
-                thumbnailManager: _thumbnailManager,
-                fallbackColor: sc.surfaceMuted,
-              ),
-              if (isRestoring)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: _YellowRestoreGlowOverlay(
-                      key: ValueKey('restore_$imgPath'),
-                    ),
-                  ),
-                ),
-              if (isSelected)
-                Container(color: sc.accent.withValues(alpha: 0.25)),
-              if (_isSelectionMode)
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isSelected
-                          ? sc.accent
-                          : Colors.black.withValues(alpha: 0.4),
-                      border:
-                          Border.all(color: Colors.white, width: 1.5),
-                    ),
-                    child: isSelected
-                        ? const Icon(SnapSymbols.check,
-                            size: 14, color: Colors.white)
-                        : null,
-                  ),
-                ),
-              if (_isSelectionMode)
-                Positioned(
-                  bottom: 6,
-                  right: 6,
-                  child: GestureDetector(
-                    onTap: () =>
-                        _openImagePreview(index, selectionPreview: true),
-                    child: Container(
-                      padding: const EdgeInsets.all(5),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.70),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Icon(
-                        SnapSymbols.fullscreen,
-                        size: 16,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+      onToggleSelection: () {
+        if (!_isSelectionMode) {
+          setState(() {
+            _isSelectionMode = true;
+            _selectedImagePaths.add(imgPath);
+            _selectionVersion.value++;
+          });
+        } else {
+          _toggleImageSelection(imgPath);
+        }
+      },
+      onQuickPreview: () =>
+          _openImagePreview(index, selectionPreview: _isSelectionMode),
     );
   }
 }
@@ -4467,11 +4624,29 @@ class _ManageFolderImageTile extends StatefulWidget {
   final String path;
   final ThumbnailManager thumbnailManager;
   final Color fallbackColor;
+  final bool isDesktop;
+  final bool isSelectionMode;
+  final bool isSelected;
+  final bool isRestoring;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final GestureTapUpCallback? onSecondaryTapUp;
+  final VoidCallback? onToggleSelection;
+  final VoidCallback? onQuickPreview;
 
   const _ManageFolderImageTile({
     required this.path,
     required this.thumbnailManager,
     required this.fallbackColor,
+    this.isDesktop = false,
+    this.isSelectionMode = false,
+    this.isSelected = false,
+    this.isRestoring = false,
+    this.onTap,
+    this.onLongPress,
+    this.onSecondaryTapUp,
+    this.onToggleSelection,
+    this.onQuickPreview,
   });
 
   @override
@@ -4481,6 +4656,7 @@ class _ManageFolderImageTile extends StatefulWidget {
 class _ManageFolderImageTileState extends State<_ManageFolderImageTile> {
   String? _webUrl;
   Uint8List? _nativeBytes;
+  bool _isHovered = false;
 
   @override
   void initState() {
@@ -4526,8 +4702,7 @@ class _ManageFolderImageTileState extends State<_ManageFolderImageTile> {
 
   Widget _fallback() => Container(color: widget.fallbackColor);
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildThumbnail() {
     if (kIsWeb) {
       if (_webUrl != null) {
         return Image.network(
@@ -4565,6 +4740,194 @@ class _ManageFolderImageTileState extends State<_ManageFolderImageTile> {
       cacheWidth: 350,
       gaplessPlayback: true,
       errorBuilder: (context, error, stackTrace) => _fallback(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDesktop = widget.isDesktop;
+    final isSelected = widget.isSelected;
+    final isSelectionMode = widget.isSelectionMode;
+
+    final Color borderColor;
+    if (isSelected) {
+      borderColor = sc.accent;
+    } else if (isDesktop && _isHovered) {
+      borderColor = isDark
+          ? const Color(0xFF32323D)
+          : sc.muted.withValues(alpha: 0.45);
+    } else {
+      borderColor = sc.border;
+    }
+
+    final showSelectCircle =
+        isSelectionMode || (isDesktop && _isHovered);
+    final showQuickPreview =
+        isDesktop ? _isHovered : isSelectionMode;
+
+    Widget tile = InkWell(
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      onSecondaryTapUp: widget.onSecondaryTapUp,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: borderColor,
+            width: isSelected ? 2.5 : 1.0,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(isSelected ? 5.5 : 7.0),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _buildThumbnail(),
+              if (widget.isRestoring)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: _YellowRestoreGlowOverlay(
+                      key: ValueKey('restore_${widget.path}'),
+                    ),
+                  ),
+                ),
+              if (isSelected)
+                Container(color: sc.accent.withValues(alpha: 0.25)),
+              if (isDesktop)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: _isHovered ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 150),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(8, 18, 32, 7),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.80),
+                              Colors.black.withValues(alpha: 0.30),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                        child: Text(
+                          p.basename(widget.path),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 10,
+                            color: Colors.white.withValues(alpha: 0.90),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (showSelectCircle)
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: GestureDetector(
+                    onTap: isDesktop ? widget.onToggleSelection : null,
+                    child: Container(
+                      width: isDesktop ? 24 : 22,
+                      height: isDesktop ? 24 : 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isSelected
+                            ? sc.accent
+                            : Colors.black.withValues(alpha: 0.45),
+                        border: Border.all(
+                          color: isSelected
+                              ? Colors.transparent
+                              : Colors.white.withValues(
+                                  alpha: isDesktop ? 0.60 : 1.0,
+                                ),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: isSelected
+                          ? Icon(
+                              SnapSymbols.check,
+                              size: 14,
+                              color: isDesktop
+                                  ? (isDark ? Colors.black : Colors.white)
+                                  : Colors.white,
+                            )
+                          : null,
+                    ),
+                  ),
+                ),
+              if (isDesktop)
+                Positioned(
+                  bottom: 6,
+                  right: 6,
+                  child: IgnorePointer(
+                    ignoring: !showQuickPreview,
+                    child: AnimatedOpacity(
+                      opacity: showQuickPreview ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 150),
+                      child: GestureDetector(
+                        onTap: widget.onQuickPreview,
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Icon(
+                            SnapSymbols.fullscreen,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else if (showQuickPreview)
+                Positioned(
+                  bottom: 6,
+                  right: 6,
+                  child: GestureDetector(
+                    onTap: widget.onQuickPreview,
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.70),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Icon(
+                        SnapSymbols.fullscreen,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!isDesktop) return tile;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: tile,
     );
   }
 }
