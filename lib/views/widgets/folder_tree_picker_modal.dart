@@ -525,7 +525,9 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
             ? rootAccentColor
             : (isQueue ? kQueueFolderColor : sc.accent));
     final Color contentColor = isSingleSelected
-        ? (isRoot ? rootSelectedForeground : Colors.white)
+        ? (isRoot
+            ? rootSelectedForeground
+            : (isQueue ? const Color(0xFF0A0A0B) : Colors.white))
         : (isDisabled
             ? sc.muted.withValues(alpha: 0.4)
             : (isRoot
@@ -535,7 +537,7 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                     : (isDark ? Colors.white : Colors.black87))));
     final Color folderIconColor = isQueue
         ? (isSingleSelected
-            ? Colors.white
+            ? const Color(0xFF0A0A0B)
             : (isDisabled
                 ? kQueueFolderColor.withValues(alpha: 0.4)
                 : kQueueFolderColor))

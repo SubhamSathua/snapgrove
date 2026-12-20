@@ -151,7 +151,7 @@ class _DeleteConfirmationContentState
 
     final cardRadius = isMobile
         ? const BorderRadius.vertical(top: Radius.circular(18))
-        : BorderRadius.circular(12);
+        : BorderRadius.circular(14);
 
     Widget body = AppBlur(
       borderRadius: cardRadius,
@@ -174,10 +174,10 @@ class _DeleteConfirmationContentState
       ),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          isMobile ? 20 : 24,
-          isMobile ? 14 : 24,
-          isMobile ? 20 : 24,
-          (isMobile ? 18 : 22) +
+          isMobile ? 20 : 28,
+          isMobile ? 14 : 26,
+          isMobile ? 20 : 28,
+          (isMobile ? 18 : 24) +
               (isMobile ? MediaQuery.paddingOf(context).bottom : 0),
         ),
         child: SingleChildScrollView(
@@ -323,7 +323,7 @@ class _DeleteConfirmationContentState
                   ),
                 ),
               ],
-              const SizedBox(height: 18),
+              SizedBox(height: isMobile ? 18 : 22),
               // Row 1: Cancel + Primary Rose Action
               Row(
                 children: [
@@ -340,9 +340,14 @@ class _DeleteConfirmationContentState
                               : const Color(0xFFD4D4D8),
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(isMobile ? 8 : 10),
                         ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        padding: isMobile
+                            ? const EdgeInsets.symmetric(vertical: 12)
+                            : const EdgeInsets.symmetric(
+                                vertical: 14,
+                                horizontal: 16,
+                              ),
                       ),
                       onPressed: () {
                         setState(() => _isArmed = false);
@@ -358,7 +363,7 @@ class _DeleteConfirmationContentState
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: isMobile ? 10 : 12),
                   Expanded(
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
@@ -378,9 +383,14 @@ class _DeleteConfirmationContentState
                             .withValues(alpha: 0.45),
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(isMobile ? 8 : 10),
                         ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        padding: isMobile
+                            ? const EdgeInsets.symmetric(vertical: 12)
+                            : const EdgeInsets.symmetric(
+                                vertical: 14,
+                                horizontal: 16,
+                              ),
                       ),
                       onPressed: widget.primaryEnabled
                           ? () => Navigator.of(context).pop(widget.primaryValue)
@@ -426,9 +436,9 @@ class _DeleteConfirmationContentState
                               : Colors.transparent,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(isMobile ? 8 : 10),
                         ),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        padding: EdgeInsets.symmetric(vertical: isMobile ? 10 : 13),
                       ),
                       onPressed: () {
                         if (!_isArmed) {
@@ -472,7 +482,7 @@ class _DeleteConfirmationContentState
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: const BoxConstraints(maxWidth: 460),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Material(color: Colors.transparent, child: body),

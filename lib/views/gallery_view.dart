@@ -1082,6 +1082,15 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       transitionDuration: const Duration(milliseconds: 250),
       pageBuilder: (ctx, anim1, anim2) {
         final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final isDesktop = MediaQuery.sizeOf(ctx).width >= 600 &&
+            (kIsWeb || defaultTargetPlatform != TargetPlatform.android);
+        final buttonShape = RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(isDesktop ? 10 : 8),
+        );
+        final buttonPadding = EdgeInsets.symmetric(
+          vertical: isDesktop ? 14 : 12,
+          horizontal: 16,
+        );
         return Center(
           child: Material(
             color: Colors.transparent,
@@ -1090,8 +1099,10 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
               child: BackdropFilter(
                 filter: AppBlur.filter(sigmaX: 20, sigmaY: 20)!,
                 child: Container(
-                  width: 320,
-                  padding: const EdgeInsets.all(24),
+                  width: isDesktop ? 400 : 320,
+                  padding: isDesktop
+                      ? const EdgeInsets.fromLTRB(28, 26, 28, 24)
+                      : const EdgeInsets.all(24),
                   decoration: BoxDecoration(
                     color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
                     borderRadius: BorderRadius.circular(14),
@@ -1135,8 +1146,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 backgroundColor: sc.accent,
                                 foregroundColor: Colors.black,
                                 elevation: 0,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: buttonShape,
+                                padding: buttonPadding,
                               ),
                               onPressed: () => Navigator.of(ctx).pop(false),
                               child: Text(
@@ -1148,13 +1159,13 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          SizedBox(width: isDesktop ? 12 : 8),
                           Expanded(
                             child: TextButton(
                               style: TextButton.styleFrom(
                                 foregroundColor: sc.muted,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: buttonShape,
+                                padding: buttonPadding,
                               ),
                               onPressed: () => Navigator.of(ctx).pop(true),
                               child: Text(
@@ -1202,6 +1213,15 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       transitionDuration: const Duration(milliseconds: 250),
       pageBuilder: (ctx, anim1, anim2) {
         final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final isDesktop = MediaQuery.sizeOf(ctx).width >= 600 &&
+            (kIsWeb || defaultTargetPlatform != TargetPlatform.android);
+        final buttonShape = RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(isDesktop ? 10 : 8),
+        );
+        final buttonPadding = EdgeInsets.symmetric(
+          vertical: isDesktop ? 14 : 12,
+          horizontal: 16,
+        );
         return Center(
           child: Material(
             color: Colors.transparent,
@@ -1210,8 +1230,10 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
               child: BackdropFilter(
                 filter: AppBlur.filter(sigmaX: 20, sigmaY: 20)!,
                 child: Container(
-                  width: 320,
-                  padding: const EdgeInsets.all(24),
+                  width: isDesktop ? 400 : 320,
+                  padding: isDesktop
+                      ? const EdgeInsets.fromLTRB(28, 26, 28, 24)
+                      : const EdgeInsets.all(24),
                   decoration: BoxDecoration(
                     color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
                     borderRadius: BorderRadius.circular(14),
@@ -1255,8 +1277,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                           backgroundColor: sc.accent,
                           foregroundColor: Colors.black,
                           elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: buttonShape,
+                          padding: buttonPadding,
                         ),
                         onPressed: () => Navigator.of(ctx).pop(false),
                         child: Text(
@@ -1268,13 +1290,13 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: isDesktop ? 12 : 8),
                     Expanded(
                       child: TextButton(
                         style: TextButton.styleFrom(
                           foregroundColor: sc.muted,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: buttonShape,
+                          padding: buttonPadding,
                         ),
                         onPressed: () => Navigator.of(ctx).pop(true),
                         child: Text(
@@ -3890,7 +3912,7 @@ class _RightSideSelectionPane extends StatelessWidget {
                                         SnapSymbols.snooze,
                                         size: 17,
                                         color: canMoveToQueue
-                                            ? Colors.white
+                                            ? const Color(0xFF0A0A0B)
                                             : sc.muted.withValues(alpha: 0.4),
                                       ),
                                       const SizedBox(width: 5),
@@ -3901,7 +3923,7 @@ class _RightSideSelectionPane extends StatelessWidget {
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
                                           color: canMoveToQueue
-                                              ? Colors.white
+                                              ? const Color(0xFF0A0A0B)
                                               : sc.muted.withValues(alpha: 0.4),
                                         ),
                                       ),
