@@ -559,7 +559,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              // 1 Toggle: Show images from sub-folders (M3 style Switch)
+                            // Group 1: Show sub-folders, Grid Layout, Sort
                             InkWell(
                               onTap: () {
                                 final nextVal = !_viewModel.includeSubfolders;
@@ -603,6 +603,22 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 ),
                               ),
                             ),
+                            _DropdownMenuOptionTile(
+                              icon: SnapSymbols.grid_view,
+                              label: 'Grid Layout',
+                              onTap: () {
+                                Navigator.of(ctx).pop();
+                                _showGridDialog(width);
+                              },
+                            ),
+                            _DropdownMenuOptionTile(
+                              icon: SnapSymbols.sort_rounded,
+                              label: 'Sort',
+                              onTap: () {
+                                Navigator.of(ctx).pop();
+                                _showSortDialog();
+                              },
+                            ),
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
                               child: Divider(
@@ -610,6 +626,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 height: 1,
                               ),
                             ),
+                            // Group 2: Open Queue, Open in Explorer / File Manager (root only)
                             if (widget.isRoot) ...[
                               _DropdownMenuOptionTile(
                                 icon: SnapSymbols.snooze,
@@ -652,39 +669,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 ),
                               ),
                             ],
-                            // Option 1: Grid Layout
-                            _DropdownMenuOptionTile(
-                              icon: SnapSymbols.grid_view,
-                              label: 'Grid Layout',
-                              onTap: () {
-                                Navigator.of(ctx).pop();
-                                _showGridDialog(width);
-                              },
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
-                              child: Divider(
-                                color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
-                                height: 1,
-                              ),
-                            ),
-                            // Option 2: Sort
-                            _DropdownMenuOptionTile(
-                              icon: SnapSymbols.sort_rounded,
-                              label: 'Sort',
-                              onTap: () {
-                                Navigator.of(ctx).pop();
-                                _showSortDialog();
-                              },
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
-                              child: Divider(
-                                color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
-                                height: 1,
-                              ),
-                            ),
-                            // Option 3: Theme
+                            // Group 3: Theme, Settings
                             _DropdownMenuOptionTile(
                               icon: SnapSymbols.palette_outlined,
                               label: 'Theme',
@@ -693,14 +678,6 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 _showThemeDialog();
                               },
                             ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
-                              child: Divider(
-                                color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
-                                height: 1,
-                              ),
-                            ),
-                            // Option 4: Settings
                             _DropdownMenuOptionTile(
                               icon: SnapSymbols.settings_outlined,
                               label: 'Settings',
@@ -1150,11 +1127,10 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
+                      Text(
                         'Discard selection?',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
+                        style: AppTypography.heading(
+                          fontSize: 17,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -1162,10 +1138,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                       Text(
                         'Your current selection of ${_viewModel.selectedCount} item(s) will be lost.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: 'Playfair Display',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
+                        style: AppTypography.body(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w400,
                           color: sc.muted,
                         ),
                       ),
@@ -1182,10 +1157,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 padding: const EdgeInsets.symmetric(vertical: 12),
                               ),
                               onPressed: () => Navigator.of(ctx).pop(false),
-                              child: const Text(
+                              child: Text(
                                 'Stay',
-                                style: TextStyle(
-                                  fontFamily: 'JetBrains Mono',
+                                style: AppTypography.button(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 14,
                                 ),
@@ -1201,10 +1175,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 padding: const EdgeInsets.symmetric(vertical: 12),
                               ),
                               onPressed: () => Navigator.of(ctx).pop(true),
-                              child: const Text(
+                              child: Text(
                                 'Discard',
-                                style: TextStyle(
-                                  fontFamily: 'JetBrains Mono',
+                                style: AppTypography.button(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 14,
                                 ),
@@ -1274,11 +1247,10 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
+                      Text(
                         'Quit without saving?',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
+                        style: AppTypography.heading(
+                          fontSize: 17,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -1286,10 +1258,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                 Text(
                   'Your temporary selection will be lost.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'Playfair Display',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                  style: AppTypography.body(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w400,
                     color: sc.muted,
                   ),
                 ),
@@ -1306,10 +1277,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
                         onPressed: () => Navigator.of(ctx).pop(false),
-                        child: const Text(
+                        child: Text(
                           'Stay',
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
+                          style: AppTypography.button(
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
                           ),
@@ -1325,10 +1295,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
                         onPressed: () => Navigator.of(ctx).pop(true),
-                        child: const Text(
+                        child: Text(
                           'Quit',
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
+                          style: AppTypography.button(
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
                           ),
@@ -2149,13 +2118,13 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
   }
 
   // Move selected files to the specified folder
-  Future<void> _moveSelectedToFolder(
+  Future<bool> _moveSelectedToFolder(
     String folderName, {
     bool skipSubfolderPrompt = false,
     Offset? anchorPosition,
   }) async {
     final selectedFiles = _viewModel.getSelectedFiles();
-    if (selectedFiles.isEmpty) return;
+    if (selectedFiles.isEmpty) return false;
 
     // Check if the target folder has children
     if (!skipSubfolderPrompt && locator<SettingsService>().isTagTapShowsTree) {
@@ -2172,7 +2141,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
           showRootOption: false,
           anchorPosition: anchorPosition,
         );
-        if (chosenRelPath == null) return;
+        if (chosenRelPath == null) return false;
         return _moveSelectedToFolder(chosenRelPath, skipSubfolderPrompt: true);
       }
     }
@@ -2192,7 +2161,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       locator<NotificationService>().showSnackBar(
         isMovingToRoot ? 'Selected images are already in root' : 'Selected images are already in $displayTargetName',
       );
-      return;
+      return false;
     }
 
     _exitSelectionMode();
@@ -2203,6 +2172,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       _movingFilesStatus = 'Moving $count ${count == 1 ? "file" : "files"} to $displayTargetName...';
     });
 
+    bool moved = false;
     try {
       final result = await _viewModel.moveFilesToFolder(
         filesToMove,
@@ -2218,6 +2188,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       final displayTarget = displayTargetName;
 
       if ((result.isSuccess || result.isPartial) && mounted) {
+        moved = true;
         final movedCount = result.totalMoved;
         final movedSourcesSnapshot = result.movedSources;
         final msgText = result.isPartial
@@ -2291,6 +2262,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
         });
       }
     }
+    return moved;
   }
 
   Widget _buildMovingProgressFloatingCard(SnapgroveColors sc, bool isDark) {
@@ -3035,7 +3007,7 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
   final VoidCallback? onDelete;
   final VoidCallback onMore;
   final VoidCallback onCreateFolder;
-  final void Function(String, {Offset? anchorPosition}) onMoveToFolder;
+  final Future<bool> Function(String, {Offset? anchorPosition}) onMoveToFolder;
   final void Function(String folder, Offset? position)? onRenameFolder;
   final bool Function(String folder) isFolderEnabled;
   final String? Function(String folder) getFolderTooltip;
@@ -3271,7 +3243,7 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
 class _HorizontalChipsBar extends StatefulWidget {
   final List<String> subfolders;
   final bool isTagsLoading;
-  final void Function(String, {Offset? anchorPosition}) onMoveToFolder;
+  final Future<bool> Function(String, {Offset? anchorPosition}) onMoveToFolder;
   final void Function(String folder, Offset? position)? onRenameFolder;
   final bool Function(String folder) isFolderEnabled;
   final String? Function(String folder) getFolderTooltip;
@@ -3548,7 +3520,7 @@ class _RightSideSelectionPane extends StatelessWidget {
   final bool canMoveToQueue;
   final String? queueTooltip;
   final VoidCallback onCreateFolder;
-  final void Function(String, {Offset? anchorPosition}) onMoveToFolder;
+  final Future<bool> Function(String, {Offset? anchorPosition}) onMoveToFolder;
   final void Function(String folder, Offset? position)? onRenameFolder;
   final bool Function(String folder) isFolderEnabled;
   final String? Function(String folder) getFolderTooltip;
@@ -4021,7 +3993,7 @@ class _SkeletonChipState extends State<_SkeletonChip> with SingleTickerProviderS
 class _ActionChip extends StatefulWidget {
   final String label;
   final VoidCallback? onTap;
-  final void Function(Offset?)? onTapAt;
+  final Future<bool> Function(Offset?)? onTapAt;
   final bool isRoot;
   final bool isQueue;
   final bool hasSubfolders;
@@ -4057,20 +4029,27 @@ class _ActionChipState extends State<_ActionChip> {
     super.dispose();
   }
 
-  void _handleTap() {
-    if (locator.isRegistered<FeedbackService>()) {
-      unawaited(locator<FeedbackService>().onTagClick());
-    }
+  void _triggerClickedTick() {
     _tickTimer?.cancel();
     setState(() => _showClickedTick = true);
     _tickTimer = Timer(const Duration(milliseconds: 700), () {
       if (mounted) setState(() => _showClickedTick = false);
     });
+  }
+
+  Future<void> _handleTap() async {
+    if (locator.isRegistered<FeedbackService>()) {
+      unawaited(locator<FeedbackService>().onTagClick());
+    }
     if (widget.onTapAt != null) {
       final box = context.findRenderObject() as RenderBox?;
       final anchor = _lastTapGlobalPos ?? box?.localToGlobal(Offset(0, box.size.height + 6));
-      widget.onTapAt!(anchor);
+      final confirmed = await widget.onTapAt!(anchor);
+      if (confirmed && mounted) {
+        _triggerClickedTick();
+      }
     } else {
+      _triggerClickedTick();
       widget.onTap?.call();
     }
   }

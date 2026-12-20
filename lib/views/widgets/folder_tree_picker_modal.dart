@@ -446,13 +446,21 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
             ),
     );
     if (widget.isPopover) return content;
-    return SafeArea(
-      top: false,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: content,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Navigator.of(context).pop(),
+      child: SafeArea(
+        top: false,
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {},
+              child: content,
+            ),
+          ),
         ),
       ),
     );
@@ -509,8 +517,15 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
         _isFolderDisabled(relPath) || (widget.multiSelect && isQueue);
 
     const rootAccentColor = Color(0xFFF59E0B);
-    final Color contentColor = isSelected && !widget.multiSelect
-        ? Colors.white
+    const rootSelectedForeground = Color(0xFF111111);
+    final bool isSingleSelected = isSelected && !widget.multiSelect;
+    final Color selectedBgColor = widget.multiSelect
+        ? sc.accent.withValues(alpha: 0.14)
+        : (isRoot
+            ? rootAccentColor
+            : (isQueue ? kQueueFolderColor : sc.accent));
+    final Color contentColor = isSingleSelected
+        ? (isRoot ? rootSelectedForeground : Colors.white)
         : (isDisabled
             ? sc.muted.withValues(alpha: 0.4)
             : (isRoot
@@ -519,7 +534,7 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                     ? kQueueFolderColor
                     : (isDark ? Colors.white : Colors.black87))));
     final Color folderIconColor = isQueue
-        ? (isSelected && !widget.multiSelect
+        ? (isSingleSelected
             ? Colors.white
             : (isDisabled
                 ? kQueueFolderColor.withValues(alpha: 0.4)
@@ -558,15 +573,8 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
         margin: const EdgeInsets.symmetric(vertical: 1),
         padding: EdgeInsets.fromLTRB(2 + (depth * 18.0), 2, 12, 2),
         decoration: BoxDecoration(
-          color: isSelected
-              ? (widget.multiSelect ? sc.accent.withValues(alpha: 0.14) : sc.accent)
-              : Colors.transparent,
+          color: isSelected ? selectedBgColor : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
-          border: isRoot && !isSelected
-              ? Border.all(
-                  color: rootAccentColor.withValues(alpha: 0.55),
-                )
-              : null,
         ),
         child: Row(
           children: [
@@ -596,7 +604,9 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
                         child: Icon(
                           SnapSymbols.chevron_right,
                           size: 18,
-                          color: isSelected && !widget.multiSelect ? Colors.white : sc.muted,
+                          color: isSingleSelected
+                              ? (isRoot ? rootSelectedForeground : Colors.white)
+                              : sc.muted,
                         ),
                       ),
                     ),

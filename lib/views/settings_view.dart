@@ -28,12 +28,13 @@ class SettingsView extends StatefulWidget {
   State<SettingsView> createState() => _SettingsViewState();
 }
 
-class _SettingsViewState extends State<SettingsView> with SingleTickerProviderStateMixin {
+class _SettingsViewState extends State<SettingsView> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _settingsService = locator<SettingsService>();
   final _appViewModel = locator<AppViewModel>();
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   bool _isSearchFocused = false;
+  double _lastBottomInset = 0.0;
   final GlobalKey _binAuthKey = GlobalKey();
   late final AnimationController _pulseController;
   late final Animation<double> _pulseAnimation;
@@ -42,6 +43,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _settingsService.addListener(_onSettingsChanged);
     _appViewModel.addListener(_onSettingsChanged);
     _searchFocusNode.addListener(_onSearchFocusChanged);
@@ -68,7 +70,19 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
   }
 
   @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    if (!mounted) return;
+    final bottomInset = View.maybeOf(context)?.viewInsets.bottom ?? 0.0;
+    if (_lastBottomInset > 0 && bottomInset == 0.0 && _searchFocusNode.hasFocus) {
+      _searchFocusNode.unfocus();
+    }
+    _lastBottomInset = bottomInset;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _settingsService.removeListener(_onSettingsChanged);
     _appViewModel.removeListener(_onSettingsChanged);
     _searchFocusNode.removeListener(_onSearchFocusChanged);
@@ -672,9 +686,9 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                                   children: [
                                     Text(
                                       opt['title'] as String,
-                                      style: AppTypography.heading(
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w700,
+                                      style: AppTypography.body(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w600,
                                         color: isSelected
                                             ? sc.accent
                                             : (isDark ? Colors.white : Colors.black),
@@ -1243,7 +1257,10 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     return EscBackScope(
       child: Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+        child: SafeArea(
         child: Column(
           children: [
             // ── Top Navigation Bar (Full width across window) ──────────
@@ -1396,6 +1413,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
                     physics: const BouncingScrollPhysics(),
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
                       // ── APPEARANCE ──────────────────────────────
                       if (hasAppearance) ...[
@@ -1870,6 +1888,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
       ),
     ],
   ),
+),
 ),
 ),
 );

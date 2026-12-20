@@ -1213,6 +1213,112 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
   // ── Move images ────────────────────────────────────────────────────────────
 
+  Future<void> _deleteSelectedImages() async {
+    if (_selectedImagePaths.isEmpty) return;
+    final selectedFiles = _selectedImagePaths.toList();
+    final count = selectedFiles.length;
+
+    final destinationName =
+        !kIsWeb && Platform.isWindows ? 'Recycle Bin' : 'Bin';
+    final singleName = count == 1
+        ? p.basename(selectedFiles.first).replaceAll('%2F', '/').split('/').last
+        : '';
+    final truncatedSingleName = singleName.length > 36
+        ? '${singleName.substring(0, 33)}...'
+        : singleName;
+
+    final message = kIsWeb
+        ? (count == 1
+            ? '"$truncatedSingleName" will be deleted permanently.'
+            : '$count files will be deleted permanently.')
+        : (count == 1
+            ? '"$truncatedSingleName" is being moved to the $destinationName.'
+            : '$count files are being moved to the $destinationName.');
+
+    final choice = await DeleteConfirmationSheet.show(
+      context,
+      title: count == 1 ? 'Delete image?' : 'Delete $count files?',
+      message: message,
+      binLabel: destinationName,
+    );
+
+    if (!mounted || choice == null || choice == 'cancel') return;
+
+    if (choice == 'bin') {
+      final result =
+          await _fileService.moveToBin(widget.rootPath, selectedFiles);
+      if (result.anySucceeded && locator.isRegistered<FeedbackService>()) {
+        unawaited(locator<FeedbackService>().onDeleteComplete());
+      }
+      if (!mounted) return;
+      if (result.success) {
+        setState(() {
+          _selectedImagePaths.clear();
+          _isSelectionMode = false;
+        });
+        _notificationService.showSnackBar(
+          'Moved $count ${count == 1 ? "file" : "files"} to $destinationName',
+        );
+        await _loadTreeAndCurrentLevel();
+      } else if (result.anySucceeded) {
+        final succeededSet = result.succeeded.toSet();
+        setState(() {
+          _selectedImagePaths.removeWhere(succeededSet.contains);
+          if (_selectedImagePaths.isEmpty) {
+            _isSelectionMode = false;
+          }
+        });
+        _notificationService.showSnackBar(
+          'Moved ${result.succeeded.length} of $count to $destinationName',
+          isError: true,
+          duration: const Duration(seconds: 6),
+        );
+        await _loadTreeAndCurrentLevel();
+      } else {
+        _notificationService.showSnackBar(
+          'Failed to move files to $destinationName',
+          isError: true,
+        );
+      }
+    } else if (choice == 'permanent') {
+      final result =
+          await _fileService.deleteFilesPermanently(selectedFiles);
+      if (result.anySucceeded && locator.isRegistered<FeedbackService>()) {
+        unawaited(locator<FeedbackService>().onDeleteComplete());
+      }
+      if (!mounted) return;
+      if (result.success) {
+        setState(() {
+          _selectedImagePaths.clear();
+          _isSelectionMode = false;
+        });
+        _notificationService.showSnackBar(
+          'Permanently deleted $count ${count == 1 ? "file" : "files"}',
+        );
+        await _loadTreeAndCurrentLevel();
+      } else if (result.anySucceeded) {
+        final succeededSet = result.succeeded.toSet();
+        setState(() {
+          _selectedImagePaths.removeWhere(succeededSet.contains);
+          if (_selectedImagePaths.isEmpty) {
+            _isSelectionMode = false;
+          }
+        });
+        _notificationService.showSnackBar(
+          'Deleted ${result.succeeded.length} of $count images',
+          isError: true,
+          duration: const Duration(seconds: 6),
+        );
+        await _loadTreeAndCurrentLevel();
+      } else {
+        _notificationService.showSnackBar(
+          'Failed to delete images',
+          isError: true,
+        );
+      }
+    }
+  }
+
   Future<void> _moveSelectedImages() async {
     if (_selectedImagePaths.isEmpty || _isMoving) return;
 
@@ -1364,8 +1470,11 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     }
   }
 
-  Widget _buildMovingProgressFloatingCard(SnapgroveColors sc, bool isDark) {
+  Widget _buildMovingProgressFloatingCard(
+      SnapgroveColors sc, bool isDark, bool isDesktop) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final bottomOffset =
+        (_isSelectionMode && !isDesktop) ? 16.0 : 16.0 + bottomInset;
     final targetName = _moveTargetFolderName ?? 'folder';
     final statusText = _isRestoringMove
         ? 'Restoring $_moveProgressTotal ${_moveProgressTotal == 1 ? "file" : "files"} from $targetName...'
@@ -1376,7 +1485,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             : null;
 
     return Positioned(
-      bottom: 24 + bottomInset,
+      bottom: bottomOffset,
       left: 16,
       right: 16,
       child: Center(
@@ -1498,8 +1607,6 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     if (locator.isRegistered<SettingsService>()) {
       locator<SettingsService>().sortFolderNodes(childFolders);
     }
-    final hasAnyItems =
-        childFolders.isNotEmpty || (!isRoot && _currentImages.isNotEmpty);
 
     final overlayStyle = SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -1618,52 +1725,52 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
                             // ── Images section ───────────────────────────────
                             if (!isRoot) ...[
-                              SliverToBoxAdapter(
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(16, 18, 16, 8),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        'IMAGES IN THIS FOLDER (${_currentImages.length})',
-                                        style: TextStyle(
-                                          fontFamily: 'JetBrains Mono',
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: sc.muted,
-                                          letterSpacing: 0.8,
+                              if (_currentImages.isNotEmpty)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.fromLTRB(16, 18, 16, 8),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'IMAGES IN THIS FOLDER (${_currentImages.length})',
+                                          style: TextStyle(
+                                            fontFamily: 'JetBrains Mono',
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: sc.muted,
+                                            letterSpacing: 0.8,
+                                          ),
                                         ),
-                                      ),
-                                      if (_currentImages.isNotEmpty &&
-                                          !_isSelectionMode)
-                                        InkWell(
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          onTap: () {
-                                            setState(() {
-                                              _isSelectionMode = true;
-                                            });
-                                          },
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8, vertical: 3),
-                                            child: Text(
-                                              'Select',
-                                              style: TextStyle(
-                                                fontFamily: 'JetBrains Mono',
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w600,
-                                                color: sc.accent,
+                                        if (!_isSelectionMode)
+                                          InkWell(
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            onTap: () {
+                                              setState(() {
+                                                _isSelectionMode = true;
+                                              });
+                                            },
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(
+                                                  horizontal: 8, vertical: 3),
+                                              child: Text(
+                                                'Select',
+                                                style: TextStyle(
+                                                  fontFamily: 'JetBrains Mono',
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: sc.accent,
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
                               if (_isNavigatingFolder)
                                 const SliverToBoxAdapter(
                                   child: Padding(
@@ -1710,21 +1817,12 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                                 ),
                             ],
 
-                            if (!_isLoading && hasAnyItems)
-                              SliverToBoxAdapter(
-                                child: _buildManageFooter(
-                                  context,
-                                  sc,
-                                  isDark,
-                                  isRoot
-                                      ? childFolders.length
-                                      : (childFolders.length +
-                                          _currentImages.length),
-                                ),
-                              )
-                            else
-                              const SliverToBoxAdapter(
-                                  child: SizedBox(height: 80)),
+                            SliverToBoxAdapter(
+                              child: SizedBox(
+                                height:
+                                    80 + MediaQuery.paddingOf(context).bottom,
+                              ),
+                            ),
                           ],
                         ),
 
@@ -1835,7 +1933,39 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                       ),
                     ),
 
-                  if (_isMoving) _buildMovingProgressFloatingCard(sc, isDark),
+                  if (_isMoving)
+                    _buildMovingProgressFloatingCard(sc, isDark, isDesktop),
+
+                  if (isAndroid &&
+                      MediaQuery.paddingOf(context).bottom > 0 &&
+                      !(_isSelectionMode && !isDesktop))
+                    Positioned(
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      height: MediaQuery.paddingOf(context).bottom,
+                      child: IgnorePointer(
+                        child: AppBlur(
+                          borderRadius: BorderRadius.zero,
+                          sigmaX: 20,
+                          sigmaY: 20,
+                          solidColor:
+                              Theme.of(context).scaffoldBackgroundColor,
+                          blurOpacity: isDark ? 0.75 : 0.85,
+                          decoration: BoxDecoration(
+                            border: Border(
+                              top: BorderSide(
+                                color: isDark
+                                    ? const Color(0x18FFFFFF)
+                                    : const Color(0x10000000),
+                                width: 0.8,
+                              ),
+                            ),
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
                 ],
               ),
               bottomNavigationBar: (_isSelectionMode && !isDesktop)
@@ -1932,9 +2062,6 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
               Container(
                 height: 60,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: sc.hairline)),
-                ),
                 child: Row(
                   children: [
                     Container(
@@ -2095,69 +2222,6 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
               ],
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildManageFooter(
-    BuildContext context,
-    SnapgroveColors sc,
-    bool isDark,
-    int itemCount,
-  ) {
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 28, 16, 75.0 + bottomInset),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0x1AFFFFFF)
-                    : const Color(0x0F000000),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isDark
-                      ? const Color(0x18FFFFFF)
-                      : const Color(0x12000000),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    SnapSymbols.check,
-                    size: 14,
-                    color: sc.muted,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'All caught up',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: sc.muted,
-                      letterSpacing: 0.3,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$itemCount ${itemCount == 1 ? 'item' : 'items'}',
-              style: TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontSize: 10.5,
-                color: sc.dim,
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -2393,6 +2457,35 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             ),
           ),
           const SizedBox(width: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFFEF4444),
+              disabledForegroundColor:
+                  const Color(0xFFEF4444).withValues(alpha: 0.4),
+              side: BorderSide(
+                color: const Color(0xFFEF4444).withValues(
+                  alpha: _selectedImagePaths.isNotEmpty ? 0.5 : 0.2,
+                ),
+              ),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            ),
+            onPressed: _selectedImagePaths.isNotEmpty
+                ? _deleteSelectedImages
+                : null,
+            icon: const Icon(SnapSymbols.delete_outline, size: 16),
+            label: const Text(
+              'Delete',
+              style: TextStyle(
+                fontFamily: 'JetBrains Mono',
+                fontWeight: FontWeight.w600,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
         ];
       } else {
         // Mobile in selection mode: blurred More menu
@@ -2420,12 +2513,20 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                     isDanger: false,
                     dividerBefore: false,
                   ),
+                  if (_selectedImagePaths.isNotEmpty)
+                    (
+                      value: 'delete',
+                      icon: SnapSymbols.delete_outline,
+                      label: 'Delete (${_selectedImagePaths.length})',
+                      isDanger: true,
+                      dividerBefore: true,
+                    ),
                   (
                     value: 'cancel_select',
                     icon: SnapSymbols.close_rounded,
                     label: 'Cancel select',
                     isDanger: true,
-                    dividerBefore: true,
+                    dividerBefore: _selectedImagePaths.isEmpty,
                   ),
                 ],
               );
@@ -2436,6 +2537,9 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                   break;
                 case 'unselect_all':
                   setState(() => _selectedImagePaths.clear());
+                  break;
+                case 'delete':
+                  await _deleteSelectedImages();
                   break;
                 case 'cancel_select':
                   setState(() {
