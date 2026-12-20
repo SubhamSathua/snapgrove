@@ -63,7 +63,7 @@ class AppConstants {
   static const String discussionsUrl = 'https://github.com/SubhamSathua/snapgrove/discussions';
   static const String authorName = 'Subham Sathua';
   static const String authorGithub = 'https://github.com/SubhamSathua';
-  static const String licenseType = 'MIT License';
+  static const String licenseType = 'Apache License 2.0';
   static const String contactEmail = 'contact@snapgrove.app';
 
   // About Features & Highlights (End-user friendly)
@@ -349,6 +349,31 @@ Copyright 2020 The Flutter Community Authors. All rights reserved.''',
       'text': '''MIT License
 
 Copyright (c) 2016 Alexandre Roux Tekartik''',
+    },
+    {
+      'name': 'audioplayers',
+      'version': '^6.8.1',
+      'license': 'MIT',
+      'author': 'Blue Fire Team',
+      'description': 'Cross-platform audio playback plugin for sound effects.',
+      'url': 'https://pub.dev/packages/audioplayers',
+      'text': '''MIT License
+
+Copyright (c) 2018-2024 Blue Fire
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.''',
     },
     {
       'name': 'Material Symbols Rounded',

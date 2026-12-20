@@ -7,7 +7,7 @@ abstract final class SourceCodeContent {
   static const String document = '''
 @title: Snapgrove Source Code
 @icon: code
-@tags: OPEN SOURCE · MIT LICENSE · FLUTTER
+@tags: OPEN SOURCE · APACHE 2.0 · FLUTTER
 @info: Snapgrove is a cross-platform organizer for Windows, Android, and Web. It files screenshots and images straight into your device's actual subfolders. Browse the full source code, issue tracker, and releases on GitHub.
 
 | App: ${AppConstants.appName}

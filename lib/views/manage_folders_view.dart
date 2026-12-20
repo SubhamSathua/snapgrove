@@ -82,6 +82,12 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   final ValueNotifier<int> _selectionVersion = ValueNotifier<int>(0);
   bool _isSelectionMode = false;
 
+  // Move / Delete dust-fade & Undo restore glow state
+  final Map<String, DustFadeKind> _fadingOutPaths = {};
+  final Map<String, Timer> _dustFadeTimers = {};
+  final Set<String> _restoringPaths = {};
+  static const Duration _dustFadeDuration = Duration(milliseconds: 1000);
+
   // Image Grid Layout & Sort preferences (image-only)
   int? _userSelectedColumns;
   SortField _sortField = SortField.dateModified;
@@ -109,11 +115,46 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
   @override
   void dispose() {
+    _cancelDustFadeTimers();
     _dismissPendingMergeUndo();
     _selectionVersion.dispose();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _cancelDustFadeTimers([Iterable<String>? paths]) {
+    if (paths == null) {
+      for (final timer in _dustFadeTimers.values) {
+        timer.cancel();
+      }
+      _dustFadeTimers.clear();
+      _fadingOutPaths.clear();
+      return;
+    }
+    for (final path in paths) {
+      _dustFadeTimers.remove(path)?.cancel();
+      _fadingOutPaths.remove(path);
+    }
+  }
+
+  void _startDustFade(Iterable<String> paths, DustFadeKind kind) {
+    for (final path in paths) {
+      _dustFadeTimers.remove(path)?.cancel();
+      _restoringPaths.remove(path);
+      _fadingOutPaths[path] = kind;
+      _dustFadeTimers[path] = Timer(_dustFadeDuration, () {
+        _dustFadeTimers.remove(path);
+        if (!mounted) return;
+        if (_fadingOutPaths[path] != kind) return;
+        setState(() {
+          _fadingOutPaths.remove(path);
+          _currentImages.remove(path);
+          _selectedImagePaths.remove(path);
+          _selectionVersion.value++;
+        });
+      });
+    }
   }
 
   Future<void> _loadPreferences() async {
@@ -206,6 +247,20 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           await _fileService.listImages(node.path, includeSubfolders: false);
       if (generation != _navigationGeneration || !mounted) return;
       _sortImageList(loaded);
+      if (_fadingOutPaths.isNotEmpty) {
+        final fadingInCurrent = _currentImages
+            .where((path) =>
+                _fadingOutPaths.containsKey(path) && !loaded.contains(path))
+            .toList();
+        for (final fadingPath in fadingInCurrent) {
+          final oldIdx = _currentImages.indexOf(fadingPath);
+          if (oldIdx >= 0 && oldIdx <= loaded.length) {
+            loaded.insert(oldIdx, fadingPath);
+          } else {
+            loaded.add(fadingPath);
+          }
+        }
+      }
       setState(() {
         _currentImages = loaded;
         _isNavigatingFolder = false;
@@ -427,10 +482,12 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
   void _switchFolderLevel(VoidCallback mutateStack) {
     final gen = ++_navigationGeneration;
+    _cancelDustFadeTimers();
     setState(() {
       mutateStack();
       _currentImages = [];
       _selectedImagePaths.clear();
+      _restoringPaths.clear();
       _isSelectionMode = false;
       _isRootHidden = false;
       _isNavigatingFolder = true;
@@ -1520,9 +1577,8 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       }
       if (!mounted) return;
       if (result.success) {
-        final removedSet = selectedFiles.toSet();
         setState(() {
-          _currentImages.removeWhere(removedSet.contains);
+          _startDustFade(selectedFiles, DustFadeKind.delete);
           _selectedImagePaths.clear();
           _isSelectionMode = false;
           _selectionVersion.value++;
@@ -1534,7 +1590,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       } else if (result.anySucceeded) {
         final succeededSet = result.succeeded.toSet();
         setState(() {
-          _currentImages.removeWhere(succeededSet.contains);
+          _startDustFade(result.succeeded, DustFadeKind.delete);
           _selectedImagePaths.removeWhere(succeededSet.contains);
           if (_selectedImagePaths.isEmpty) {
             _isSelectionMode = false;
@@ -1561,9 +1617,8 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       }
       if (!mounted) return;
       if (result.success) {
-        final removedSet = selectedFiles.toSet();
         setState(() {
-          _currentImages.removeWhere(removedSet.contains);
+          _startDustFade(selectedFiles, DustFadeKind.delete);
           _selectedImagePaths.clear();
           _isSelectionMode = false;
           _selectionVersion.value++;
@@ -1575,7 +1630,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       } else if (result.anySucceeded) {
         final succeededSet = result.succeeded.toSet();
         setState(() {
-          _currentImages.removeWhere(succeededSet.contains);
+          _startDustFade(result.succeeded, DustFadeKind.delete);
           _selectedImagePaths.removeWhere(succeededSet.contains);
           if (_selectedImagePaths.isEmpty) {
             _isSelectionMode = false;
@@ -1643,9 +1698,8 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             unawaited(locator<FeedbackService>().onMoveComplete());
           }
           if (result.isSuccess) {
-            final movedSet = selectedList.toSet();
             setState(() {
-              _currentImages.removeWhere(movedSet.contains);
+              _startDustFade(selectedList, DustFadeKind.move);
               _selectedImagePaths.clear();
               _isSelectionMode = false;
               _selectionVersion.value++;
@@ -1654,7 +1708,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             final succeededKeys =
                 records.map((r) => r.originalSource).toSet();
             setState(() {
-              _currentImages.removeWhere(succeededKeys.contains);
+              _startDustFade(succeededKeys, DustFadeKind.move);
               _selectedImagePaths.removeWhere((p) => succeededKeys.contains(p));
               if (_selectedImagePaths.isEmpty) {
                 _isSelectionMode = false;
@@ -1726,11 +1780,27 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       );
       if (!mounted) return;
       if (undoSuccess) {
+        _cancelDustFadeTimers(filesToRestore);
         setState(() {
           _moveProgressCurrent = movedCount;
+          for (final path in filesToRestore) {
+            if (!_currentImages.contains(path)) {
+              _currentImages.add(path);
+            }
+          }
+          _sortImageList(_currentImages);
+          _restoringPaths.addAll(filesToRestore);
         });
         await _loadTreeAndCurrentLevel(silent: true);
         if (!mounted) return;
+        unawaited(
+          Future<void>.delayed(_dustFadeDuration).then((_) {
+            if (!mounted) return;
+            setState(() {
+              _restoringPaths.removeAll(filesToRestore);
+            });
+          }),
+        );
         _notificationService.showSnackBar(
           'Restored $movedCount ${movedCount == 1 ? "image" : "images"} from $displayTarget',
           richMessage: NotificationService.buildBoldUnderlinedSpan(
@@ -1923,14 +1993,38 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             value: overlayStyle,
             child: Scaffold(
               backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+              extendBody: _isSelectionMode && !isDesktop,
               body: Stack(
                 children: [
                   _isLoading
-                      ? Padding(
-                          padding: EdgeInsets.only(top: stickyHeaderHeight),
-                          child: const Center(
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
+                      ? Builder(
+                          builder: (context) {
+                            final effectiveColumns =
+                                _getEffectiveColumns(width);
+                            final double spacing =
+                                (width < 600 && effectiveColumns >= 5)
+                                    ? 3.0
+                                    : 6.0;
+                            return GridView.builder(
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                stickyHeaderHeight + 16,
+                                16,
+                                16 + MediaQuery.paddingOf(context).bottom,
+                              ),
+                              physics: const NeverScrollableScrollPhysics(),
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: effectiveColumns,
+                                crossAxisSpacing: spacing,
+                                mainAxisSpacing: spacing,
+                                childAspectRatio: 1.0,
+                              ),
+                              itemCount: effectiveColumns * 4,
+                              itemBuilder: (context, index) =>
+                                  const _ManageSkeletonTile(),
+                            );
+                          },
                         )
                       : CustomScrollView(
                           key: ValueKey<String>(
@@ -2059,13 +2153,32 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                                   ),
                                 ),
                               if (_isNavigatingFolder)
-                                const SliverToBoxAdapter(
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 32),
-                                    child: Center(
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2),
-                                    ),
+                                SliverPadding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 4),
+                                  sliver: Builder(
+                                    builder: (context) {
+                                      final effectiveColumns =
+                                          _getEffectiveColumns(width);
+                                      final double spacing =
+                                          (width < 600 && effectiveColumns >= 5)
+                                              ? 3.0
+                                              : 6.0;
+                                      return SliverGrid(
+                                        gridDelegate:
+                                            SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: effectiveColumns,
+                                          crossAxisSpacing: spacing,
+                                          mainAxisSpacing: spacing,
+                                          childAspectRatio: 1.0,
+                                        ),
+                                        delegate: SliverChildBuilderDelegate(
+                                          (context, index) =>
+                                              const _ManageSkeletonTile(),
+                                          childCount: effectiveColumns * 3,
+                                        ),
+                                      );
+                                    },
                                   ),
                                 )
                               else if (_currentImages.isEmpty)
@@ -2116,8 +2229,10 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
                             SliverToBoxAdapter(
                               child: SizedBox(
-                                height:
-                                    80 + MediaQuery.paddingOf(context).bottom,
+                                height: ((_isSelectionMode && !isDesktop)
+                                        ? 96
+                                        : 80) +
+                                    MediaQuery.paddingOf(context).bottom,
                               ),
                             ),
                           ],
@@ -2266,11 +2381,16 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                 ],
               ),
               bottomNavigationBar: (_isSelectionMode && !isDesktop)
-                  ? Container(
+                  ? AppBlur(
+                      borderRadius: BorderRadius.zero,
+                      sigmaX: 20,
+                      sigmaY: 20,
+                      solidColor:
+                          isDark ? const Color(0xFF0A0A0B) : Colors.white,
+                      blurOpacity: 0.85,
                       padding: EdgeInsets.fromLTRB(
                           16, 12, 16, 12 + MediaQuery.paddingOf(context).bottom),
                       decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
                         border: Border(top: BorderSide(color: sc.border)),
                       ),
                       child: ElevatedButton.icon(
@@ -2791,8 +2911,20 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           const SizedBox(width: 8),
         ];
       } else {
-        // Mobile in selection mode: blurred More menu
+        // Mobile in selection mode: standalone Delete button + blurred More menu
         return [
+          IconButton(
+            icon: Icon(
+              SnapSymbols.delete_outline,
+              size: 22,
+              color: _selectedImagePaths.isNotEmpty
+                  ? const Color(0xFFEF4444)
+                  : const Color(0xFFEF4444).withValues(alpha: 0.4),
+            ),
+            tooltip: 'Delete',
+            onPressed:
+                _selectedImagePaths.isNotEmpty ? _deleteSelectedImages : null,
+          ),
           IconButton(
             icon: const Icon(SnapSymbols.more_vert, size: 22),
             tooltip: 'Selection options',
@@ -2816,20 +2948,12 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                     isDanger: false,
                     dividerBefore: false,
                   ),
-                  if (_selectedImagePaths.isNotEmpty)
-                    (
-                      value: 'delete',
-                      icon: SnapSymbols.delete_outline,
-                      label: 'Delete (${_selectedImagePaths.length})',
-                      isDanger: true,
-                      dividerBefore: true,
-                    ),
                   (
                     value: 'cancel_select',
                     icon: SnapSymbols.close_rounded,
                     label: 'Cancel select',
                     isDanger: true,
-                    dividerBefore: _selectedImagePaths.isEmpty,
+                    dividerBefore: true,
                   ),
                 ],
               );
@@ -2847,9 +2971,6 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                     _selectionVersion.value++;
                   });
                   break;
-                case 'delete':
-                  await _deleteSelectedImages();
-                  break;
                 case 'cancel_select':
                   setState(() {
                     _isSelectionMode = false;
@@ -2865,7 +2986,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       }
     }
 
-    // 2. Normal mode at ROOT: Merge + New Folder
+    // 2. Normal mode at ROOT: Merge + More menu (with New Folder inside)
     if (isRoot) {
       final canMerge = _countMergeableFolders(_rootTree) >= 2;
       return [
@@ -2905,35 +3026,6 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        Center(
-          child: Tooltip(
-            message: currentNode != null
-                ? 'New Folder'
-                : 'Folder does not exist on disk yet',
-            child: Opacity(
-              opacity: currentNode != null ? 1.0 : 0.4,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: currentNode != null ? _showCreateFolderDialog : null,
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: sc.iconBg,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: sc.iconBorder),
-                  ),
-                  child: Icon(
-                    SnapSymbols.create_new_folder,
-                    size: 17,
-                    color: isDark ? const Color(0xFFD4D4D8) : Colors.black,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
         const SizedBox(width: 4),
         IconButton(
           icon: const Icon(SnapSymbols.more_vert, size: 22),
@@ -2944,12 +3036,20 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
               context,
               Offset(screenW - 236, MediaQuery.paddingOf(context).top + 56),
               [
+                if (currentNode != null)
+                  (
+                    value: 'new_folder',
+                    icon: SnapSymbols.create_new_folder,
+                    label: 'New Folder',
+                    isDanger: false,
+                    dividerBefore: false,
+                  ),
                 (
                   value: 'theme',
                   icon: SnapSymbols.palette_outlined,
                   label: 'Theme',
                   isDanger: false,
-                  dividerBefore: false,
+                  dividerBefore: currentNode != null,
                 ),
                 (
                   value: 'settings',
@@ -2961,7 +3061,9 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
               ],
             );
             if (!mounted || chosen == null) return;
-            if (chosen == 'theme') {
+            if (chosen == 'new_folder') {
+              await _showCreateFolderDialog();
+            } else if (chosen == 'theme') {
               await _showThemeDialog();
             } else if (chosen == 'settings') {
               await _openSettings();
@@ -2977,6 +3079,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     Future<void> openFolderMoreMenu() async {
       final screenW = MediaQuery.sizeOf(context).width;
       final showSelect = !isDesktop && _currentImages.isNotEmpty;
+      final showNewFolder = currentNode != null;
       final chosen = await _showBlurredContextMenu(
         context,
         Offset(screenW - 236, MediaQuery.paddingOf(context).top + 56),
@@ -2989,12 +3092,20 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
               isDanger: false,
               dividerBefore: false,
             ),
+          if (showNewFolder)
+            (
+              value: 'new_folder',
+              icon: SnapSymbols.create_new_folder,
+              label: 'New Folder',
+              isDanger: false,
+              dividerBefore: showSelect,
+            ),
           (
             value: 'grid',
             icon: SnapSymbols.grid_view,
             label: 'Image Grid Layout',
             isDanger: false,
-            dividerBefore: showSelect,
+            dividerBefore: !showNewFolder && showSelect,
           ),
           (
             value: 'sort',
@@ -3034,6 +3145,9 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
         case 'select':
           setState(() => _isSelectionMode = true);
           break;
+        case 'new_folder':
+          await _showCreateFolderDialog();
+          break;
         case 'grid':
           await _showGridDialog(width);
           break;
@@ -3063,11 +3177,6 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             onPressed: () => setState(() => _isSelectionMode = true),
           ),
         IconButton(
-          tooltip: 'New Folder',
-          icon: const Icon(SnapSymbols.create_new_folder, size: 22),
-          onPressed: currentNode != null ? _showCreateFolderDialog : null,
-        ),
-        IconButton(
           icon: const Icon(SnapSymbols.more_vert, size: 22),
           tooltip: 'More',
           onPressed: openFolderMoreMenu,
@@ -3076,11 +3185,6 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       ];
     } else {
       return [
-        IconButton(
-          tooltip: 'New Folder',
-          icon: const Icon(SnapSymbols.create_new_folder, size: 22),
-          onPressed: currentNode != null ? _showCreateFolderDialog : null,
-        ),
         IconButton(
           icon: const Icon(SnapSymbols.more_vert, size: 22),
           tooltip: 'More',
@@ -3703,6 +3807,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   }
 
   void _toggleImageSelection(String imgPath) {
+    if (_fadingOutPaths.containsKey(imgPath)) return;
     setState(() {
       if (_selectedImagePaths.contains(imgPath)) {
         _selectedImagePaths.remove(imgPath);
@@ -3777,7 +3882,16 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
   Widget _buildImageTile(BuildContext context, dynamic sc, int index) {
     final imgPath = _currentImages[index];
+    final fadeKind = _fadingOutPaths[imgPath];
+    if (fadeKind != null) {
+      return _DustFadeSkeletonTile(
+        key: ValueKey('dust_$imgPath'),
+        kind: fadeKind,
+      );
+    }
+
     final isSelected = _selectedImagePaths.contains(imgPath);
+    final isRestoring = _restoringPaths.contains(imgPath);
     final isAndroid =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -3818,6 +3932,14 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                 thumbnailManager: _thumbnailManager,
                 fallbackColor: sc.surfaceMuted,
               ),
+              if (isRestoring)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: _YellowRestoreGlowOverlay(
+                      key: ValueKey('restore_$imgPath'),
+                    ),
+                  ),
+                ),
               if (isSelected)
                 Container(color: sc.accent.withValues(alpha: 0.25)),
               if (_isSelectionMode)
@@ -5117,6 +5239,207 @@ class _ManageSortOptionTileState extends State<_ManageSortOptionTile> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 1500ms tonal shimmer skeleton tile matching [GalleryView]'s `SkeletonLoader`.
+class _ManageSkeletonTile extends StatefulWidget {
+  const _ManageSkeletonTile();
+
+  @override
+  State<_ManageSkeletonTile> createState() => _ManageSkeletonTileState();
+}
+
+class _ManageSkeletonTileState extends State<_ManageSkeletonTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat();
+    _animation = Tween<double>(begin: -1, end: 2).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOutSine),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
+    final baseColor = sc.surfaceMuted;
+    final highlightColor = sc.surfaceElevated;
+
+    return AnimatedBuilder(
+      animation: _animation,
+      builder: (context, child) {
+        return Container(
+          decoration: BoxDecoration(
+            color: baseColor,
+            borderRadius: BorderRadius.circular(12),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              stops: [
+                _animation.value - 0.3,
+                _animation.value,
+                _animation.value + 0.3,
+              ],
+              colors: [
+                baseColor,
+                highlightColor,
+                baseColor,
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 1-second tonal skeleton dust-fade shown when moved/deleted tiles settle.
+class _DustFadeSkeletonTile extends StatefulWidget {
+  final DustFadeKind kind;
+
+  const _DustFadeSkeletonTile({super.key, required this.kind});
+
+  @override
+  State<_DustFadeSkeletonTile> createState() => _DustFadeSkeletonTileState();
+}
+
+class _DustFadeSkeletonTileState extends State<_DustFadeSkeletonTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isMove = widget.kind == DustFadeKind.move;
+    final colors = isMove
+        ? const [Color(0xFFDCFCE7), Color(0xFF4ADE80), Color(0xFF16A34A)]
+        : const [Color(0xFFFFE4E6), Color(0xFFFB7185), Color(0xFFE11D48)];
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = _controller.value;
+        final fade = (1.0 - Curves.easeInCubic.transform(t)).clamp(0.0, 1.0);
+        final scale = 1.0 - (0.10 * AppSprings.spatialDefaultCurve.transform(t));
+        return Transform.scale(
+          scale: scale,
+          child: Opacity(
+            opacity: fade,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                gradient: LinearGradient(
+                  begin: Alignment(-1.0 + (t * 2.0), -1.0),
+                  end: Alignment(1.0 + (t * 2.0), 1.0),
+                  colors: [
+                    colors[0].withValues(alpha: 0.45),
+                    colors[1].withValues(alpha: 0.55),
+                    colors[2].withValues(alpha: 0.35),
+                  ],
+                ),
+                border: Border.all(
+                  color: colors[2].withValues(alpha: 0.45),
+                  width: 1,
+                ),
+              ),
+              child: Center(
+                child: Icon(
+                  isMove
+                      ? SnapSymbols.drive_file_move_outlined
+                      : SnapSymbols.delete_outline_rounded,
+                  size: 24,
+                  color: colors[2].withValues(alpha: 0.85),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 1-second yellow tonal gradient overlay played on Undo-restored tiles.
+class _YellowRestoreGlowOverlay extends StatefulWidget {
+  const _YellowRestoreGlowOverlay({super.key});
+
+  @override
+  State<_YellowRestoreGlowOverlay> createState() =>
+      _YellowRestoreGlowOverlayState();
+}
+
+class _YellowRestoreGlowOverlayState extends State<_YellowRestoreGlowOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = _controller.value;
+        final fade = (1.0 - Curves.easeOutCubic.transform(t)).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: fade,
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(-1.0 + (t * 2.0), -1.0),
+                end: Alignment(1.0 + (t * 2.0), 1.0),
+                colors: [
+                  const Color(0xFFFEF08A).withValues(alpha: 0.50),
+                  const Color(0xFFFACC15).withValues(alpha: 0.55),
+                  const Color(0xFFF59E0B).withValues(alpha: 0.38),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

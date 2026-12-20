@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_blur.dart';
 import '../../theme/app_springs.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_typography.dart';
 import '../../theme/snap_symbols.dart';
 
 /// Unified monochrome + rose delete confirmation dialog/sheet matching
@@ -222,9 +223,8 @@ class _DeleteConfirmationContentState
               const SizedBox(height: 8),
               Text(
                 widget.message,
-                style: TextStyle(
-                  fontFamily: 'JetBrains Mono',
-                  fontSize: 12.5,
+                style: AppTypography.body(
+                  fontSize: 13,
                   height: 1.45,
                   color: subtitleColor,
                 ),

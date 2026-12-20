@@ -4,7 +4,7 @@
 /// than inside the `.xmd` body.
 abstract final class PrivacyPolicyContent {
   static const String title = 'Privacy Policy';
-  static const String lastUpdated = 'October 2026';
+  static const String lastUpdated = 'December 2026';
 
   static const String document = '''
 @title: Your Data Stays On Your Device
@@ -46,6 +46,6 @@ Snapgrove includes **no analytics SDKs**, no crash-reporting trackers, and no ad
 
 ## [05] Open Source {#open-source}
 
-Snapgrove is open-source software under the MIT License. You can inspect the source code and dependencies on [GitHub](https://github.com/SubhamSathua/snapgrove).
+Snapgrove is open-source software under the Apache License 2.0. You can inspect the source code and dependencies on [GitHub](https://github.com/SubhamSathua/snapgrove).
 ''';
 }
