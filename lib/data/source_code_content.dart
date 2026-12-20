@@ -15,23 +15,15 @@ abstract final class SourceCodeContent {
 | Version: ${AppConstants.appVersionName} (build ${AppConstants.appBuildNumber})
 | License: ${AppConstants.licenseType}
 
-## [01] Organize screenshots instantly {#organize}
-
-**Organize screenshots and images into subfolders instantly.** Open an image, select a target folder tag (a real subfolder), and Snapgrove moves the file immediately without complicated menus.
-
-- Cross-platform organizer for **Windows, Android, and Web**
-- Files images straight into your device's actual folders
-- Reflects changes in your **system gallery** without proprietary locks
-
 ---
 
-## [02] Clone & Build {#clone-build}
+## [01] Use Cases {#use-cases}
 
-```bash
-git clone ${AppConstants.repoCloneUrl}
-cd snapgrove
-flutter pub get
-flutter run
-```
+Keep thousands of screenshots tidy without digging through cluttered file managers.
+
+- **Sort screenshots in seconds** by previewing, batch-selecting, and filing them into real subfolders
+- **Stay in sync everywhere** with changes reflected directly in your device's system gallery
+- **Clean up safely** with a protected Recycle Bin, instant undo, and optional metadata stripping
+- **Work across devices** seamlessly on Windows, Android, and modern Web browsers
 ''';
 }

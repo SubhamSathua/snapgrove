@@ -523,6 +523,23 @@ class _XmdRendererState extends State<XmdRenderer> {
       }
 
       final isInteractive = s.linkUrl != null || s.jumpTarget != null;
+      if (s.linkUrl != null) {
+        final url = s.linkUrl!;
+        return WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: _XmdInteractiveLink(
+            text: s.text,
+            baseSize: baseSize,
+            bold: s.bold,
+            italic: s.italic,
+            strikethrough: s.strikethrough,
+            accentColor: sc.accent,
+            onTap: () => _openLink(url),
+          ),
+        );
+      }
+
       final decorations = <TextDecoration>[
         if (s.underline || isInteractive) TextDecoration.underline,
         if (s.strikethrough) TextDecoration.lineThrough,
@@ -547,5 +564,108 @@ class _XmdRendererState extends State<XmdRenderer> {
         ),
       );
     }).toList(growable: false);
+  }
+}
+
+class _XmdInteractiveLink extends StatefulWidget {
+  final String text;
+  final double baseSize;
+  final bool bold;
+  final bool italic;
+  final bool strikethrough;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  const _XmdInteractiveLink({
+    required this.text,
+    required this.baseSize,
+    required this.bold,
+    required this.italic,
+    required this.strikethrough,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  @override
+  State<_XmdInteractiveLink> createState() => _XmdInteractiveLinkState();
+}
+
+class _XmdInteractiveLinkState extends State<_XmdInteractiveLink> {
+  bool _isHovered = false;
+  bool _isFocused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = _isHovered || _isFocused;
+    final decorations = <TextDecoration>[
+      if (!active) TextDecoration.underline,
+      if (widget.strikethrough) TextDecoration.lineThrough,
+    ];
+
+    return FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      onShowHoverHighlight: (v) {
+        if (_isHovered != v) setState(() => _isHovered = v);
+      },
+      onShowFocusHighlight: (v) {
+        if (_isFocused != v) setState(() => _isFocused = v);
+      },
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
+      },
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsets.symmetric(
+            horizontal: active ? 7 : 2,
+            vertical: 1.5,
+          ),
+          decoration: BoxDecoration(
+            color: active
+                ? widget.accentColor.withValues(alpha: _isFocused ? 0.16 : 0.10)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            border: _isFocused
+                ? Border.all(
+                    color: widget.accentColor.withValues(alpha: 0.55),
+                    width: 1,
+                  )
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                widget.text,
+                style: AppTypography.body(
+                  fontSize: widget.baseSize,
+                  fontWeight: widget.bold ? FontWeight.w600 : FontWeight.w500,
+                  fontStyle: widget.italic ? FontStyle.italic : null,
+                  color: widget.accentColor,
+                  decoration: decorations.isEmpty
+                      ? null
+                      : TextDecoration.combine(decorations),
+                  decorationColor: widget.accentColor,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                SnapSymbols.open_in_new,
+                size: widget.baseSize - 1,
+                color: widget.accentColor,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
