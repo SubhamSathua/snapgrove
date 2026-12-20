@@ -32,9 +32,9 @@ class AppConstants {
   // App Metadata
   static const String appName = 'Snapgrove';
   static const String appTagline = 'Fast, distraction-free screenshot & image organizer';
-  static const String appVersion = '01.08.08+38';
-  static const String appVersionName = 'v1.8.8';
-  static const String appBuildNumber = '38';
+  static const String appVersion = '01.08.10+39';
+  static const String appVersionName = 'v1.8.10';
+  static const String appBuildNumber = '39';
 
   /// Truncates a filename nicely preserving its extension (e.g. `very_long_file_name_12345.png` -> `very_long...345.png`).
   static String truncateFileName(String name, {int maxLength = 26}) {
