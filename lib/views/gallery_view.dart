@@ -1449,194 +1449,192 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                           bottomOffset: MediaQuery.paddingOf(context).bottom + 18 + bottomOverlayHeight,
                           rightOffset: isAndroid ? 26 : (useSidePane ? 298 : 18),
                         ),
+                        if (isAndroid &&
+                            MediaQuery.paddingOf(context).bottom > 0 &&
+                            !isAndroidTagsAtBottom)
+                          Positioned(
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            height: MediaQuery.paddingOf(context).bottom,
+                            child: IgnorePointer(
+                              child: AppBlur(
+                                borderRadius: BorderRadius.zero,
+                                sigmaX: 20,
+                                sigmaY: 20,
+                                solidColor: Theme.of(context).scaffoldBackgroundColor,
+                                blurOpacity: isDark ? 0.85 : 0.92,
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    top: BorderSide(
+                                      color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
+                                      width: 0.9,
+                                    ),
+                                  ),
+                                ),
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                          ),
                         if (isAndroidTagsAtBottom)
                           Positioned(
-                            left: 12,
-                            right: 12,
-                            bottom: 12 + MediaQuery.paddingOf(context).bottom,
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
                             child: AppBlur(
-                              solidColor: isDark ? const Color(0xFF0F0F12) : Colors.white,
-                              blurOpacity: 0.94,
-                              sigmaX: 16,
-                              sigmaY: 16,
-                              borderRadius: BorderRadius.circular(24),
-                              padding: const EdgeInsets.all(10),
+                              solidColor: Theme.of(context).scaffoldBackgroundColor,
+                              blurOpacity: isDark ? 0.85 : 0.92,
+                              sigmaX: 20,
+                              sigmaY: 20,
+                              borderRadius: BorderRadius.zero,
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(
-                                  color: isDark ? const Color(0xFF26262C) : sc.border,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
-                                    blurRadius: 20,
-                                    offset: const Offset(0, 8),
+                                border: Border(
+                                  top: BorderSide(
+                                    color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
+                                    width: 0.9,
                                   ),
-                                ],
+                                ),
                               ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SizedBox(
-                                    height: 34,
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: _HorizontalChipsBar(
-                                            subfolders: _viewModel.subfolders,
-                                            isTagsLoading: _viewModel.isTagsLoading,
-                                            onMoveToFolder: _moveSelectedToFolder,
-                                            onRenameFolder: (folder, pos) => _showTagSubfoldersMenu(context, folder, pos),
-                                            isFolderEnabled: _isFolderActionEnabled,
-                                            getFolderTooltip: _getFolderActionTooltip,
-                                            hasSubfolders: (folder) => _viewModel.folderTree?.findByRelPath(folder)?.hasChildren ?? false,
-                                          ),
+                              child: SafeArea(
+                                top: false,
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox(
+                                        height: 34,
+                                        child: _HorizontalChipsBar(
+                                          subfolders: _viewModel.subfolders,
+                                          isTagsLoading: _viewModel.isTagsLoading,
+                                          onMoveToFolder: _moveSelectedToFolder,
+                                          onRenameFolder: (folder, pos) => _showTagSubfoldersMenu(context, folder, pos),
+                                          isFolderEnabled: _isFolderActionEnabled,
+                                          getFolderTooltip: _getFolderActionTooltip,
+                                          hasSubfolders: (folder) => _viewModel.folderTree?.findByRelPath(folder)?.hasChildren ?? false,
                                         ),
-                                        const SizedBox(width: 6),
-                                        Tooltip(
-                                          message: 'Create folder',
-                                          child: Material(
-                                            color: const Color(0xFFf89838),
-                                            borderRadius: BorderRadius.circular(8),
-                                            clipBehavior: Clip.antiAlias,
-                                            child: InkWell(
-                                              onTap: _showCreateFolderDialog,
-                                              splashColor: Colors.black.withValues(alpha: 0.25),
-                                              highlightColor: Colors.black.withValues(alpha: 0.12),
-                                              child: const SizedBox(
-                                                width: 34,
-                                                height: 34,
-                                                child: Icon(
-                                                  SnapSymbols.create_new_folder_outlined,
-                                                  size: 18,
-                                                  color: Colors.black,
-                                                ),
+                                      ),
+                                      if (_viewModel.selectedCount > 0)
+                                        Container(
+                                          margin: const EdgeInsets.only(top: 8),
+                                          padding: const EdgeInsets.only(top: 8),
+                                          decoration: BoxDecoration(
+                                            border: Border(
+                                              top: BorderSide(
+                                                color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
+                                                width: 1,
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (_viewModel.selectedCount > 0)
-                                    Container(
-                                      margin: const EdgeInsets.only(top: 8),
-                                      padding: const EdgeInsets.only(top: 8),
-                                      decoration: BoxDecoration(
-                                        border: Border(
-                                          top: BorderSide(
-                                            color: isDark ? const Color(0xFF1E1E24) : sc.hairline,
-                                            width: 1,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          _CircularDeleteButton(
-                                            size: 40,
-                                            backgroundColor: isDark ? const Color(0xFF1E1E26) : const Color(0xFFEAEAEF),
-                                            borderColor: isDark ? const Color(0xFF2C2C36) : sc.border,
-                                            iconColor: isDark ? const Color(0xFFA1A1AA) : sc.muted,
-                                            onTap: _showDeleteConfirmationDialog,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Container(
-                                              padding: const EdgeInsets.all(3),
-                                              decoration: BoxDecoration(
-                                                color: isDark ? const Color(0xFF1E1E26) : const Color(0xFFEAEAEF),
-                                                border: Border.all(
-                                                  color: isDark ? const Color(0xFF2C2C36) : sc.border,
-                                                ),
-                                                borderRadius: BorderRadius.circular(999),
+                                          child: Row(
+                                            children: [
+                                              _CircularDeleteButton(
+                                                size: 40,
+                                                backgroundColor: isDark ? const Color(0xFF1E1E26) : const Color(0xFFEAEAEF),
+                                                borderColor: isDark ? const Color(0xFF2C2C36) : sc.border,
+                                                iconColor: isDark ? const Color(0xFFA1A1AA) : sc.muted,
+                                                onTap: _showDeleteConfirmationDialog,
                                               ),
-                                              child: Row(
-                                                children: [
-                                                  Expanded(
-                                                    flex: 10,
-                                                    child: Tooltip(
-                                                      message: queueTooltip ?? 'Move to Queue',
-                                                      child: Material(
-                                                        color: Colors.transparent,
-                                                        borderRadius: BorderRadius.circular(999),
-                                                        clipBehavior: Clip.antiAlias,
-                                                        child: InkWell(
-                                                          onTap: canMoveToQueue
-                                                              ? () => _moveSelectedToFolder(queueFolderName)
-                                                              : null,
-                                                          child: SizedBox(
-                                                            height: 36,
-                                                            child: Row(
-                                                              mainAxisAlignment: MainAxisAlignment.center,
-                                                              children: [
-                                                                Icon(
-                                                                  SnapSymbols.snooze,
-                                                                  size: 14,
-                                                                  color: canMoveToQueue
-                                                                      ? sc.accent
-                                                                      : sc.muted.withValues(alpha: 0.4),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Container(
+                                                  padding: const EdgeInsets.all(3),
+                                                  decoration: BoxDecoration(
+                                                    color: isDark ? const Color(0xFF1E1E26) : const Color(0xFFEAEAEF),
+                                                    border: Border.all(
+                                                      color: isDark ? const Color(0xFF2C2C36) : sc.border,
+                                                    ),
+                                                    borderRadius: BorderRadius.circular(999),
+                                                  ),
+                                                  child: Row(
+                                                    children: [
+                                                      Expanded(
+                                                        flex: 10,
+                                                        child: Tooltip(
+                                                          message: queueTooltip ?? 'Move to Queue',
+                                                          child: Material(
+                                                            color: Colors.transparent,
+                                                            borderRadius: BorderRadius.circular(999),
+                                                            clipBehavior: Clip.antiAlias,
+                                                            child: InkWell(
+                                                              onTap: canMoveToQueue
+                                                                  ? () => _moveSelectedToFolder(queueFolderName)
+                                                                  : null,
+                                                              child: SizedBox(
+                                                                height: 36,
+                                                                child: Row(
+                                                                  mainAxisAlignment: MainAxisAlignment.center,
+                                                                  children: [
+                                                                    Icon(
+                                                                      SnapSymbols.snooze,
+                                                                      size: 14,
+                                                                      color: canMoveToQueue
+                                                                          ? kQueueFolderColor
+                                                                          : kQueueFolderColor.withValues(alpha: 0.4),
+                                                                    ),
+                                                                    const SizedBox(width: 6),
+                                                                    Text(
+                                                                      'Queue',
+                                                                      style: TextStyle(
+                                                                        fontFamily: 'JetBrains Mono',
+                                                                        fontSize: 11.5,
+                                                                        fontWeight: FontWeight.w600,
+                                                                        color: canMoveToQueue
+                                                                            ? kQueueFolderColor
+                                                                            : kQueueFolderColor.withValues(alpha: 0.4),
+                                                                      ),
+                                                                    ),
+                                                                  ],
                                                                 ),
-                                                                const SizedBox(width: 6),
-                                                                Text(
-                                                                  'Queue',
-                                                                  style: TextStyle(
-                                                                    fontFamily: 'JetBrains Mono',
-                                                                    fontSize: 11.5,
-                                                                    fontWeight: FontWeight.w600,
-                                                                    color: canMoveToQueue
-                                                                        ? sc.accent
-                                                                        : sc.muted.withValues(alpha: 0.4),
-                                                                  ),
-                                                                ),
-                                                              ],
+                                                              ),
                                                             ),
                                                           ),
                                                         ),
                                                       ),
-                                                    ),
-                                                  ),
-                                                  Expanded(
-                                                    flex: 14,
-                                                    child: Material(
-                                                      color: sc.accent,
-                                                      borderRadius: BorderRadius.circular(999),
-                                                      clipBehavior: Clip.antiAlias,
-                                                      child: InkWell(
-                                                        onTap: _showMoveToTreePicker,
-                                                        child: SizedBox(
-                                                          height: 36,
-                                                          child: Row(
-                                                            mainAxisAlignment: MainAxisAlignment.center,
-                                                            children: [
-                                                              const Icon(
-                                                                SnapSymbols.drive_file_move_outline,
-                                                                size: 14,
-                                                                color: Colors.white,
+                                                      Expanded(
+                                                        flex: 14,
+                                                        child: Material(
+                                                          color: sc.accent,
+                                                          borderRadius: BorderRadius.circular(999),
+                                                          clipBehavior: Clip.antiAlias,
+                                                          child: InkWell(
+                                                            onTap: _showMoveToTreePicker,
+                                                            child: SizedBox(
+                                                              height: 36,
+                                                              child: Row(
+                                                                mainAxisAlignment: MainAxisAlignment.center,
+                                                                children: [
+                                                                  const Icon(
+                                                                    SnapSymbols.drive_file_move_outline,
+                                                                    size: 14,
+                                                                    color: Colors.white,
+                                                                  ),
+                                                                  const SizedBox(width: 6),
+                                                                  Text(
+                                                                    'Move (${_viewModel.selectedCount})',
+                                                                    style: const TextStyle(
+                                                                      fontFamily: 'JetBrains Mono',
+                                                                      fontSize: 11.5,
+                                                                      fontWeight: FontWeight.w600,
+                                                                      color: Colors.white,
+                                                                    ),
+                                                                  ),
+                                                                ],
                                                               ),
-                                                              const SizedBox(width: 6),
-                                                              Text(
-                                                                'Move (${_viewModel.selectedCount})',
-                                                                style: const TextStyle(
-                                                                  fontFamily: 'JetBrains Mono',
-                                                                  fontSize: 11.5,
-                                                                  fontWeight: FontWeight.w600,
-                                                                  color: Colors.white,
-                                                                ),
-                                                              ),
-                                                            ],
+                                                            ),
                                                           ),
                                                         ),
                                                       ),
-                                                    ),
+                                                    ],
                                                   ),
-                                                ],
+                                                ),
                                               ),
-                                            ),
+                                            ],
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                ],
+                                        ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           )
@@ -1647,16 +1645,16 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                             bottom: 16 + MediaQuery.paddingOf(context).bottom,
                             child: Center(
                               child: AppBlur(
-                                solidColor: isDark ? const Color(0xFF0F0F12) : Colors.white,
-                                blurOpacity: 0.94,
-                                sigmaX: 16,
-                                sigmaY: 16,
+                                solidColor: Theme.of(context).scaffoldBackgroundColor,
+                                blurOpacity: isDark ? 0.85 : 0.92,
+                                sigmaX: 20,
+                                sigmaY: 20,
                                 borderRadius: BorderRadius.circular(999),
                                 padding: const EdgeInsets.all(6),
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(999),
                                   border: Border.all(
-                                    color: isDark ? const Color(0xFF26262C) : sc.border,
+                                    color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
                                   ),
                                   boxShadow: [
                                     BoxShadow(
@@ -1720,31 +1718,6 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                     ),
                                   ],
                                 ),
-                              ),
-                            ),
-                          )
-                        else if (isAndroid && MediaQuery.paddingOf(context).bottom > 0)
-                          Positioned(
-                            bottom: 0,
-                            left: 0,
-                            right: 0,
-                            height: MediaQuery.paddingOf(context).bottom,
-                            child: IgnorePointer(
-                              child: AppBlur(
-                                borderRadius: BorderRadius.zero,
-                                sigmaX: 20,
-                                sigmaY: 20,
-                                solidColor: Theme.of(context).scaffoldBackgroundColor,
-                                blurOpacity: isDark ? 0.75 : 0.85,
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    top: BorderSide(
-                                      color: isDark ? const Color(0x18FFFFFF) : const Color(0x10000000),
-                                      width: 0.8,
-                                    ),
-                                  ),
-                                ),
-                                child: const SizedBox.expand(),
                               ),
                             ),
                           ),
