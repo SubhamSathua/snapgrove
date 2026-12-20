@@ -79,11 +79,21 @@ class SettingsService extends ChangeNotifier {
   String get tagTapSubfolderAction => _tagTapSubfolderAction;
   bool get isTagTapShowsTree => _tagTapSubfolderAction != 'move';
   String get fontScalePreset => _fontScalePreset;
-  double get fontScaleFactor => switch (_fontScalePreset) {
-        'medium' => 1.10,
-        'large' => 1.20,
-        _ => 1.0,
+  double get fontScaleFactor {
+    final isWindows = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+    if (isWindows) {
+      return switch (_fontScalePreset) {
+        'medium' => 1.20,
+        'large' => 1.32,
+        _ => 1.10,
       };
+    }
+    return switch (_fontScalePreset) {
+      'medium' => 1.10,
+      'large' => 1.20,
+      _ => 1.0,
+    };
+  }
   static String getFontScaleLabel(String preset) => switch (preset) {
         'medium' => 'Medium',
         'large' => 'Large',

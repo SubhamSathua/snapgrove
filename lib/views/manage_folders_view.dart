@@ -2995,109 +2995,11 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             Border.all(color: isDark ? const Color(0xFF22222A) : sc.border);
 
         return [
-          PopupMenuButton<String>(
-            tooltip: 'Selection options',
-            offset: const Offset(0, 42),
-            color: isDark ? const Color(0xFF101014) : sc.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(
-                color: isDark ? const Color(0xFF24242C) : sc.border,
-              ),
-            ),
-            onSelected: (value) {
-              if (value == 'select_all') {
-                _selectAllImages();
-              } else if (value == 'unselect_all') {
-                _clearImageSelection();
-              }
-            },
-            itemBuilder: (ctx) => [
-              PopupMenuItem<String>(
-                value: 'select_all',
-                height: 36,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Select All',
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: isDark
-                            ? const Color(0xFFE4E4E7)
-                            : Colors.black,
-                      ),
-                    ),
-                    if (allSelected)
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: sc.accent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              PopupMenuItem<String>(
-                value: 'unselect_all',
-                height: 36,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Unselect All',
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: sc.muted,
-                      ),
-                    ),
-                    if (!hasSelection)
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: sc.dim,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: pillBg,
-                borderRadius: BorderRadius.circular(999),
-                border: pillBorder,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Select',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      color: isDark ? const Color(0xFFE4E4E7) : Colors.black,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    SnapSymbols.keyboard_arrow_down,
-                    size: 14,
-                    color: sc.muted,
-                  ),
-                ],
-              ),
-            ),
+          _DesktopSelectDropdownPill(
+            allSelected: allSelected,
+            hasSelection: hasSelection,
+            onSelectAll: _selectAllImages,
+            onUnselectAll: _clearImageSelection,
           ),
           const SizedBox(width: 10),
           Container(
@@ -5880,6 +5782,228 @@ class _YellowRestoreGlowOverlayState extends State<_YellowRestoreGlowOverlay>
           ),
         );
       },
+    );
+  }
+}
+
+class _DesktopSelectDropdownPill extends StatefulWidget {
+  final bool allSelected;
+  final bool hasSelection;
+  final VoidCallback onSelectAll;
+  final VoidCallback onUnselectAll;
+
+  const _DesktopSelectDropdownPill({
+    required this.allSelected,
+    required this.hasSelection,
+    required this.onSelectAll,
+    required this.onUnselectAll,
+  });
+
+  @override
+  State<_DesktopSelectDropdownPill> createState() =>
+      _DesktopSelectDropdownPillState();
+}
+
+class _DesktopSelectDropdownPillState extends State<_DesktopSelectDropdownPill> {
+  final GlobalKey _pillKey = GlobalKey();
+  bool _isOpen = false;
+
+  Future<void> _openMenu() async {
+    final renderBox =
+        _pillKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null || !renderBox.hasSize) return;
+
+    final offset = renderBox.localToGlobal(Offset.zero);
+    final size = renderBox.size;
+    final screenSize = MediaQuery.sizeOf(context);
+    const menuWidth = 168.0;
+    final left = (offset.dx + menuWidth > screenSize.width - 12)
+        ? (screenSize.width - menuWidth - 12).clamp(12.0, double.infinity)
+        : offset.dx.clamp(12.0, double.infinity);
+    final top = offset.dy + size.height + 6;
+
+    setState(() => _isOpen = true);
+
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final selected = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss Select Menu',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 140),
+      transitionBuilder: (ctx, anim1, anim2, child) {
+        return FadeTransition(
+          opacity: CurvedAnimation(parent: anim1, curve: Curves.easeOut),
+          child: child,
+        );
+      },
+      pageBuilder: (ctx, anim1, anim2) {
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => Navigator.of(ctx).pop(),
+                onSecondaryTap: () => Navigator.of(ctx).pop(),
+              ),
+            ),
+            Positioned(
+              left: left,
+              top: top,
+              child: AppBlur(
+                sigmaX: 20,
+                sigmaY: 20,
+                solidColor: isDark ? const Color(0xFF101014) : Colors.white,
+                blurOpacity: isDark ? 0.88 : 0.92,
+                borderRadius: BorderRadius.circular(12),
+                width: menuWidth,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isDark ? const Color(0xFF24242C) : sc.border,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color:
+                          Colors.black.withValues(alpha: isDark ? 0.35 : 0.12),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildMenuItem(
+                      label: 'Select All',
+                      textColor:
+                          isDark ? const Color(0xFFE4E4E7) : Colors.black,
+                      showDot: widget.allSelected,
+                      dotColor: sc.accent,
+                      hoverColor: sc.menuHover,
+                      onTap: () => Navigator.of(ctx).pop('all'),
+                    ),
+                    _buildMenuItem(
+                      label: 'Unselect All',
+                      textColor: sc.muted,
+                      showDot: !widget.hasSelection,
+                      dotColor: sc.dim,
+                      hoverColor: sc.menuHover,
+                      onTap: () => Navigator.of(ctx).pop('none'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted) return;
+    setState(() => _isOpen = false);
+
+    if (selected == 'all') {
+      widget.onSelectAll();
+    } else if (selected == 'none') {
+      widget.onUnselectAll();
+    }
+  }
+
+  Widget _buildMenuItem({
+    required String label,
+    required Color textColor,
+    required bool showDot,
+    required Color dotColor,
+    required Color hoverColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      hoverColor: hoverColor,
+      child: SizedBox(
+        height: 36,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'JetBrains Mono',
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: textColor,
+                ),
+              ),
+              if (showDot)
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Tooltip(
+      message: 'Selection options',
+      child: Material(
+        key: _pillKey,
+        color: isDark ? const Color(0xFF141419) : sc.surfaceMuted,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: isDark ? const Color(0xFF22222A) : sc.border,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _openMenu,
+          hoverColor: sc.menuHover,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Select',
+                  style: TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: isDark ? const Color(0xFFE4E4E7) : Colors.black,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                AnimatedRotation(
+                  turns: _isOpen ? 0.5 : 0.0,
+                  duration: const Duration(milliseconds: 150),
+                  child: Icon(
+                    SnapSymbols.keyboard_arrow_down,
+                    size: 14,
+                    color: sc.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
