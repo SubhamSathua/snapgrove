@@ -334,5 +334,48 @@ void main() {
       expect(find.text('APPEARANCE'), findsNothing);
       expect(find.text('FOLDERS & TAGS'), findsNothing);
     });
+
+    testWidgets('Searching by section name reveals the entire section and its tiles', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          home: const SettingsView(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Search 'appearance' -> shows APPEARANCE and all its tiles
+      await tester.enterText(find.byType(TextField), 'appearance');
+      await tester.pumpAndSettle();
+      expect(find.text('APPEARANCE'), findsOneWidget);
+      expect(find.text('Theme'), findsOneWidget);
+      expect(find.text('Text Size'), findsOneWidget);
+      expect(find.text('Disable Blur'), findsOneWidget);
+      expect(find.text('FOLDERS & TAGS'), findsNothing);
+
+      // Search 'folders' -> shows FOLDERS & TAGS and its tiles
+      await tester.enterText(find.byType(TextField), 'folders');
+      await tester.pumpAndSettle();
+      expect(find.text('FOLDERS & TAGS'), findsOneWidget);
+      expect(find.text('Folder Sort Order'), findsOneWidget);
+      expect(find.text('Parent Folder Tap Action'), findsOneWidget);
+      expect(find.text('APPEARANCE'), findsNothing);
+
+      // Search 'haptics' -> shows SOUND & HAPTICS and all its tiles
+      await tester.enterText(find.byType(TextField), 'haptics');
+      await tester.pumpAndSettle();
+      expect(find.text('SOUND & HAPTICS'), findsOneWidget);
+      expect(find.text('Sound Effects'), findsOneWidget);
+      expect(find.text('Vibration'), findsOneWidget);
+      expect(find.text('FOLDERS & TAGS'), findsNothing);
+    });
   });
 }

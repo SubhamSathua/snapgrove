@@ -12,14 +12,19 @@ import '../models/move_transaction.dart';
 import '../services/feedback_service.dart';
 import '../services/file_service.dart';
 import '../services/settings_service.dart';
+import '../services/storage_service.dart';
 import '../services/notification_service.dart';
 import '../services/thumbnail_manager.dart';
 import '../services/web_image_utils.dart';
+import '../viewmodels/app_view_model.dart';
+import '../viewmodels/gallery_view_model.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_blur.dart';
 import '../theme/app_springs.dart';
 import '../theme/app_typography.dart';
 import '../theme/snap_symbols.dart';
+import 'settings_view.dart';
+import 'theme_dialog.dart';
 import 'widgets/delete_confirmation_sheet.dart';
 import 'widgets/esc_back_scope.dart';
 import 'widgets/folder_tree_picker_modal.dart';
@@ -34,12 +39,14 @@ class ManageFoldersView extends StatefulWidget {
   final String rootPath;
   final String rootTitle;
   final String? initialRelPath;
+  final FolderNode? initialTree;
 
   const ManageFoldersView({
     super.key,
     required this.rootPath,
     required this.rootTitle,
     this.initialRelPath,
+    this.initialTree,
   });
 
   @override
@@ -72,7 +79,15 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   // Current folder's images & multi-selection
   List<String> _currentImages = [];
   final Set<String> _selectedImagePaths = {};
+  final ValueNotifier<int> _selectionVersion = ValueNotifier<int>(0);
   bool _isSelectionMode = false;
+
+  // Image Grid Layout & Sort preferences (image-only)
+  int? _userSelectedColumns;
+  SortField _sortField = SortField.dateModified;
+  SortOrder _sortOrder = SortOrder.descending;
+  final Map<String, DateTime> _statDateCache = {};
+  final Map<String, int> _statSizeCache = {};
 
   // List / Grid toggle — grid default on desktop, list default on Android
   bool _isGridView = !kIsWeb && defaultTargetPlatform != TargetPlatform.android;
@@ -83,16 +98,54 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     if (widget.initialRelPath != null && widget.initialRelPath!.isNotEmpty) {
       _navigationStack.add(widget.initialRelPath!);
     }
+    if (widget.initialTree != null) {
+      _rootTree = widget.initialTree;
+      _isLoading = false;
+    }
     _scrollController.addListener(_onScroll);
-    _loadTreeAndCurrentLevel();
+    _loadPreferences();
+    _loadTreeAndCurrentLevel(silent: widget.initialTree != null);
   }
 
   @override
   void dispose() {
     _dismissPendingMergeUndo();
+    _selectionVersion.dispose();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadPreferences() async {
+    try {
+      if (!locator.isRegistered<StorageService>()) return;
+      final storage = locator<StorageService>();
+      final savedCols = await storage.read('settings', 'manage_grid_columns');
+      final savedField = await storage.read('settings', 'manage_sort_field');
+      final savedOrder = await storage.read('settings', 'manage_sort_order');
+      if (!mounted) return;
+      setState(() {
+        if (savedCols is int) _userSelectedColumns = savedCols;
+        if (savedField is String) {
+          _sortField = SortField.values.firstWhere(
+            (e) => e.name == savedField,
+            orElse: () => SortField.dateModified,
+          );
+        }
+        if (savedOrder is String) {
+          _sortOrder = SortOrder.values.firstWhere(
+            (e) => e.name == savedOrder,
+            orElse: () => SortOrder.descending,
+          );
+        }
+        if (_currentImages.isNotEmpty) {
+          _sortImageList(_currentImages);
+        }
+      });
+      if (_sortField != SortField.name && _currentImages.isNotEmpty) {
+        unawaited(_prefetchImageStats(_currentImages, _navigationGeneration));
+      }
+    } catch (_) {}
   }
 
   void _dismissPendingMergeUndo() {
@@ -116,16 +169,24 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     return _rootTree!.findByRelPath(_currentRelPath);
   }
 
-  Future<void> _loadTreeAndCurrentLevel() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadTreeAndCurrentLevel({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _isLoading = true);
+    }
     final gen = ++_navigationGeneration;
     try {
-      _rootTree = await _fileService.getFolderTree(widget.rootPath);
+      final tree = await _fileService.getFolderTree(widget.rootPath);
+      if (!mounted) return;
+      _rootTree = tree;
       await _loadImagesForCurrentNode(gen);
     } catch (e) {
       debugPrint('Error loading folder tree: $e');
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (!silent && mounted) {
+        setState(() => _isLoading = false);
+      } else if (mounted) {
+        setState(() {});
+      }
     }
   }
 
@@ -144,10 +205,14 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       final loaded =
           await _fileService.listImages(node.path, includeSubfolders: false);
       if (generation != _navigationGeneration || !mounted) return;
+      _sortImageList(loaded);
       setState(() {
         _currentImages = loaded;
         _isNavigatingFolder = false;
       });
+      if (_sortField != SortField.name && loaded.isNotEmpty) {
+        unawaited(_prefetchImageStats(loaded, generation));
+      }
     } catch (e) {
       debugPrint('Error loading images for node: $e');
       if (generation != _navigationGeneration || !mounted) return;
@@ -156,6 +221,208 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
         _isNavigatingFolder = false;
       });
     }
+  }
+
+  Future<void> _prefetchImageStats(List<String> paths, int generation) async {
+    if (kIsWeb || paths.isEmpty) return;
+    final pending = paths.where((path) {
+      if (path.startsWith('content://')) return false;
+      return !_statDateCache.containsKey(path) ||
+          !_statSizeCache.containsKey(path);
+    }).toList();
+    if (pending.isEmpty) return;
+
+    const int chunkSize = 64;
+    for (int i = 0; i < pending.length; i += chunkSize) {
+      if (!mounted || generation != _navigationGeneration) return;
+      final end = (i + chunkSize < pending.length) ? i + chunkSize : pending.length;
+      final chunk = pending.sublist(i, end);
+      await Future.wait(chunk.map((filePath) async {
+        try {
+          final stat = await File(filePath).stat();
+          if (stat.type != FileSystemEntityType.notFound) {
+            _statDateCache[filePath] = stat.modified;
+            _statSizeCache[filePath] = stat.size;
+          }
+        } catch (_) {}
+      }));
+    }
+
+    if (!mounted || generation != _navigationGeneration) return;
+    setState(() {
+      _sortImageList(_currentImages);
+    });
+  }
+
+  void _sortImageList(List<String> files) {
+    if (files.isEmpty) return;
+    switch (_sortField) {
+      case SortField.name:
+        files.sort((a, b) {
+          final nameA = _extractFileName(a).toLowerCase();
+          final nameB = _extractFileName(b).toLowerCase();
+          final cmp = GalleryViewModel.naturalCompare(nameA, nameB);
+          return _sortOrder == SortOrder.ascending ? cmp : -cmp;
+        });
+        break;
+      case SortField.dateModified:
+        final dateMap = <String, DateTime>{};
+        for (final path in files) {
+          dateMap[path] = _getDateForPath(path);
+        }
+        files.sort((a, b) {
+          int cmp = dateMap[a]!.compareTo(dateMap[b]!);
+          if (cmp == 0) {
+            cmp = GalleryViewModel.naturalCompare(
+              _extractFileName(a).toLowerCase(),
+              _extractFileName(b).toLowerCase(),
+            );
+          }
+          return _sortOrder == SortOrder.ascending ? cmp : -cmp;
+        });
+        break;
+      case SortField.size:
+        final sizeMap = <String, int>{};
+        for (final path in files) {
+          sizeMap[path] = _getSizeForPath(path);
+        }
+        files.sort((a, b) {
+          int cmp = sizeMap[a]!.compareTo(sizeMap[b]!);
+          if (cmp == 0) {
+            cmp = GalleryViewModel.naturalCompare(
+              _extractFileName(a).toLowerCase(),
+              _extractFileName(b).toLowerCase(),
+            );
+          }
+          return _sortOrder == SortOrder.ascending ? cmp : -cmp;
+        });
+        break;
+    }
+  }
+
+  DateTime _getDateForPath(String path) {
+    final cached = _statDateCache[path];
+    if (cached != null) return cached;
+    final filename = _extractFileName(path);
+    final dateMatch = RegExp(
+      r'(\d{4})[-_]?(\d{2})[-_]?(\d{2})(?:[_\s-]?(\d{2})[-_]?(\d{2})[-_]?(\d{2})?)?',
+    ).firstMatch(filename);
+    if (dateMatch != null) {
+      try {
+        final year = int.parse(dateMatch.group(1)!);
+        final month = int.parse(dateMatch.group(2)!);
+        final day = int.parse(dateMatch.group(3)!);
+        final hour = dateMatch.group(4) != null ? int.parse(dateMatch.group(4)!) : 0;
+        final minute = dateMatch.group(5) != null ? int.parse(dateMatch.group(5)!) : 0;
+        final second = dateMatch.group(6) != null ? int.parse(dateMatch.group(6)!) : 0;
+        if (year >= 1990 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+          return DateTime(year, month, day, hour, minute, second);
+        }
+      } catch (_) {}
+    }
+    return DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
+  int _getSizeForPath(String path) => _statSizeCache[path] ?? 0;
+
+  static String _extractFileName(String path) {
+    if (path.isEmpty) return '';
+    String decoded = path;
+    if (path.startsWith('content://')) {
+      try {
+        decoded = Uri.decodeComponent(path);
+      } catch (_) {}
+    }
+    final clean = decoded.replaceAll(r'\', '/');
+    final lastSlash = clean.lastIndexOf('/');
+    return lastSlash != -1 ? clean.substring(lastSlash + 1) : clean;
+  }
+
+  Future<void> _setSort(SortField field, SortOrder order) async {
+    setState(() {
+      _sortField = field;
+      _sortOrder = order;
+      _sortImageList(_currentImages);
+    });
+    if (locator.isRegistered<StorageService>()) {
+      final storage = locator<StorageService>();
+      await Future.wait([
+        storage.write('settings', 'manage_sort_field', field.name),
+        storage.write('settings', 'manage_sort_order', order.name),
+      ]);
+    }
+    if (field != SortField.name && _currentImages.isNotEmpty) {
+      unawaited(_prefetchImageStats(_currentImages, _navigationGeneration));
+    }
+  }
+
+  int _getMaxAllowedColumns(double width) {
+    if (width < 380) return 3;
+    if (width < 600) return 5;
+    if (width < 900) return 7;
+    if (width < 1400) return 10;
+    return 12;
+  }
+
+  int _getEffectiveColumns(double width) {
+    final isMobile = width < 600;
+    final defaultCols = isMobile ? 3 : 7;
+    final maxAllowed = _getMaxAllowedColumns(width);
+    final userPref = _userSelectedColumns ?? defaultCols;
+    return userPref.clamp(isMobile ? 2 : 3, maxAllowed);
+  }
+
+  void _optimisticallyAddSubfolder(String parentRelPath, String folderName) {
+    if (_rootTree == null) return;
+    final firstSegment = folderName
+        .split(RegExp(r'[/\\]'))
+        .where((s) => s.isNotEmpty)
+        .firstOrNull;
+    if (firstSegment == null || firstSegment.isEmpty) return;
+
+    _rootTree = _updateNodeInTree(_rootTree!, parentRelPath, (node) {
+      final exists = node.children.any(
+        (c) => c.name.toLowerCase() == firstSegment.toLowerCase(),
+      );
+      if (exists) return node;
+      final childRelPath =
+          parentRelPath.isEmpty ? firstSegment : '$parentRelPath/$firstSegment';
+      final childPath = node.path.startsWith('content://')
+          ? node.path
+          : p.join(node.path, firstSegment);
+      final updatedChildren = List<FolderNode>.from(node.children)
+        ..add(FolderNode(
+          name: firstSegment,
+          path: childPath,
+          relPath: childRelPath,
+        ));
+      if (locator.isRegistered<SettingsService>()) {
+        locator<SettingsService>().sortFolderNodes(updatedChildren);
+      } else {
+        updatedChildren.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+      }
+      return node.copyWith(children: updatedChildren);
+    });
+    setState(() {});
+  }
+
+  FolderNode _updateNodeInTree(
+    FolderNode node,
+    String targetRelPath,
+    FolderNode Function(FolderNode) transform,
+  ) {
+    final normNode = node.relPath.replaceAll('\\', '/').toLowerCase();
+    final normTarget = targetRelPath.replaceAll('\\', '/').toLowerCase();
+    if (normNode == normTarget) {
+      return transform(node);
+    }
+    return node.copyWith(
+      children: node.children
+          .map((c) => _updateNodeInTree(c, targetRelPath, transform))
+          .toList(),
+    );
   }
 
   void _switchFolderLevel(VoidCallback mutateStack) {
@@ -371,7 +638,8 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       if (!mounted) return;
       if (success) {
         _notificationService.showSnackBar('Folder "$folderName" created');
-        await _loadTreeAndCurrentLevel();
+        _optimisticallyAddSubfolder(_currentRelPath, folderName);
+        await _loadTreeAndCurrentLevel(silent: true);
       } else {
         _notificationService.showSnackBar('Failed to create folder',
             isError: true);
@@ -765,7 +1033,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       if (!mounted) return;
       if (ok) {
         _notificationService.showSnackBar('Renamed to "$newName"');
-        await _loadTreeAndCurrentLevel();
+        await _loadTreeAndCurrentLevel(silent: true);
       } else {
         _notificationService.showSnackBar('Failed to rename folder',
             isError: true);
@@ -999,7 +1267,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
         _notificationService.showSnackBar(
           'Deleted $imgCount image${imgCount == 1 ? '' : 's'} (kept folder & other files)',
         );
-        await _loadTreeAndCurrentLevel();
+        await _loadTreeAndCurrentLevel(silent: true);
       } else if (result.anySucceeded) {
         final failedNames = result.failed
             .map((f) => p.basename(f).replaceAll('%2F', '/').split('/').last)
@@ -1011,7 +1279,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           isError: true,
           duration: const Duration(seconds: 6),
         );
-        await _loadTreeAndCurrentLevel();
+        await _loadTreeAndCurrentLevel(silent: true);
       } else {
         _notificationService.showSnackBar('Failed to delete images',
             isError: true);
@@ -1031,7 +1299,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             _currentRelPath.startsWith('${node.relPath}/')) {
           _navigationStack.removeRange(1, _navigationStack.length);
         }
-        await _loadTreeAndCurrentLevel();
+        await _loadTreeAndCurrentLevel(silent: true);
       } else if (mounted) {
         _notificationService.showSnackBar('Failed to delete folder',
             isError: true);
@@ -1151,7 +1419,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       if (locator.isRegistered<FeedbackService>()) {
         unawaited(locator<FeedbackService>().onMoveComplete());
       }
-      await _loadTreeAndCurrentLevel();
+      await _loadTreeAndCurrentLevel(silent: true);
       if (!mounted) return;
 
       _hasPendingMergeUndo = true;
@@ -1184,7 +1452,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                   mergedFolderName,
                 ),
               );
-              await _loadTreeAndCurrentLevel();
+              await _loadTreeAndCurrentLevel(silent: true);
             } else if (mounted) {
               _notificationService.showSnackBar(
                 'Failed to undo merge',
@@ -1252,28 +1520,33 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       }
       if (!mounted) return;
       if (result.success) {
+        final removedSet = selectedFiles.toSet();
         setState(() {
+          _currentImages.removeWhere(removedSet.contains);
           _selectedImagePaths.clear();
           _isSelectionMode = false;
+          _selectionVersion.value++;
         });
         _notificationService.showSnackBar(
           'Moved $count ${count == 1 ? "file" : "files"} to $destinationName',
         );
-        await _loadTreeAndCurrentLevel();
+        await _loadTreeAndCurrentLevel(silent: true);
       } else if (result.anySucceeded) {
         final succeededSet = result.succeeded.toSet();
         setState(() {
+          _currentImages.removeWhere(succeededSet.contains);
           _selectedImagePaths.removeWhere(succeededSet.contains);
           if (_selectedImagePaths.isEmpty) {
             _isSelectionMode = false;
           }
+          _selectionVersion.value++;
         });
         _notificationService.showSnackBar(
           'Moved ${result.succeeded.length} of $count to $destinationName',
           isError: true,
           duration: const Duration(seconds: 6),
         );
-        await _loadTreeAndCurrentLevel();
+        await _loadTreeAndCurrentLevel(silent: true);
       } else {
         _notificationService.showSnackBar(
           'Failed to move files to $destinationName',
@@ -1288,28 +1561,33 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       }
       if (!mounted) return;
       if (result.success) {
+        final removedSet = selectedFiles.toSet();
         setState(() {
+          _currentImages.removeWhere(removedSet.contains);
           _selectedImagePaths.clear();
           _isSelectionMode = false;
+          _selectionVersion.value++;
         });
         _notificationService.showSnackBar(
           'Permanently deleted $count ${count == 1 ? "file" : "files"}',
         );
-        await _loadTreeAndCurrentLevel();
+        await _loadTreeAndCurrentLevel(silent: true);
       } else if (result.anySucceeded) {
         final succeededSet = result.succeeded.toSet();
         setState(() {
+          _currentImages.removeWhere(succeededSet.contains);
           _selectedImagePaths.removeWhere(succeededSet.contains);
           if (_selectedImagePaths.isEmpty) {
             _isSelectionMode = false;
           }
+          _selectionVersion.value++;
         });
         _notificationService.showSnackBar(
           'Deleted ${result.succeeded.length} of $count images',
           isError: true,
           duration: const Duration(seconds: 6),
         );
-        await _loadTreeAndCurrentLevel();
+        await _loadTreeAndCurrentLevel(silent: true);
       } else {
         _notificationService.showSnackBar(
           'Failed to delete images',
@@ -1365,18 +1643,27 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             unawaited(locator<FeedbackService>().onMoveComplete());
           }
           if (result.isSuccess) {
-            _selectedImagePaths.clear();
-            _isSelectionMode = false;
+            final movedSet = selectedList.toSet();
+            setState(() {
+              _currentImages.removeWhere(movedSet.contains);
+              _selectedImagePaths.clear();
+              _isSelectionMode = false;
+              _selectionVersion.value++;
+            });
           } else {
             final succeededKeys =
                 records.map((r) => r.originalSource).toSet();
-            _selectedImagePaths.removeWhere((p) => succeededKeys.contains(p));
-            if (_selectedImagePaths.isEmpty) {
-              _isSelectionMode = false;
-            }
+            setState(() {
+              _currentImages.removeWhere(succeededKeys.contains);
+              _selectedImagePaths.removeWhere((p) => succeededKeys.contains(p));
+              if (_selectedImagePaths.isEmpty) {
+                _isSelectionMode = false;
+              }
+              _selectionVersion.value++;
+            });
           }
 
-          await _loadTreeAndCurrentLevel();
+          await _loadTreeAndCurrentLevel(silent: true);
           if (!mounted) return;
 
           final msgText = result.isPartial
@@ -1442,7 +1729,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
         setState(() {
           _moveProgressCurrent = movedCount;
         });
-        await _loadTreeAndCurrentLevel();
+        await _loadTreeAndCurrentLevel(silent: true);
         if (!mounted) return;
         _notificationService.showSnackBar(
           'Restored $movedCount ${movedCount == 1 ? "image" : "images"} from $displayTarget',
@@ -1800,19 +2087,29 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                                 SliverPadding(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 16, vertical: 4),
-                                  sliver: SliverGrid(
-                                    gridDelegate:
-                                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                                      maxCrossAxisExtent: 160,
-                                      crossAxisSpacing: 8,
-                                      mainAxisSpacing: 8,
-                                      childAspectRatio: 0.85,
-                                    ),
-                                    delegate: SliverChildBuilderDelegate(
-                                      (context, index) =>
-                                          _buildImageTile(context, sc, index),
-                                      childCount: _currentImages.length,
-                                    ),
+                                  sliver: Builder(
+                                    builder: (context) {
+                                      final effectiveColumns =
+                                          _getEffectiveColumns(width);
+                                      final double spacing =
+                                          (width < 600 && effectiveColumns >= 5)
+                                              ? 3.0
+                                              : 6.0;
+                                      return SliverGrid(
+                                        gridDelegate:
+                                            SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: effectiveColumns,
+                                          crossAxisSpacing: spacing,
+                                          mainAxisSpacing: spacing,
+                                          childAspectRatio: 1.0,
+                                        ),
+                                        delegate: SliverChildBuilderDelegate(
+                                          (context, index) => _buildImageTile(
+                                              context, sc, index),
+                                          childCount: _currentImages.length,
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ),
                             ],
@@ -2363,8 +2660,10 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                     borderRadius: const BorderRadius.horizontal(
                         left: Radius.circular(7)),
                     onTap: () {
-                      setState(
-                          () => _selectedImagePaths.addAll(_currentImages));
+                      setState(() {
+                        _selectedImagePaths.addAll(_currentImages);
+                        _selectionVersion.value++;
+                      });
                     },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -2384,7 +2683,10 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                       width: 1, thickness: 1, color: sc.border),
                   InkWell(
                     onTap: () {
-                      setState(() => _selectedImagePaths.clear());
+                      setState(() {
+                        _selectedImagePaths.clear();
+                        _selectionVersion.value++;
+                      });
                     },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -2409,6 +2711,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                       setState(() {
                         _isSelectionMode = false;
                         _selectedImagePaths.clear();
+                        _selectionVersion.value++;
                       });
                     },
                     child: const Padding(
@@ -2533,10 +2836,16 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
               if (!mounted || chosen == null) return;
               switch (chosen) {
                 case 'select_all':
-                  setState(() => _selectedImagePaths.addAll(_currentImages));
+                  setState(() {
+                    _selectedImagePaths.addAll(_currentImages);
+                    _selectionVersion.value++;
+                  });
                   break;
                 case 'unselect_all':
-                  setState(() => _selectedImagePaths.clear());
+                  setState(() {
+                    _selectedImagePaths.clear();
+                    _selectionVersion.value++;
+                  });
                   break;
                 case 'delete':
                   await _deleteSelectedImages();
@@ -2545,6 +2854,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                   setState(() {
                     _isSelectionMode = false;
                     _selectedImagePaths.clear();
+                    _selectionVersion.value++;
                   });
                   break;
               }
@@ -2624,12 +2934,126 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             ),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 4),
+        IconButton(
+          icon: const Icon(SnapSymbols.more_vert, size: 22),
+          tooltip: 'More',
+          onPressed: () async {
+            final screenW = MediaQuery.sizeOf(context).width;
+            final chosen = await _showBlurredContextMenu(
+              context,
+              Offset(screenW - 236, MediaQuery.paddingOf(context).top + 56),
+              [
+                (
+                  value: 'theme',
+                  icon: SnapSymbols.palette_outlined,
+                  label: 'Theme',
+                  isDanger: false,
+                  dividerBefore: false,
+                ),
+                (
+                  value: 'settings',
+                  icon: SnapSymbols.settings_outlined,
+                  label: 'Settings',
+                  isDanger: false,
+                  dividerBefore: false,
+                ),
+              ],
+            );
+            if (!mounted || chosen == null) return;
+            if (chosen == 'theme') {
+              await _showThemeDialog();
+            } else if (chosen == 'settings') {
+              await _openSettings();
+            }
+          },
+        ),
+        const SizedBox(width: 4),
       ];
     }
 
     // 3. Normal mode inside SUBFOLDER: blurred More menu on mobile & desktop
     final currentFolderPath = _currentNode?.path;
+    Future<void> openFolderMoreMenu() async {
+      final screenW = MediaQuery.sizeOf(context).width;
+      final showSelect = !isDesktop && _currentImages.isNotEmpty;
+      final chosen = await _showBlurredContextMenu(
+        context,
+        Offset(screenW - 236, MediaQuery.paddingOf(context).top + 56),
+        [
+          if (showSelect)
+            (
+              value: 'select',
+              icon: SnapSymbols.checklist,
+              label: 'Select Images',
+              isDanger: false,
+              dividerBefore: false,
+            ),
+          (
+            value: 'grid',
+            icon: SnapSymbols.grid_view,
+            label: 'Image Grid Layout',
+            isDanger: false,
+            dividerBefore: showSelect,
+          ),
+          (
+            value: 'sort',
+            icon: SnapSymbols.sort,
+            label: 'Sort',
+            isDanger: false,
+            dividerBefore: false,
+          ),
+          if (currentFolderPath != null)
+            (
+              value: 'open_fm',
+              icon: SnapSymbols.folder_open_rounded,
+              label: (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
+                  ? 'Open in Explorer'
+                  : 'Open in File Manager',
+              isDanger: false,
+              dividerBefore: true,
+            ),
+          (
+            value: 'theme',
+            icon: SnapSymbols.palette_outlined,
+            label: 'Theme',
+            isDanger: false,
+            dividerBefore: true,
+          ),
+          (
+            value: 'settings',
+            icon: SnapSymbols.settings_outlined,
+            label: 'Settings',
+            isDanger: false,
+            dividerBefore: false,
+          ),
+        ],
+      );
+      if (!mounted || chosen == null) return;
+      switch (chosen) {
+        case 'select':
+          setState(() => _isSelectionMode = true);
+          break;
+        case 'grid':
+          await _showGridDialog(width);
+          break;
+        case 'sort':
+          await _showSortDialog();
+          break;
+        case 'open_fm':
+          if (currentFolderPath != null) {
+            await _openFolderInFileManager(currentFolderPath);
+          }
+          break;
+        case 'theme':
+          await _showThemeDialog();
+          break;
+        case 'settings':
+          await _openSettings();
+          break;
+      }
+    }
+
     if (isDesktop) {
       return [
         if (_currentImages.isNotEmpty)
@@ -2646,27 +3070,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
         IconButton(
           icon: const Icon(SnapSymbols.more_vert, size: 22),
           tooltip: 'More',
-          onPressed: currentFolderPath == null ? null : () async {
-            final screenW = MediaQuery.sizeOf(context).width;
-            final chosen = await _showBlurredContextMenu(
-              context,
-              Offset(screenW - 236, MediaQuery.paddingOf(context).top + 56),
-              [
-                (
-                  value: 'open_fm',
-                  icon: SnapSymbols.folder_open_rounded,
-                  label: (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
-                      ? 'Open in Explorer'
-                      : 'Open in File Manager',
-                  isDanger: false,
-                  dividerBefore: false,
-                ),
-              ],
-            );
-            if (chosen == 'open_fm') {
-              await _openFolderInFileManager(currentFolderPath);
-            }
-          },
+          onPressed: openFolderMoreMenu,
         ),
         const SizedBox(width: 8),
       ];
@@ -2680,37 +3084,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
         IconButton(
           icon: const Icon(SnapSymbols.more_vert, size: 22),
           tooltip: 'More',
-          onPressed: () async {
-            final screenW = MediaQuery.sizeOf(context).width;
-            final chosen = await _showBlurredContextMenu(
-              context,
-              Offset(screenW - 236, MediaQuery.paddingOf(context).top + 56),
-              [
-                if (_currentImages.isNotEmpty)
-                  (
-                    value: 'select',
-                    icon: SnapSymbols.checklist,
-                    label: 'Select Images',
-                    isDanger: false,
-                    dividerBefore: false,
-                  ),
-                if (currentFolderPath != null)
-                  (
-                    value: 'open_fm',
-                    icon: SnapSymbols.folder_open_rounded,
-                    label: 'Open in File Manager',
-                    isDanger: false,
-                    dividerBefore: false,
-                  ),
-              ],
-            );
-            if (!mounted || chosen == null) return;
-            if (chosen == 'select') {
-              setState(() => _isSelectionMode = true);
-            } else if (chosen == 'open_fm' && currentFolderPath != null) {
-              await _openFolderInFileManager(currentFolderPath);
-            }
-          },
+          onPressed: openFolderMoreMenu,
         ),
         const SizedBox(width: 4),
       ];
@@ -2990,6 +3364,415 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     );
   }
 
+  // ── Image Grid Layout, Sort, Theme & Settings dialogs ──────────────────────
+
+  Future<void> _showGridDialog(double width) async {
+    final sc = context.snapgroveColors;
+    final isMobile = width < 600;
+    final List<int> options = isMobile ? [2, 3, 4, 5] : [3, 4, 5, 6, 7, 10, 12];
+    final maxAllowed = _getMaxAllowedColumns(width);
+    final currentEffective = _getEffectiveColumns(width);
+
+    await showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: 0.5),
+      transitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (ctx, anim1, anim2) => StatefulBuilder(
+        builder: (context, setStateDialog) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          return Center(
+            child: Material(
+              color: Colors.transparent,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: BackdropFilter(
+                  filter: AppBlur.filter(sigmaX: 20, sigmaY: 20)!,
+                  child: Container(
+                    width: 340,
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: AppBlur.getBackgroundColor(
+                        (isDark ? const Color(0xFF0A0A0B) : Colors.white)
+                            .withValues(alpha: 0.80),
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0x22FFFFFF)
+                            : const Color(0x18000000),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.2),
+                          blurRadius: 40,
+                          offset: const Offset(0, 20),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Image Grid Layout',
+                          style: AppTypography.heading(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Choose the number of columns',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.body(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w400,
+                            color: sc.muted,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          alignment: WrapAlignment.center,
+                          children: options.map((opt) {
+                            final isDisabled = opt > maxAllowed;
+                            final isActive = currentEffective == opt;
+                            final bgColor = isActive
+                                ? (isDark ? Colors.white : Colors.black)
+                                : sc.surfaceMuted;
+                            final fgColor = isActive
+                                ? (isDark ? Colors.black : Colors.white)
+                                : sc.muted;
+
+                            return InkWell(
+                              onTap: isDisabled
+                                  ? null
+                                  : () {
+                                      setState(
+                                          () => _userSelectedColumns = opt);
+                                      if (locator
+                                          .isRegistered<StorageService>()) {
+                                        locator<StorageService>().write(
+                                          'settings',
+                                          'manage_grid_columns',
+                                          opt,
+                                        );
+                                      }
+                                      Navigator.of(ctx).pop();
+                                    },
+                              borderRadius: BorderRadius.circular(8),
+                              child: AnimatedOpacity(
+                                duration: const Duration(milliseconds: 200),
+                                opacity: isDisabled ? 0.3 : 1.0,
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  width: 48,
+                                  height: 48,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: bgColor,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: isDisabled
+                                          ? Colors.transparent
+                                          : (isActive
+                                              ? Colors.transparent
+                                              : sc.border),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '$opt',
+                                    style: AppTypography.mono(
+                                      fontSize: 15,
+                                      fontWeight: isActive
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: fgColor,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+      transitionBuilder: (ctx, anim1, anim2, child) {
+        final curve = Curves.easeOutBack.transform(anim1.value);
+        return Transform.scale(
+          scale: 0.9 + (0.1 * curve),
+          child: Opacity(opacity: anim1.value, child: child),
+        );
+      },
+    );
+  }
+
+  Future<void> _showSortDialog() async {
+    await showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: 0.5),
+      transitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (ctx, anim1, anim2) => StatefulBuilder(
+        builder: (context, setStateDialog) {
+          final sc = context.snapgroveColors;
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          final currentField = _sortField;
+          final currentOrder = _sortOrder;
+
+          return Center(
+            child: Material(
+              color: Colors.transparent,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: BackdropFilter(
+                  filter: AppBlur.filter(sigmaX: 20, sigmaY: 20)!,
+                  child: Container(
+                    width: 310,
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: AppBlur.getBackgroundColor(
+                        (isDark ? const Color(0xFF0A0A0B) : Colors.white)
+                            .withValues(alpha: 0.80),
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0x22FFFFFF)
+                            : const Color(0x18000000),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.2),
+                          blurRadius: 40,
+                          offset: const Offset(0, 20),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Sort by',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.heading(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Column(
+                          children: [
+                            _ManageSortOptionTile(
+                              label: 'Date Modified',
+                              isActive: currentField == SortField.dateModified,
+                              isFirst: true,
+                              isLast: false,
+                              onTap: () async {
+                                setStateDialog(() {});
+                                await _setSort(
+                                    SortField.dateModified, currentOrder);
+                              },
+                            ),
+                            const SizedBox(height: 2),
+                            _ManageSortOptionTile(
+                              label: 'Name',
+                              isActive: currentField == SortField.name,
+                              isFirst: false,
+                              isLast: false,
+                              onTap: () async {
+                                setStateDialog(() {});
+                                await _setSort(SortField.name, currentOrder);
+                              },
+                            ),
+                            const SizedBox(height: 2),
+                            _ManageSortOptionTile(
+                              label: 'File Size',
+                              isActive: currentField == SortField.size,
+                              isFirst: false,
+                              isLast: true,
+                              onTap: () async {
+                                setStateDialog(() {});
+                                await _setSort(SortField.size, currentOrder);
+                              },
+                            ),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Divider(color: sc.border, height: 1),
+                        ),
+                        Text(
+                          'Order by',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.heading(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Column(
+                          children: [
+                            _ManageSortOptionTile(
+                              label: 'Ascending',
+                              isActive: currentOrder == SortOrder.ascending,
+                              isFirst: true,
+                              isLast: false,
+                              onTap: () async {
+                                setStateDialog(() {});
+                                await _setSort(
+                                    currentField, SortOrder.ascending);
+                              },
+                            ),
+                            const SizedBox(height: 2),
+                            _ManageSortOptionTile(
+                              label: 'Descending',
+                              isActive: currentOrder == SortOrder.descending,
+                              isFirst: false,
+                              isLast: true,
+                              onTap: () async {
+                                setStateDialog(() {});
+                                await _setSort(
+                                    currentField, SortOrder.descending);
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+      transitionBuilder: (ctx, anim1, anim2, child) {
+        final curve = Curves.easeOutBack.transform(anim1.value);
+        return Transform.scale(
+          scale: 0.9 + (0.1 * curve),
+          child: Opacity(opacity: anim1.value, child: child),
+        );
+      },
+    );
+  }
+
+  Future<void> _showThemeDialog() async {
+    final appVM = locator<AppViewModel>();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    await showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.2),
+      transitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (ctx, anim1, anim2) => ThemeDialog(
+        currentTheme: appVM.themeMode,
+        onThemeChanged: appVM.setThemeMode,
+      ),
+      transitionBuilder: (ctx, anim1, anim2, child) {
+        final curve = Curves.easeOutBack.transform(anim1.value);
+        return Transform.scale(
+          scale: 0.9 + (0.1 * curve),
+          child: Opacity(opacity: anim1.value, child: child),
+        );
+      },
+    );
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const SettingsView(),
+      ),
+    );
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _toggleImageSelection(String imgPath) {
+    setState(() {
+      if (_selectedImagePaths.contains(imgPath)) {
+        _selectedImagePaths.remove(imgPath);
+        if (_selectedImagePaths.isEmpty) _isSelectionMode = false;
+      } else {
+        _selectedImagePaths.add(imgPath);
+      }
+      _selectionVersion.value++;
+    });
+  }
+
+  void _openImagePreview(int index, {bool selectionPreview = false}) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ImagePreviewView(
+          files: _currentImages,
+          initialIndex: index,
+          directoryPath: widget.rootPath,
+          subfolders: _rootTree?.children.map((c) => c.relPath).toList(),
+          isSelectionPreview: selectionPreview,
+          isPathSelected: (p) => _selectedImagePaths.contains(p),
+          onToggleSelection: _toggleImageSelection,
+          selectionListenable: _selectionVersion,
+          onFolderCreated: (name) =>
+              _fileService.createSubfolder(widget.rootPath, name),
+          onFileMoved: (file, folder) async {
+            final res = await _fileService.moveFilesToFolder(
+                widget.rootPath, folder, [file]);
+            if (res.isSuccess && locator.isRegistered<FeedbackService>()) {
+              unawaited(locator<FeedbackService>().onMoveComplete());
+            }
+            return res.isSuccess;
+          },
+          onFileMovedWithResult: (file, folder) async {
+            final res = await _fileService.moveFilesToFolder(
+                widget.rootPath, folder, [file]);
+            if (res.totalMoved > 0 && locator.isRegistered<FeedbackService>()) {
+              unawaited(locator<FeedbackService>().onMoveComplete());
+            }
+            return res;
+          },
+          onUndoMove: (files, folder, {records}) =>
+              _fileService.undoMoveFiles(
+                  widget.rootPath, folder, files,
+                  records: records),
+          onFileDeleted: (file) async {
+            final result = await _fileService.deleteFilesPermanently([file]);
+            if (result.success && locator.isRegistered<FeedbackService>()) {
+              unawaited(locator<FeedbackService>().onDeleteComplete());
+            }
+            return result.success;
+          },
+          onFileMoveToBin: (file) async {
+            final result =
+                await _fileService.moveToBin(widget.rootPath, [file]);
+            if (result.success && locator.isRegistered<FeedbackService>()) {
+              unawaited(locator<FeedbackService>().onDeleteComplete());
+            }
+            return result.success;
+          },
+        ),
+      ),
+    ).then((_) {
+      SystemUiUtil.restoreSystemUI();
+      if (mounted) {
+        _loadTreeAndCurrentLevel(silent: true);
+      }
+    });
+  }
+
   // ── Image tile (with PC context menu) ──────────────────────────────────────
 
   Widget _buildImageTile(BuildContext context, dynamic sc, int index) {
@@ -3001,73 +3784,16 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     return InkWell(
       onTap: () {
         if (_isSelectionMode) {
-          setState(() {
-            if (isSelected) {
-              _selectedImagePaths.remove(imgPath);
-              if (_selectedImagePaths.isEmpty) _isSelectionMode = false;
-            } else {
-              _selectedImagePaths.add(imgPath);
-            }
-          });
+          _toggleImageSelection(imgPath);
         } else {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ImagePreviewView(
-                files: _currentImages,
-                initialIndex: index,
-                directoryPath: widget.rootPath,
-                subfolders:
-                    _rootTree?.children.map((c) => c.relPath).toList(),
-                onFolderCreated: (name) =>
-                    _fileService.createSubfolder(widget.rootPath, name),
-                onFileMoved: (file, folder) async {
-                  final res = await _fileService.moveFilesToFolder(
-                      widget.rootPath, folder, [file]);
-                  if (res.isSuccess && locator.isRegistered<FeedbackService>()) {
-                    unawaited(locator<FeedbackService>().onMoveComplete());
-                  }
-                  return res.isSuccess;
-                },
-                onFileMovedWithResult: (file, folder) async {
-                  final res = await _fileService.moveFilesToFolder(
-                      widget.rootPath, folder, [file]);
-                  if (res.totalMoved > 0 && locator.isRegistered<FeedbackService>()) {
-                    unawaited(locator<FeedbackService>().onMoveComplete());
-                  }
-                  return res;
-                },
-                onUndoMove: (files, folder, {records}) =>
-                    _fileService.undoMoveFiles(
-                        widget.rootPath, folder, files,
-                        records: records),
-                onFileDeleted: (file) async {
-                  final result = await _fileService.deleteFilesPermanently([file]);
-                  if (result.success && locator.isRegistered<FeedbackService>()) {
-                    unawaited(locator<FeedbackService>().onDeleteComplete());
-                  }
-                  return result.success;
-                },
-                onFileMoveToBin: (file) async {
-                  final result = await _fileService.moveToBin(widget.rootPath, [file]);
-                  if (result.success && locator.isRegistered<FeedbackService>()) {
-                    unawaited(locator<FeedbackService>().onDeleteComplete());
-                  }
-                  return result.success;
-                },
-              ),
-            ),
-          ).then((_) {
-            SystemUiUtil.restoreSystemUI();
-            if (mounted) {
-              _loadTreeAndCurrentLevel();
-            }
-          });
+          _openImagePreview(index);
         }
       },
       onLongPress: () {
         setState(() {
           _isSelectionMode = true;
           _selectedImagePaths.add(imgPath);
+          _selectionVersion.value++;
         });
       },
       onSecondaryTapUp: !isAndroid
@@ -3113,6 +3839,27 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                         ? const Icon(SnapSymbols.check,
                             size: 14, color: Colors.white)
                         : null,
+                  ),
+                ),
+              if (_isSelectionMode)
+                Positioned(
+                  bottom: 6,
+                  right: 6,
+                  child: GestureDetector(
+                    onTap: () =>
+                        _openImagePreview(index, selectionPreview: true),
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.70),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Icon(
+                        SnapSymbols.fullscreen,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -4257,6 +5004,113 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                       ),
                     ],
                   ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ManageSortOptionTile extends StatefulWidget {
+  final String label;
+  final bool isActive;
+  final bool isFirst;
+  final bool isLast;
+  final VoidCallback onTap;
+
+  const _ManageSortOptionTile({
+    required this.label,
+    required this.isActive,
+    required this.isFirst,
+    required this.isLast,
+    required this.onTap,
+  });
+
+  @override
+  State<_ManageSortOptionTile> createState() => _ManageSortOptionTileState();
+}
+
+class _ManageSortOptionTileState extends State<_ManageSortOptionTile> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    const double outerRadius = 10.0;
+    const double innerRadius = 3.5;
+
+    final BorderRadius borderRadius;
+    if (widget.isFirst && widget.isLast) {
+      borderRadius = BorderRadius.circular(outerRadius);
+    } else if (widget.isFirst) {
+      borderRadius = const BorderRadius.only(
+        topLeft: Radius.circular(outerRadius),
+        topRight: Radius.circular(outerRadius),
+        bottomLeft: Radius.circular(innerRadius),
+        bottomRight: Radius.circular(innerRadius),
+      );
+    } else if (widget.isLast) {
+      borderRadius = const BorderRadius.only(
+        topLeft: Radius.circular(innerRadius),
+        topRight: Radius.circular(innerRadius),
+        bottomLeft: Radius.circular(outerRadius),
+        bottomRight: Radius.circular(outerRadius),
+      );
+    } else {
+      borderRadius = BorderRadius.circular(innerRadius);
+    }
+
+    final Color normalBg = sc.surfaceMuted;
+    final Color hoverBg =
+        isDark ? const Color(0xFF333333) : const Color(0xFFe5e5e5);
+    final Color activeBg = isDark ? Colors.white : Colors.black;
+
+    final Color bgColor =
+        widget.isActive ? activeBg : (_isHovered ? hoverBg : normalBg);
+    final Color fgColor = widget.isActive
+        ? (isDark ? Colors.black : Colors.white)
+        : (_isHovered ? (isDark ? Colors.white : Colors.black) : sc.muted);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          color: bgColor,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: borderRadius,
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    widget.label,
+                    style: AppTypography.body(
+                      fontSize: 13.5,
+                      fontWeight:
+                          widget.isActive ? FontWeight.w700 : FontWeight.w500,
+                      color: fgColor,
+                    ),
+                  ),
+                  if (widget.isActive)
+                    Icon(
+                      SnapSymbols.check,
+                      size: 16,
+                      color: fgColor,
+                    ),
                 ],
               ),
             ),

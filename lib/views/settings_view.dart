@@ -1226,25 +1226,44 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     final isWindows = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
     final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-    // Filter checks
-    final showTheme = _matchesQuery(['theme', 'dark mode', 'light mode', 'appearance', 'color']);
-    final showFontSize = _matchesQuery(['font', 'size', 'text', 'scale', 'normal', 'medium', 'large', 'appearance', 'readability']);
-    final showBlur = _matchesQuery(['blur', 'effects', 'transparency', 'disable blur', 'performance']);
-    final showBatterySaver = _matchesQuery(['battery', 'blur', 'battery saver', 'low battery', 'performance', 'power']);
+    // Filter checks — section-level matchers reveal all platform-eligible tiles in a section
+    final matchAppearance = _matchesQuery(['appearance']);
+    final matchPerformance = _matchesQuery(['performance & battery', 'performance', 'battery']);
+    final matchFolders = _matchesQuery(['folders & tags', 'folders', 'tags']);
+    final matchFeedback = _matchesQuery(['sound & haptics', 'sound', 'haptics', 'feedback']);
+    final matchSecurity = _matchesQuery(['security']);
+    final matchStorage = _matchesQuery(['storage & locations', 'storage', 'locations']);
+    final matchDebug = _matchesQuery(['developer & debug', 'developer', 'debug']);
+
+    final showTheme = matchAppearance ||
+        _matchesQuery(['theme', 'dark mode', 'light mode', 'appearance', 'color']);
+    final showFontSize = matchAppearance ||
+        _matchesQuery(['font', 'size', 'text', 'scale', 'normal', 'medium', 'large', 'appearance', 'readability']);
+    final showBlur = matchAppearance ||
+        _matchesQuery(['blur', 'effects', 'transparency', 'disable blur', 'performance', 'appearance']);
+    final showBatterySaver = matchPerformance ||
+        _matchesQuery(['battery', 'blur', 'battery saver', 'low battery', 'performance', 'power']);
     final showBatterySlider = showBatterySaver;
-    final showFolderSort = _matchesQuery(['folder', 'sort', 'folder sort order', 'tags', 'alphabetical', 'items', 'date']);
-    final showTagTapAction = _matchesQuery(['tag', 'tap', 'subfolder', 'sub-folder', 'tree', 'move', 'parent', 'folder']);
+    final showFolderSort = matchFolders ||
+        _matchesQuery(['folder', 'folders', 'sort', 'folder sort order', 'tags', 'alphabetical', 'items', 'date']);
+    final showTagTapAction = matchFolders ||
+        _matchesQuery(['tag', 'tags', 'tap', 'subfolder', 'sub-folder', 'tree', 'move', 'parent', 'folder', 'folders']);
     final showAndroidTagPosition = isAndroid &&
-        _matchesQuery(['tag', 'tags', 'position', 'top', 'bottom', 'navigation', 'layout']);
-    final showSound = _matchesQuery(['sound', 'audio', 'music', 'effects', 'feedback']);
-    final showVibration = _matchesQuery(['vibration', 'haptic', 'tactile', 'feedback']);
-    final showBinAuth = !kIsWeb && !isWindows && _matchesQuery(['bin', 'security', 'auth', 'biometric', 'fingerprint', 'password', 'trash', 'lock']);
+        (matchFolders || _matchesQuery(['tag', 'tags', 'position', 'top', 'bottom', 'navigation', 'layout', 'folders']));
+    final showSound = matchFeedback ||
+        _matchesQuery(['sound', 'audio', 'music', 'effects', 'feedback', 'haptics']);
+    final showVibration = matchFeedback ||
+        _matchesQuery(['vibration', 'haptic', 'haptics', 'tactile', 'feedback']);
+    final showBinAuth = !kIsWeb &&
+        !isWindows &&
+        (matchSecurity || _matchesQuery(['bin', 'security', 'auth', 'biometric', 'fingerprint', 'password', 'trash', 'lock']));
     final showScreenshotFolder = !kIsWeb &&
-        _matchesQuery(['storage', 'folder', 'screenshot', 'permanent', 'path', 'browse']);
+        (matchStorage || _matchesQuery(['storage', 'locations', 'folder', 'folders', 'screenshot', 'permanent', 'path', 'browse']));
     final showActiveBrowseFolder = _appViewModel.screenshotDir != null &&
-        _matchesQuery(['storage', 'folder', 'screenshot', 'permanent', 'path', 'browse']);
+        (matchStorage || _matchesQuery(['storage', 'locations', 'folder', 'folders', 'screenshot', 'permanent', 'path', 'browse']));
     final showStorage = showScreenshotFolder || showActiveBrowseFolder;
-    final showDebug = kDebugMode && _matchesQuery(['debug', 'developer', 'tools', 'icons', 'diagnostics']);
+    final showDebug = kDebugMode &&
+        (matchDebug || _matchesQuery(['debug', 'developer', 'tools', 'icons', 'diagnostics']));
 
     final hasAppearance = showTheme || showFontSize || showBlur;
     final hasPerformance = showBatterySaver || showBatterySlider;

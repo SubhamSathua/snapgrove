@@ -446,6 +446,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                   builder: (_) => ManageFoldersView(
                                     rootPath: widget.path,
                                     rootTitle: _getDisplayFolderName(widget.path, widget.title),
+                                    initialTree: _viewModel.folderTree,
                                   ),
                                 ),
                               ).then((_) async {
@@ -642,6 +643,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                         initialRelPath: resolveExistingQueueFolderName(
                                           _viewModel.subfolders,
                                         ),
+                                        initialTree: _viewModel.folderTree,
                                       ),
                                     ),
                                   ).then((_) async {
@@ -1651,6 +1653,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 builder: (_) => ManageFoldersView(
                                   rootPath: widget.path,
                                   rootTitle: _getDisplayFolderName(widget.path, widget.title),
+                                  initialTree: _viewModel.folderTree,
                                 ),
                               ),
                             ).then((_) async {
@@ -1726,6 +1729,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                               builder: (_) => ManageFoldersView(
                                 rootPath: widget.path,
                                 rootTitle: _getDisplayFolderName(widget.path, widget.title),
+                                initialTree: _viewModel.folderTree,
                               ),
                             ),
                           ).then((_) async {
