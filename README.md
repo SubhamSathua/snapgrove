@@ -128,6 +128,8 @@ This project is licensed under the **Apache License 2.0**.
 2. Include a copy of the Apache License 2.0.
 3. Protect the original author from any liability claims arising from your modified version.
 
+**Audio Assets:** All UI feedback sound effects in `assets/sounds/` are synthetically generated in-house via `scripts/generate-sounds.py` (no third-party audio) and are covered by the Apache License 2.0.
+
 ---
 
 ## # Privacy Policy
