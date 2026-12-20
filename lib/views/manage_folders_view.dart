@@ -1830,8 +1830,9 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   Widget _buildMovingProgressFloatingCard(
       SnapgroveColors sc, bool isDark, bool isDesktop) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final bottomOffset =
-        (_isSelectionMode && !isDesktop) ? 16.0 : 16.0 + bottomInset;
+    final bottomOffset = (_isSelectionMode && !isDesktop)
+        ? 84.0 + bottomInset
+        : 16.0 + bottomInset;
     final targetName = _moveTargetFolderName ?? 'folder';
     final statusText = _isRestoringMove
         ? 'Restoring $_moveProgressTotal ${_moveProgressTotal == 1 ? "file" : "files"} from $targetName...'
@@ -1926,6 +1927,126 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     );
   }
 
+  Widget _buildSelectionFloatingDock(SnapgroveColors sc, bool isDark) {
+    final hasSelection = _selectedImagePaths.isNotEmpty && !_isMoving;
+    return Positioned(
+      left: 14,
+      right: 14,
+      bottom: 14 + MediaQuery.paddingOf(context).bottom,
+      child: AppBlur(
+        solidColor: isDark ? const Color(0xFF0F0F12) : Colors.white,
+        blurOpacity: 0.94,
+        sigmaX: 16,
+        sigmaY: 16,
+        borderRadius: BorderRadius.circular(16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isDark ? const Color(0xFF26262C) : sc.border,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.45),
+              blurRadius: 36,
+              offset: const Offset(0, 14),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Row(
+            children: [
+              TextButton(
+                style: ButtonStyle(
+                  backgroundColor: WidgetStateProperty.all(Colors.transparent),
+                  foregroundColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.disabled)) {
+                      return sc.muted.withValues(alpha: 0.4);
+                    }
+                    if (states.contains(WidgetState.hovered)) {
+                      return const Color(0xFFEF4444);
+                    }
+                    return sc.muted;
+                  }),
+                  overlayColor: WidgetStateProperty.all(
+                    const Color(0xFFEF4444).withValues(alpha: 0.08),
+                  ),
+                  padding: WidgetStateProperty.all(
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  ),
+                  shape: WidgetStateProperty.all(
+                    RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  minimumSize: WidgetStateProperty.all(Size.zero),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: hasSelection ? _deleteSelectedImages : null,
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(SnapSymbols.delete_outline, size: 16),
+                    SizedBox(width: 6),
+                    Text(
+                      'Delete',
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Material(
+                  color: hasSelection
+                      ? sc.accent
+                      : sc.accent.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: hasSelection ? _moveSelectedImages : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            SnapSymbols.drive_file_move_outline,
+                            size: 15,
+                            color: hasSelection ? Colors.white : Colors.white70,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Move (${_selectedImagePaths.length})',
+                            style: TextStyle(
+                              fontFamily: 'JetBrains Mono',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color:
+                                  hasSelection ? Colors.white : Colors.white70,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   // ── Helpers ────────────────────────────────────────────────────────────────
 
   String _formatDateTime(DateTime dt) {
@@ -1993,7 +2114,6 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
             value: overlayStyle,
             child: Scaffold(
               backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-              extendBody: _isSelectionMode && !isDesktop,
               body: Stack(
                 children: [
                   _isLoading
@@ -2230,7 +2350,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                             SliverToBoxAdapter(
                               child: SizedBox(
                                 height: ((_isSelectionMode && !isDesktop)
-                                        ? 96
+                                        ? 108
                                         : 80) +
                                     MediaQuery.paddingOf(context).bottom,
                               ),
@@ -2260,11 +2380,14 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                     AndroidFastDragScrollbar(
                       controller: _scrollController,
                       topPadding: stickyHeaderHeight,
-                      bottomPadding: MediaQuery.paddingOf(context).bottom,
+                      bottomPadding: MediaQuery.paddingOf(context).bottom +
+                          ((_isSelectionMode && !isDesktop) ? 74.0 : 0.0),
                     ),
                     DirectionalJumpButton(
                       controller: _scrollController,
-                      bottomOffset: MediaQuery.paddingOf(context).bottom + 18,
+                      bottomOffset: MediaQuery.paddingOf(context).bottom +
+                          18 +
+                          ((_isSelectionMode && !isDesktop) ? 74.0 : 0.0),
                       rightOffset: isAndroid ? 26 : 18,
                     ),
                   ],
@@ -2348,9 +2471,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                   if (_isMoving)
                     _buildMovingProgressFloatingCard(sc, isDark, isDesktop),
 
-                  if (isAndroid &&
-                      MediaQuery.paddingOf(context).bottom > 0 &&
-                      !(_isSelectionMode && !isDesktop))
+                  if (isAndroid && MediaQuery.paddingOf(context).bottom > 0)
                     Positioned(
                       bottom: 0,
                       left: 0,
@@ -2378,49 +2499,11 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                         ),
                       ),
                     ),
+
+                  if (_isSelectionMode && !isDesktop)
+                    _buildSelectionFloatingDock(sc, isDark),
                 ],
               ),
-              bottomNavigationBar: (_isSelectionMode && !isDesktop)
-                  ? AppBlur(
-                      borderRadius: BorderRadius.zero,
-                      sigmaX: 20,
-                      sigmaY: 20,
-                      solidColor:
-                          isDark ? const Color(0xFF0A0A0B) : Colors.white,
-                      blurOpacity: 0.85,
-                      padding: EdgeInsets.fromLTRB(
-                          16, 12, 16, 12 + MediaQuery.paddingOf(context).bottom),
-                      decoration: BoxDecoration(
-                        border: Border(top: BorderSide(color: sc.border)),
-                      ),
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFE11D48),
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor:
-                              const Color(0xFFE11D48).withValues(alpha: 0.5),
-                          disabledForegroundColor: Colors.white70,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                        ),
-                        onPressed: _selectedImagePaths.isNotEmpty && !_isMoving
-                            ? _moveSelectedImages
-                            : null,
-                        icon: const Icon(SnapSymbols.drive_file_move_outlined,
-                            size: 20),
-                        label: Text(
-                          'Move (${_selectedImagePaths.length}) to Folder',
-                          style: const TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    )
-                  : null,
             ),
           ),
         ),
@@ -2911,20 +2994,8 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           const SizedBox(width: 8),
         ];
       } else {
-        // Mobile in selection mode: standalone Delete button + blurred More menu
+        // Mobile in selection mode: blurred More menu (Delete is in the floating dock)
         return [
-          IconButton(
-            icon: Icon(
-              SnapSymbols.delete_outline,
-              size: 22,
-              color: _selectedImagePaths.isNotEmpty
-                  ? const Color(0xFFEF4444)
-                  : const Color(0xFFEF4444).withValues(alpha: 0.4),
-            ),
-            tooltip: 'Delete',
-            onPressed:
-                _selectedImagePaths.isNotEmpty ? _deleteSelectedImages : null,
-          ),
           IconButton(
             icon: const Icon(SnapSymbols.more_vert, size: 22),
             tooltip: 'Selection options',

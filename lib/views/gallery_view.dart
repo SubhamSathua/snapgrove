@@ -416,26 +416,6 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                             ),
                           ),
                           _buildContextMenuItem(
-                            icon: SnapSymbols.delete_outline_rounded,
-                            label: 'Delete',
-                            isDark: isDark,
-                            isEnabled: hasSelection,
-                            textColor: hasSelection ? const Color(0xFFEF4444) : null,
-                            iconColor: hasSelection ? const Color(0xFFEF4444) : null,
-                            onTap: () {
-                              Navigator.of(ctx).pop();
-                              _showDeleteConfirmationDialog();
-                            },
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            child: Divider(
-                              height: 1,
-                              thickness: 1,
-                              color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
-                            ),
-                          ),
-                          _buildContextMenuItem(
                             icon: SnapSymbols.folder_open,
                             label: 'Manage Folders',
                             isDark: isDark,
@@ -1399,7 +1379,12 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                       _hadImagesInSession = true;
                       _playedAllCaughtUpSound = false;
                     }
-                    final bottomTagsBarHeight = isAndroidTagsAtBottom ? 56.0 : 0.0;
+                    final double bottomOverlayHeight = isAndroidTagsAtBottom
+                        ? (_viewModel.selectedCount > 0 ? 116.0 : 68.0)
+                        : (!isAndroidTagsAtBottom && _isSelectionMode && useTopPane)
+                            ? 68.0
+                            : 0.0;
+                    final showMinimalPill = !isAndroidTagsAtBottom && _isSelectionMode && useTopPane;
                     final queueFolderName = _resolveQueueFolderName();
                     final canMoveToQueue = _isQueueActionEnabled(queueFolderName);
                     final queueTooltip = _getQueueActionTooltip(queueFolderName);
@@ -1445,55 +1430,295 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                 sc: sc,
                                 useTopPane: useTopPane,
                                 showTopTagsBar: !isAndroidTagsAtBottom,
-                                extraBottomPadding: bottomTagsBarHeight,
+                                showQueueButtonInHeader: !isAndroidTagsAtBottom,
+                                extraBottomPadding: bottomOverlayHeight,
                               ),
                         if (_isMovingFiles)
-                          _buildMovingProgressFloatingCard(sc, isDark),
+                          _buildMovingProgressFloatingCard(
+                            sc,
+                            isDark,
+                            bottomOverlayHeight: bottomOverlayHeight,
+                          ),
                         AndroidFastDragScrollbar(
                           controller: _scrollController,
                           topPadding: MediaQuery.paddingOf(context).top + 56,
-                          bottomPadding: MediaQuery.paddingOf(context).bottom + bottomTagsBarHeight,
+                          bottomPadding: MediaQuery.paddingOf(context).bottom + bottomOverlayHeight,
                         ),
                         DirectionalJumpButton(
                           controller: _scrollController,
-                          bottomOffset: MediaQuery.paddingOf(context).bottom + 18 + bottomTagsBarHeight,
+                          bottomOffset: MediaQuery.paddingOf(context).bottom + 18 + bottomOverlayHeight,
                           rightOffset: isAndroid ? 26 : (useSidePane ? 298 : 18),
                         ),
                         if (isAndroidTagsAtBottom)
                           Positioned(
-                            bottom: 0,
-                            left: 0,
-                            right: 0,
+                            left: 12,
+                            right: 12,
+                            bottom: 12 + MediaQuery.paddingOf(context).bottom,
                             child: AppBlur(
-                              borderRadius: BorderRadius.zero,
-                              sigmaX: 20,
-                              sigmaY: 20,
-                              solidColor: Theme.of(context).scaffoldBackgroundColor,
-                              blurOpacity: isDark ? 0.85 : 0.92,
+                              solidColor: isDark ? const Color(0xFF0F0F12) : Colors.white,
+                              blurOpacity: 0.94,
+                              sigmaX: 16,
+                              sigmaY: 16,
+                              borderRadius: BorderRadius.circular(24),
+                              padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                border: Border(
-                                  top: BorderSide(
-                                    color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
-                                    width: 0.9,
-                                  ),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: isDark ? const Color(0xFF26262C) : sc.border,
                                 ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
+                                    blurRadius: 20,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
                               ),
-                              child: SafeArea(
-                                top: false,
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                                  child: SizedBox(
-                                    height: 36,
-                                    child: _HorizontalChipsBar(
-                                      subfolders: _viewModel.subfolders,
-                                      isTagsLoading: _viewModel.isTagsLoading,
-                                      onMoveToFolder: _moveSelectedToFolder,
-                                      onRenameFolder: (folder, pos) => _showTagSubfoldersMenu(context, folder, pos),
-                                      isFolderEnabled: _isFolderActionEnabled,
-                                      getFolderTooltip: _getFolderActionTooltip,
-                                      hasSubfolders: (folder) => _viewModel.folderTree?.findByRelPath(folder)?.hasChildren ?? false,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(
+                                    height: 34,
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: _HorizontalChipsBar(
+                                            subfolders: _viewModel.subfolders,
+                                            isTagsLoading: _viewModel.isTagsLoading,
+                                            onMoveToFolder: _moveSelectedToFolder,
+                                            onRenameFolder: (folder, pos) => _showTagSubfoldersMenu(context, folder, pos),
+                                            isFolderEnabled: _isFolderActionEnabled,
+                                            getFolderTooltip: _getFolderActionTooltip,
+                                            hasSubfolders: (folder) => _viewModel.folderTree?.findByRelPath(folder)?.hasChildren ?? false,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Tooltip(
+                                          message: 'Create folder',
+                                          child: Material(
+                                            color: const Color(0xFFf89838),
+                                            borderRadius: BorderRadius.circular(8),
+                                            clipBehavior: Clip.antiAlias,
+                                            child: InkWell(
+                                              onTap: _showCreateFolderDialog,
+                                              splashColor: Colors.black.withValues(alpha: 0.25),
+                                              highlightColor: Colors.black.withValues(alpha: 0.12),
+                                              child: const SizedBox(
+                                                width: 34,
+                                                height: 34,
+                                                child: Icon(
+                                                  SnapSymbols.create_new_folder_outlined,
+                                                  size: 18,
+                                                  color: Colors.black,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
+                                  if (_viewModel.selectedCount > 0)
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 8),
+                                      padding: const EdgeInsets.only(top: 8),
+                                      decoration: BoxDecoration(
+                                        border: Border(
+                                          top: BorderSide(
+                                            color: isDark ? const Color(0xFF1E1E24) : sc.hairline,
+                                            width: 1,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          _CircularDeleteButton(
+                                            size: 40,
+                                            backgroundColor: isDark ? const Color(0xFF1E1E26) : const Color(0xFFEAEAEF),
+                                            borderColor: isDark ? const Color(0xFF2C2C36) : sc.border,
+                                            iconColor: isDark ? const Color(0xFFA1A1AA) : sc.muted,
+                                            onTap: _showDeleteConfirmationDialog,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Container(
+                                              padding: const EdgeInsets.all(3),
+                                              decoration: BoxDecoration(
+                                                color: isDark ? const Color(0xFF1E1E26) : const Color(0xFFEAEAEF),
+                                                border: Border.all(
+                                                  color: isDark ? const Color(0xFF2C2C36) : sc.border,
+                                                ),
+                                                borderRadius: BorderRadius.circular(999),
+                                              ),
+                                              child: Row(
+                                                children: [
+                                                  Expanded(
+                                                    flex: 10,
+                                                    child: Tooltip(
+                                                      message: queueTooltip ?? 'Move to Queue',
+                                                      child: Material(
+                                                        color: Colors.transparent,
+                                                        borderRadius: BorderRadius.circular(999),
+                                                        clipBehavior: Clip.antiAlias,
+                                                        child: InkWell(
+                                                          onTap: canMoveToQueue
+                                                              ? () => _moveSelectedToFolder(queueFolderName)
+                                                              : null,
+                                                          child: SizedBox(
+                                                            height: 36,
+                                                            child: Row(
+                                                              mainAxisAlignment: MainAxisAlignment.center,
+                                                              children: [
+                                                                Icon(
+                                                                  SnapSymbols.snooze,
+                                                                  size: 14,
+                                                                  color: canMoveToQueue
+                                                                      ? sc.accent
+                                                                      : sc.muted.withValues(alpha: 0.4),
+                                                                ),
+                                                                const SizedBox(width: 6),
+                                                                Text(
+                                                                  'Queue',
+                                                                  style: TextStyle(
+                                                                    fontFamily: 'JetBrains Mono',
+                                                                    fontSize: 11.5,
+                                                                    fontWeight: FontWeight.w600,
+                                                                    color: canMoveToQueue
+                                                                        ? sc.accent
+                                                                        : sc.muted.withValues(alpha: 0.4),
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Expanded(
+                                                    flex: 14,
+                                                    child: Material(
+                                                      color: sc.accent,
+                                                      borderRadius: BorderRadius.circular(999),
+                                                      clipBehavior: Clip.antiAlias,
+                                                      child: InkWell(
+                                                        onTap: _showMoveToTreePicker,
+                                                        child: SizedBox(
+                                                          height: 36,
+                                                          child: Row(
+                                                            mainAxisAlignment: MainAxisAlignment.center,
+                                                            children: [
+                                                              const Icon(
+                                                                SnapSymbols.drive_file_move_outline,
+                                                                size: 14,
+                                                                color: Colors.white,
+                                                              ),
+                                                              const SizedBox(width: 6),
+                                                              Text(
+                                                                'Move (${_viewModel.selectedCount})',
+                                                                style: const TextStyle(
+                                                                  fontFamily: 'JetBrains Mono',
+                                                                  fontSize: 11.5,
+                                                                  fontWeight: FontWeight.w600,
+                                                                  color: Colors.white,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          )
+                        else if (showMinimalPill)
+                          Positioned(
+                            left: 16,
+                            right: 16,
+                            bottom: 16 + MediaQuery.paddingOf(context).bottom,
+                            child: Center(
+                              child: AppBlur(
+                                solidColor: isDark ? const Color(0xFF0F0F12) : Colors.white,
+                                blurOpacity: 0.94,
+                                sigmaX: 16,
+                                sigmaY: 16,
+                                borderRadius: BorderRadius.circular(999),
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: isDark ? const Color(0xFF26262C) : sc.border,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
+                                      blurRadius: 20,
+                                      offset: const Offset(0, 8),
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _CircularDeleteButton(
+                                      size: 36,
+                                      backgroundColor: Colors.transparent,
+                                      iconColor: _viewModel.selectedCount > 0
+                                          ? (isDark ? const Color(0xFFA1A1AA) : sc.muted)
+                                          : sc.muted.withValues(alpha: 0.35),
+                                      onTap: _viewModel.selectedCount > 0
+                                          ? _showDeleteConfirmationDialog
+                                          : null,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Material(
+                                      color: _viewModel.selectedCount > 0
+                                          ? sc.accent
+                                          : sc.accent.withValues(alpha: 0.4),
+                                      borderRadius: BorderRadius.circular(999),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: InkWell(
+                                        onTap: _viewModel.selectedCount > 0
+                                            ? _showMoveToTreePicker
+                                            : null,
+                                        child: SizedBox(
+                                          height: 36,
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(
+                                                  SnapSymbols.drive_file_move_outline,
+                                                  size: 15,
+                                                  color: Colors.white,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  'Move ${_viewModel.selectedCount}',
+                                                  style: const TextStyle(
+                                                    fontFamily: 'JetBrains Mono',
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -1544,6 +1769,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     required SnapgroveColors sc,
     required bool useTopPane,
     bool showTopTagsBar = true,
+    bool showQueueButtonInHeader = true,
     double extraBottomPadding = 0,
   }) {
     final screenWidth = MediaQuery.sizeOf(context).width;
@@ -1576,7 +1802,6 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
               onExit: () => _confirmExitSelectionMode(context),
               onSelectAll: _selectAll,
               onDeselectAll: _unselectAll,
-              onDelete: _viewModel.selectedCount > 0 ? _showDeleteConfirmationDialog : null,
               onMore: () => _showSelectionMoreMenu(context),
               onCreateFolder: _showCreateFolderDialog,
               onMoveToFolder: _moveSelectedToFolder,
@@ -1585,6 +1810,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
               getFolderTooltip: _getFolderActionTooltip,
               hasSubfolders: (folder) => _viewModel.folderTree?.findByRelPath(folder)?.hasChildren ?? false,
               showTagsBar: showTopTagsBar,
+              showQueueButton: showQueueButtonInHeader,
               backgroundColor: Theme.of(context).scaffoldBackgroundColor,
               borderColor: sc.border,
               textColor: isDark ? Colors.white : Colors.black,
@@ -2269,10 +2495,14 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     return moved;
   }
 
-  Widget _buildMovingProgressFloatingCard(SnapgroveColors sc, bool isDark) {
+  Widget _buildMovingProgressFloatingCard(
+    SnapgroveColors sc,
+    bool isDark, {
+    double bottomOverlayHeight = 0,
+  }) {
     final bottomInset = MediaQuery.of(context).padding.bottom;
     return Positioned(
-      bottom: 24 + bottomInset,
+      bottom: 16 + bottomInset + bottomOverlayHeight,
       left: 16,
       right: 16,
       child: Center(
@@ -3008,7 +3238,6 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
   final VoidCallback onExit;
   final VoidCallback onSelectAll;
   final VoidCallback onDeselectAll;
-  final VoidCallback? onDelete;
   final VoidCallback onMore;
   final VoidCallback onCreateFolder;
   final Future<bool> Function(String, {Offset? anchorPosition}) onMoveToFolder;
@@ -3017,6 +3246,7 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
   final String? Function(String folder) getFolderTooltip;
   final bool Function(String folder)? hasSubfolders;
   final bool showTagsBar;
+  final bool showQueueButton;
   final Color backgroundColor;
   final Color borderColor;
   final Color textColor;
@@ -3035,7 +3265,6 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
     required this.onExit,
     required this.onSelectAll,
     required this.onDeselectAll,
-    required this.onDelete,
     required this.onMore,
     required this.onCreateFolder,
     required this.onMoveToFolder,
@@ -3044,6 +3273,7 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
     required this.getFolderTooltip,
     this.hasSubfolders,
     this.showTagsBar = true,
+    this.showQueueButton = true,
     required this.backgroundColor,
     required this.borderColor,
     required this.textColor,
@@ -3115,52 +3345,54 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Tooltip(
-                      message: queueTooltip ?? 'Move to Queue',
-                      child: Material(
-                        color: canMoveToQueue
-                            ? kQueueFolderColor
-                            : mutedColor.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(8),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: canMoveToQueue
-                              ? () => onMoveToFolder(queueFolderName)
-                              : null,
-                          child: SizedBox(
-                            height: 34,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    SnapSymbols.snooze,
-                                    size: 16,
-                                    color: canMoveToQueue
-                                        ? Colors.white
-                                        : mutedColor.withValues(alpha: 0.4),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'Queue',
-                                    style: TextStyle(
-                                      fontFamily: 'JetBrains Mono',
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
+                    if (showQueueButton) ...[
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: queueTooltip ?? 'Move to Queue',
+                        child: Material(
+                          color: canMoveToQueue
+                              ? kQueueFolderColor
+                              : mutedColor.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(8),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: canMoveToQueue
+                                ? () => onMoveToFolder(queueFolderName)
+                                : null,
+                            child: SizedBox(
+                              height: 34,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      SnapSymbols.snooze,
+                                      size: 16,
                                       color: canMoveToQueue
-                                          ? Colors.white
+                                          ? const Color(0xFF0A0A0B)
                                           : mutedColor.withValues(alpha: 0.4),
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      'Queue',
+                                      style: TextStyle(
+                                        fontFamily: 'JetBrains Mono',
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: canMoveToQueue
+                                            ? const Color(0xFF0A0A0B)
+                                            : mutedColor.withValues(alpha: 0.4),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                     const SizedBox(width: 6),
                     Tooltip(
                       message: 'Create folder',
@@ -3185,17 +3417,6 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
                       ),
                     ),
                     const SizedBox(width: 4),
-                    IconButton(
-                      tooltip: 'Delete selected',
-                      icon: Icon(
-                        SnapSymbols.delete_outline_rounded,
-                        size: 20,
-                        color: selectedCount > 0
-                            ? const Color(0xFFEF4444)
-                            : mutedColor.withValues(alpha: 0.4),
-                      ),
-                      onPressed: selectedCount > 0 ? onDelete : null,
-                    ),
                     IconButton(
                       tooltip: 'More options',
                       icon: Icon(
@@ -3239,8 +3460,70 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
         oldDelegate.queueTooltip != queueTooltip ||
         oldDelegate.topPadding != topPadding ||
         oldDelegate.showTagsBar != showTagsBar ||
+        oldDelegate.showQueueButton != showQueueButton ||
         oldDelegate.backgroundColor != backgroundColor ||
         oldDelegate.subfolders != subfolders;
+  }
+}
+
+class _CircularDeleteButton extends StatefulWidget {
+  final double size;
+  final Color backgroundColor;
+  final Color? borderColor;
+  final Color iconColor;
+  final VoidCallback? onTap;
+
+  const _CircularDeleteButton({
+    required this.size,
+    required this.backgroundColor,
+    this.borderColor,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  @override
+  State<_CircularDeleteButton> createState() => _CircularDeleteButtonState();
+}
+
+class _CircularDeleteButtonState extends State<_CircularDeleteButton> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final isEnabled = widget.onTap != null;
+    final effectiveIconColor =
+        isEnabled && _isHovered ? const Color(0xFFEF4444) : widget.iconColor;
+
+    return Tooltip(
+      message: 'Delete selected',
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _isHovered = true),
+        onExit: (_) => setState(() => _isHovered = false),
+        child: Material(
+          color: widget.backgroundColor,
+          shape: CircleBorder(
+            side: widget.borderColor != null
+                ? BorderSide(color: widget.borderColor!)
+                : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            hoverColor: const Color(0xFFEF4444).withValues(alpha: 0.12),
+            onTap: widget.onTap,
+            child: SizedBox(
+              width: widget.size,
+              height: widget.size,
+              child: Icon(
+                SnapSymbols.delete_outline,
+                size: 16,
+                color: effectiveIconColor,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
