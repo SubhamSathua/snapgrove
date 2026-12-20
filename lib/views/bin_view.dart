@@ -338,12 +338,15 @@ class _BinViewState extends State<BinView> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
+                              overlayColor: WidgetStatePropertyAll(
+                                sc.deleteRed.withValues(alpha: 0.08),
+                              ),
                               foregroundColor: WidgetStateProperty.resolveWith(
                                 (states) {
-                                  if (states.contains(WidgetState.hovered)) {
-                                    return const Color(0xFFEF4444);
+                                  if (states.contains(WidgetState.disabled)) {
+                                    return sc.deleteRed.withValues(alpha: 0.45);
                                   }
-                                  return const Color(0xFF8E8E93);
+                                  return sc.deleteRed;
                                 },
                               ),
                             ),
@@ -640,14 +643,13 @@ class _BinViewState extends State<BinView> {
                     ),
                   ),
                   overlayColor: WidgetStatePropertyAll(
-                    (isDark ? Colors.white : Colors.black)
-                        .withValues(alpha: 0.05),
+                    sc.deleteRed.withValues(alpha: 0.08),
                   ),
                   foregroundColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.hovered)) {
-                      return const Color(0xFFEF4444);
+                    if (states.contains(WidgetState.disabled)) {
+                      return sc.deleteRed.withValues(alpha: 0.45);
                     }
-                    return isDark ? const Color(0xFFA1A1AA) : sc.muted;
+                    return sc.deleteRed;
                   }),
                 ),
                 icon: const Icon(SnapSymbols.delete_outline, size: 15),

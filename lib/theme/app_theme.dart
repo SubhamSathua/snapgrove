@@ -23,6 +23,7 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
     required this.overlay,
     required this.accent,
     required this.accentDark,
+    required this.deleteRed,
     required this.primaryBtnBg,
     required this.primaryBtnText,
     required this.menuHover,
@@ -42,6 +43,7 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
   final Color overlay;
   final Color accent;
   final Color accentDark;
+  final Color deleteRed;
   final Color primaryBtnBg;
   final Color primaryBtnText;
   final Color menuHover;
@@ -61,6 +63,7 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
     overlay: Color(0x33000000),
     accent: Color(0xFFd6005b),
     accentDark: Color(0xFFb0004b),
+    deleteRed: Color(0xFFE11D48),
     primaryBtnBg: Color(0xFF000000),
     primaryBtnText: Color(0xFFffffff),
     menuHover: Color(0x0a000000),
@@ -81,6 +84,7 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
     overlay: Color(0x73000000),
     accent: Color(0xFFff2a7b),
     accentDark: Color(0xFFe01966),
+    deleteRed: Color(0xFFF43F5E),
     primaryBtnBg: Color(0xFFffffff),
     primaryBtnText: Color(0xFF000000),
     menuHover: Color(0x0fffffff),
@@ -102,6 +106,7 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
     Color? overlay,
     Color? accent,
     Color? accentDark,
+    Color? deleteRed,
     Color? primaryBtnBg,
     Color? primaryBtnText,
     Color? menuHover,
@@ -121,6 +126,7 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
       overlay: overlay ?? this.overlay,
       accent: accent ?? this.accent,
       accentDark: accentDark ?? this.accentDark,
+      deleteRed: deleteRed ?? this.deleteRed,
       primaryBtnBg: primaryBtnBg ?? this.primaryBtnBg,
       primaryBtnText: primaryBtnText ?? this.primaryBtnText,
       menuHover: menuHover ?? this.menuHover,
@@ -145,6 +151,7 @@ class SnapgroveColors extends ThemeExtension<SnapgroveColors> {
       overlay: Color.lerp(overlay, other.overlay, t)!,
       accent: Color.lerp(accent, other.accent, t)!,
       accentDark: Color.lerp(accentDark, other.accentDark, t)!,
+      deleteRed: Color.lerp(deleteRed, other.deleteRed, t)!,
       primaryBtnBg: Color.lerp(primaryBtnBg, other.primaryBtnBg, t)!,
       primaryBtnText: Color.lerp(primaryBtnText, other.primaryBtnText, t)!,
       menuHover: Color.lerp(menuHover, other.menuHover, t)!,

@@ -13,7 +13,6 @@ import '../../theme/snap_symbols.dart';
 /// For Manage Folders: returns `'cancel'`, `'delete_images'`, `'delete_folder'`, or `null`.
 class DeleteConfirmationSheet {
   static const Color _roseAccent = Color(0xFFFF1E6E);
-  static const Color _dangerRed = Color(0xFFEF4444);
 
   static Future<String?> show(
     BuildContext context, {
@@ -209,7 +208,10 @@ class _DeleteConfirmationContentState
                   style: TextStyle(
                     fontFamily: 'JetBrains Mono',
                     fontSize: 11,
-                    color: isDark ? const Color(0xFF71717A) : sc.muted,
+                    color: widget.primaryDestructive ||
+                            widget.eyebrow!.toUpperCase() == 'PERMANENT ACTION'
+                        ? sc.deleteRed
+                        : (isDark ? const Color(0xFF71717A) : sc.muted),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -361,13 +363,13 @@ class _DeleteConfirmationContentState
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: widget.primaryDestructive
-                            ? DeleteConfirmationSheet._dangerRed
+                            ? sc.deleteRed
                             : DeleteConfirmationSheet._roseAccent,
                         foregroundColor: widget.primaryDestructive
                             ? Colors.white
                             : Colors.black,
                         disabledBackgroundColor: (widget.primaryDestructive
-                                ? DeleteConfirmationSheet._dangerRed
+                                ? sc.deleteRed
                                 : DeleteConfirmationSheet._roseAccent)
                             .withValues(alpha: 0.25),
                         disabledForegroundColor: (widget.primaryDestructive
@@ -409,18 +411,18 @@ class _DeleteConfirmationContentState
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         backgroundColor: _isArmed
-                            ? (isDark
-                                ? const Color(0xFF140808)
-                                : const Color(0xFFFEF2F2))
+                            ? sc.deleteRed.withValues(
+                                alpha: isDark ? 0.10 : 0.08,
+                              )
                             : Colors.transparent,
                         foregroundColor: _isArmed
-                            ? DeleteConfirmationSheet._dangerRed
+                            ? sc.deleteRed
                             : (isDark
                                 ? const Color(0xFF71717A)
                                 : sc.muted),
                         side: BorderSide(
                           color: _isArmed
-                              ? DeleteConfirmationSheet._dangerRed
+                              ? sc.deleteRed
                               : Colors.transparent,
                         ),
                         shape: RoundedRectangleBorder(

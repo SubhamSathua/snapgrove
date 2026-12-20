@@ -2001,25 +2001,27 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                   Tooltip(
                     message: 'Delete',
                     child: Material(
-                      color: const Color(0xFFE11D48).withValues(alpha: 0.22),
+                      color: sc.deleteRed.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(999),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
+                        hoverColor: sc.deleteRed.withValues(alpha: 0.12),
+                        splashColor: sc.deleteRed.withValues(alpha: 0.2),
                         onTap: _confirmDelete,
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(SnapSymbols.delete_outline, size: 18, color: Color(0xFFFF6B8B)),
-                              SizedBox(width: 6),
+                              Icon(SnapSymbols.delete_outline, size: 18, color: sc.deleteRed),
+                              const SizedBox(width: 6),
                               Text(
                                 'Del',
                                 style: TextStyle(
                                   fontFamily: 'JetBrains Mono',
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFFFF6B8B),
+                                  color: sc.deleteRed,
                                 ),
                               ),
                             ],
@@ -3107,9 +3109,11 @@ class _BottomBarActionState extends State<_BottomBarAction> {
     final bool isEnabled = widget.onTap != null;
     final Color iconColor = widget.iconColorOverride ??
         (!isEnabled
-            ? sc.dim.withValues(alpha: 0.45)
+            ? (widget.isDestructive
+                ? sc.deleteRed.withValues(alpha: 0.35)
+                : sc.dim.withValues(alpha: 0.45))
             : (widget.isDestructive
-                ? const Color(0xFFEF4444)
+                ? sc.deleteRed
                 : (_isHovered ? const Color(0xFFf89838) : (isDark ? Colors.white : Colors.black))));
 
     return MouseRegion(
@@ -3121,13 +3125,17 @@ class _BottomBarActionState extends State<_BottomBarAction> {
         if (isEnabled) setState(() => _isHovered = false);
       },
       child: Material(
-        color: (_isHovered && isEnabled) ? Colors.white.withValues(alpha: 0.08) : Colors.transparent,
+        color: (_isHovered && isEnabled)
+            ? (widget.isDestructive
+                ? sc.deleteRed.withValues(alpha: 0.12)
+                : Colors.white.withValues(alpha: 0.08))
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: widget.onTap,
           splashColor: widget.isDestructive
-              ? const Color(0xFFEF4444).withValues(alpha: 0.3)
+              ? sc.deleteRed.withValues(alpha: 0.3)
               : const Color(0xFFf89838).withValues(alpha: 0.25),
           highlightColor: Colors.white.withValues(alpha: 0.08),
           child: Tooltip(

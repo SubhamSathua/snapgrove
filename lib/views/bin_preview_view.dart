@@ -785,6 +785,8 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                             ? null
                             : _confirmDeleteCurrentImage,
                         borderRadius: BorderRadius.circular(12),
+                        hoverColor: sc.deleteRed.withValues(alpha: 0.08),
+                        splashColor: sc.deleteRed.withValues(alpha: 0.12),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
@@ -793,10 +795,12 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 SnapSymbols.delete_outline,
                                 size: 16,
-                                color: Color(0xFFA1A1AA),
+                                color: _isActionInProgress
+                                    ? sc.deleteRed.withValues(alpha: 0.45)
+                                    : sc.deleteRed,
                               ),
                               const SizedBox(width: 6),
                               Text(
@@ -804,7 +808,9 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                                 style: AppTypography.mono(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w500,
-                                  color: const Color(0xFFA1A1AA),
+                                  color: _isActionInProgress
+                                      ? sc.deleteRed.withValues(alpha: 0.45)
+                                      : sc.deleteRed,
                                 ),
                               ),
                             ],

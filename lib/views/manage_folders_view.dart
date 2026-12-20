@@ -777,8 +777,12 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                           ),
                         InkWell(
                           onTap: () => Navigator.of(ctx).pop(item.value),
-                          hoverColor: sc.menuHover,
-                          splashColor: sc.rippleColor,
+                          hoverColor: item.isDanger
+                              ? sc.deleteRed.withValues(alpha: 0.1)
+                              : sc.menuHover,
+                          splashColor: item.isDanger
+                              ? sc.deleteRed.withValues(alpha: 0.16)
+                              : sc.rippleColor,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                             child: Row(
@@ -787,7 +791,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                                   item.icon,
                                   size: 17,
                                   color: item.isDanger
-                                      ? const Color(0xFFEF4444)
+                                      ? sc.deleteRed
                                       : (isDark ? Colors.white70 : Colors.black87),
                                 ),
                                 const SizedBox(width: 10),
@@ -799,7 +803,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w500,
                                       color: item.isDanger
-                                          ? const Color(0xFFEF4444)
+                                          ? sc.deleteRed
                                           : (isDark ? Colors.white : Colors.black87),
                                     ),
                                   ),
@@ -1049,7 +1053,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                           icon: SnapSymbols.delete_outline_rounded,
                           tooltip: 'Delete Folder',
                           label: 'Delete',
-                          color: const Color(0xFFFB7185),
+                          color: sc.deleteRed,
                           onTap: () {
                             Navigator.of(ctx).pop();
                             _showDeleteFolderDialog(node);
@@ -1961,15 +1965,12 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                   backgroundColor: WidgetStateProperty.all(Colors.transparent),
                   foregroundColor: WidgetStateProperty.resolveWith((states) {
                     if (states.contains(WidgetState.disabled)) {
-                      return sc.muted.withValues(alpha: 0.4);
+                      return sc.deleteRed.withValues(alpha: 0.35);
                     }
-                    if (states.contains(WidgetState.hovered)) {
-                      return const Color(0xFFEF4444);
-                    }
-                    return sc.muted;
+                    return sc.deleteRed;
                   }),
                   overlayColor: WidgetStateProperty.all(
-                    const Color(0xFFEF4444).withValues(alpha: 0.08),
+                    sc.deleteRed.withValues(alpha: 0.1),
                   ),
                   padding: WidgetStateProperty.all(
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -2965,12 +2966,12 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           const SizedBox(width: 8),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFFEF4444),
-              disabledForegroundColor:
-                  const Color(0xFFEF4444).withValues(alpha: 0.4),
+              foregroundColor: sc.deleteRed,
+              disabledForegroundColor: sc.deleteRed.withValues(alpha: 0.35),
+              overlayColor: sc.deleteRed.withValues(alpha: 0.1),
               side: BorderSide(
-                color: const Color(0xFFEF4444).withValues(
-                  alpha: _selectedImagePaths.isNotEmpty ? 0.5 : 0.2,
+                color: sc.deleteRed.withValues(
+                  alpha: _selectedImagePaths.isNotEmpty ? 0.45 : 0.2,
                 ),
               ),
               shape: RoundedRectangleBorder(

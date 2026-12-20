@@ -1532,7 +1532,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                                 size: 40,
                                                 backgroundColor: isDark ? const Color(0xFF1E1E26) : const Color(0xFFEAEAEF),
                                                 borderColor: isDark ? const Color(0xFF2C2C36) : sc.border,
-                                                iconColor: isDark ? const Color(0xFFA1A1AA) : sc.muted,
+                                                iconColor: sc.deleteRed,
                                                 onTap: _showDeleteConfirmationDialog,
                                               ),
                                               const SizedBox(width: 8),
@@ -1671,8 +1671,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                       size: 36,
                                       backgroundColor: Colors.transparent,
                                       iconColor: _viewModel.selectedCount > 0
-                                          ? (isDark ? const Color(0xFFA1A1AA) : sc.muted)
-                                          : sc.muted.withValues(alpha: 0.35),
+                                          ? sc.deleteRed
+                                          : sc.deleteRed.withValues(alpha: 0.35),
                                       onTap: _viewModel.selectedCount > 0
                                           ? _showDeleteConfirmationDialog
                                           : null,
@@ -1879,12 +1879,13 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                       ] else ...[
                         IconButton(
                           tooltip: 'Delete selected',
+                          hoverColor: sc.deleteRed.withValues(alpha: 0.12),
                           icon: Icon(
                             SnapSymbols.delete_outline_rounded,
                             size: 22,
                             color: _viewModel.selectedCount > 0
-                                ? const Color(0xFFEF4444)
-                                : sc.muted.withValues(alpha: 0.4),
+                                ? sc.deleteRed
+                                : sc.deleteRed.withValues(alpha: 0.35),
                           ),
                           onPressed: _viewModel.selectedCount > 0 ? _showDeleteConfirmationDialog : null,
                         ),
@@ -3463,9 +3464,10 @@ class _CircularDeleteButtonState extends State<_CircularDeleteButton> {
 
   @override
   Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
     final isEnabled = widget.onTap != null;
     final effectiveIconColor =
-        isEnabled && _isHovered ? const Color(0xFFEF4444) : widget.iconColor;
+        isEnabled && _isHovered ? sc.deleteRed : widget.iconColor;
 
     return Tooltip(
       message: 'Delete selected',
@@ -3482,7 +3484,8 @@ class _CircularDeleteButtonState extends State<_CircularDeleteButton> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             customBorder: const CircleBorder(),
-            hoverColor: const Color(0xFFEF4444).withValues(alpha: 0.12),
+            hoverColor: sc.deleteRed.withValues(alpha: 0.12),
+            splashColor: sc.deleteRed.withValues(alpha: 0.18),
             onTap: widget.onTap,
             child: SizedBox(
               width: widget.size,
@@ -4108,12 +4111,18 @@ class _SelectionActionButtonState extends State<_SelectionActionButton> {
 
     final Color contentColor = enabled
         ? (widget.isDestructive
-            ? const Color(0xFFEF4444)
+            ? sc.deleteRed
             : (isDark ? Colors.white : Colors.black))
-        : sc.muted.withValues(alpha: 0.4);
+        : (widget.isDestructive
+            ? sc.deleteRed.withValues(alpha: 0.35)
+            : sc.muted.withValues(alpha: 0.4));
 
     final Color bgColor = enabled
-        ? (_isHovered ? sc.menuHover : sc.surfaceMuted)
+        ? (_isHovered
+            ? (widget.isDestructive
+                ? sc.deleteRed.withValues(alpha: 0.12)
+                : sc.menuHover)
+            : sc.surfaceMuted)
         : sc.surfaceMuted.withValues(alpha: 0.4);
 
     return MouseRegion(
@@ -4125,7 +4134,9 @@ class _SelectionActionButtonState extends State<_SelectionActionButton> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
+            color: widget.isDestructive && enabled
+                ? sc.deleteRed.withValues(alpha: _isHovered ? 0.45 : 0.25)
+                : (isDark ? const Color(0x22FFFFFF) : const Color(0x18000000)),
           ),
         ),
         child: Material(
