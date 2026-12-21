@@ -1240,11 +1240,14 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
               child: Material(
                 color: Colors.transparent,
                 child: SelectionArea(
-                  child: Container(
+                  child: AppBlur(
                     width: MediaQuery.of(ctx).size.width * 0.92 > 480 ? 480 : MediaQuery.of(ctx).size.width * 0.92,
                     padding: const EdgeInsets.all(22),
+                    borderRadius: BorderRadius.circular(16),
+                    sigmaX: 20,
+                    sigmaY: 20,
                     decoration: BoxDecoration(
-                      color: sc.surfaceElevated,
+                      color: AppBlur.getBackgroundColor(sc.surfaceElevated.withValues(alpha: 0.88)),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: sc.border),
                       boxShadow: [
@@ -1433,7 +1436,9 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     final safeTop = MediaQuery.paddingOf(context).top;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
 
-    final double restTop = (_isFullScreen || isPcLayout) ? 0.0 : (safeTop + 98.0);
+    final double restTop = (_isFullScreen || isPcLayout)
+        ? 0.0
+        : (widget.isSelectionPreview ? (safeTop + 56.0) : (safeTop + 98.0));
     final double restBottom = _isFullScreen
         ? 0.0
         : (isWide ? (safeBottom + 16.0) : (64.0 + safeBottom));
@@ -1737,6 +1742,12 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
 
                               // Selection Preview Checkbox OR Mobile Header Actions
                               if (widget.isSelectionPreview) ...[
+                                _PreviewActionButton(
+                                  icon: SnapSymbols.info_outline,
+                                  tooltip: _isDesktopOrWeb ? 'Info (I)' : 'Info',
+                                  onTap: _showInfoDialog,
+                                ),
+                                const SizedBox(width: 8),
                                 Builder(
                                   builder: (context) {
                                     final currentPath = _files.isNotEmpty && _currentIndex < _files.length
@@ -1845,7 +1856,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                               ],
                               Expanded(
                                 child: SizedBox(
-                                  height: 32,
+                                  height: 40,
                                   child: Row(
                                     children: [
                                       if (_canScrollTagsLeft) ...[
@@ -2151,6 +2162,8 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
 
   Widget _buildSlowOperationFloatingCard() {
     final bottomInset = MediaQuery.of(context).padding.bottom;
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Positioned(
       bottom: 80 + bottomInset,
       left: 16,
@@ -2162,10 +2175,10 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
             constraints: const BoxConstraints(maxWidth: 380),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: const Color(0xFF0A0A0B).withValues(alpha: 0.95),
+              color: sc.surfaceElevated,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: const Color(0xFFf89838).withValues(alpha: 0.4),
+                color: sc.border,
                 width: 1.2,
               ),
               boxShadow: [
@@ -2194,11 +2207,11 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                     Expanded(
                       child: Text(
                         _slowOperationStatus ?? 'Moving image...',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'JetBrains Mono',
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                          color: isDark ? Colors.white : Colors.black,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -2435,13 +2448,16 @@ class _PreviewImageTileState extends State<_PreviewImageTile> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fgColor = isDark ? Colors.white : Colors.black;
+
     if (!kIsWeb && !widget.path.startsWith('content://')) {
       return Image.file(
         File(widget.path),
         fit: BoxFit.contain,
         gaplessPlayback: true,
         errorBuilder: (context, error, stackTrace) {
-          return const Icon(SnapSymbols.broken_image, size: 100, color: Colors.white);
+          return Icon(SnapSymbols.broken_image, size: 100, color: fgColor);
         },
       );
     }
@@ -2455,11 +2471,11 @@ class _PreviewImageTileState extends State<_PreviewImageTile> {
     }
 
     if (_hasError) {
-      return const Icon(SnapSymbols.broken_image, size: 100, color: Colors.white);
+      return Icon(SnapSymbols.broken_image, size: 100, color: fgColor);
     }
 
-    return const Center(
-      child: CircularProgressIndicator(color: Colors.white),
+    return Center(
+      child: CircularProgressIndicator(color: fgColor),
     );
   }
 }
@@ -2764,8 +2780,8 @@ class _ScrollIndicatorArrowState extends State<_ScrollIndicatorArrow> {
       onExit: (_) => setState(() => _isHovered = false),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        width: 26,
-        height: 32,
+        width: 40,
+        height: 40,
         decoration: BoxDecoration(
           color: _isHovered
               ? const Color(0xFF3E3E3E).withValues(alpha: 0.95)
@@ -3128,7 +3144,7 @@ class _BottomBarActionState extends State<_BottomBarAction> {
         color: (_isHovered && isEnabled)
             ? (widget.isDestructive
                 ? sc.deleteRed.withValues(alpha: 0.12)
-                : Colors.white.withValues(alpha: 0.08))
+                : sc.menuHover)
             : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
@@ -3137,7 +3153,7 @@ class _BottomBarActionState extends State<_BottomBarAction> {
           splashColor: widget.isDestructive
               ? sc.deleteRed.withValues(alpha: 0.3)
               : const Color(0xFFf89838).withValues(alpha: 0.25),
-          highlightColor: Colors.white.withValues(alpha: 0.08),
+          highlightColor: sc.menuHover,
           child: Tooltip(
             message: widget.label,
             child: Padding(
@@ -3237,11 +3253,11 @@ class _EditIconButtonState extends State<_EditIconButton> {
         onExit: (_) => setState(() => _isHovered = false),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          width: 26,
-          height: 26,
+          width: 40,
+          height: 40,
           decoration: BoxDecoration(
             color: _isHovered
-                ? (isDark ? Colors.white.withValues(alpha: 0.15) : Colors.black.withValues(alpha: 0.1))
+                ? sc.menuHover
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
           ),
@@ -3280,6 +3296,7 @@ class _DialogCloseButtonState extends State<_DialogCloseButton> {
 
   @override
   Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _isHovered = true),
@@ -3289,7 +3306,7 @@ class _DialogCloseButtonState extends State<_DialogCloseButton> {
         width: 32,
         height: 32,
         decoration: BoxDecoration(
-          color: _isHovered ? Colors.white.withValues(alpha: 0.15) : Colors.transparent,
+          color: _isHovered ? sc.menuHover : Colors.transparent,
           shape: BoxShape.circle,
         ),
         child: Material(
@@ -3299,7 +3316,7 @@ class _DialogCloseButtonState extends State<_DialogCloseButton> {
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: widget.onTap,
-            splashColor: Colors.white.withValues(alpha: 0.2),
+            splashColor: sc.rippleColor,
             child: const Center(child: Icon(SnapSymbols.close, size: 18)),
           ),
         ),
@@ -3540,11 +3557,14 @@ class _PreviewCreateFolderDialogState
           padding: const EdgeInsets.symmetric(vertical: 16),
           child: Material(
             color: Colors.transparent,
-            child: Container(
+            child: AppBlur(
               width: MediaQuery.of(context).size.width * 0.9 > 360 ? 360 : MediaQuery.of(context).size.width * 0.9,
               padding: const EdgeInsets.all(20),
+              borderRadius: BorderRadius.circular(14),
+              sigmaX: 20,
+              sigmaY: 20,
               decoration: BoxDecoration(
-                color: sc.surfaceElevated,
+                color: AppBlur.getBackgroundColor(sc.surfaceElevated.withValues(alpha: 0.88)),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: sc.border),
                 boxShadow: [
@@ -3659,11 +3679,14 @@ class _RenameImageDialogState extends State<_RenameImageDialog> {
           padding: const EdgeInsets.symmetric(vertical: 16),
           child: Material(
             color: Colors.transparent,
-            child: Container(
+            child: AppBlur(
               width: MediaQuery.of(context).size.width * 0.88 > 360 ? 360 : MediaQuery.of(context).size.width * 0.88,
               padding: const EdgeInsets.all(20),
+              borderRadius: BorderRadius.circular(14),
+              sigmaX: 20,
+              sigmaY: 20,
               decoration: BoxDecoration(
-                color: sc.surfaceElevated,
+                color: AppBlur.getBackgroundColor(sc.surfaceElevated.withValues(alpha: 0.88)),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: sc.border),
                 boxShadow: [

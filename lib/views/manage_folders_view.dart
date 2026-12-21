@@ -533,6 +533,8 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     }
 
     final sc = context.snapgroveColors;
+    final accentFg =
+        sc.accent.computeLuminance() > 0.4 ? Colors.black : Colors.white;
     final result = await showGeneralDialog<bool>(
       context: context,
       barrierDismissible: true,
@@ -608,7 +610,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                             child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: sc.accent,
-                                foregroundColor: Colors.black,
+                                foregroundColor: accentFg,
                                 elevation: 0,
                                 shape: buttonShape,
                                 padding: buttonPadding,
@@ -619,7 +621,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                                 style: AppTypography.button(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.black,
+                                  color: accentFg,
                                 ),
                               ),
                             ),
@@ -899,7 +901,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     }
   }
 
-  // ── Desktop image context menu (Select Images, New Folder) ─────────────────
+  // ── Desktop image context menu (Preview, Select, New Folder) ──────────────
 
   Future<void> _showImageContextMenu(
       BuildContext context, String imgPath, Offset position) async {
@@ -908,9 +910,23 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       position,
       [
         (
+          value: 'preview',
+          icon: SnapSymbols.fullscreen,
+          label: 'Preview',
+          isDanger: false,
+          dividerBefore: false,
+        ),
+        (
           value: 'select_images',
           icon: SnapSymbols.checklist,
           label: 'Select Images',
+          isDanger: false,
+          dividerBefore: false,
+        ),
+        (
+          value: 'select_all',
+          icon: SnapSymbols.done_all,
+          label: 'Select All',
           isDanger: false,
           dividerBefore: false,
         ),
@@ -925,11 +941,24 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     );
 
     if (!mounted || selected == null) return;
-    if (selected == 'select_images') {
+    if (selected == 'preview') {
+      final index = _currentImages.indexOf(imgPath);
+      if (index >= 0) {
+        _openImagePreview(index, selectionPreview: _isSelectionMode);
+      }
+    } else if (selected == 'select_images') {
       setState(() {
         _isSelectionMode = true;
         _selectedImagePaths.add(imgPath);
+        _selectionVersion.value++;
       });
+    } else if (selected == 'select_all') {
+      if (!_isSelectionMode) {
+        setState(() {
+          _isSelectionMode = true;
+        });
+      }
+      _selectAllImages();
     } else if (selected == 'new_folder') {
       _showCreateFolderDialog();
     }
@@ -1989,14 +2018,14 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 onPressed: hasSelection ? _deleteSelectedImages : null,
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(SnapSymbols.delete_outline, size: 16),
-                    SizedBox(width: 6),
+                    const Icon(SnapSymbols.delete_outline, size: 16),
+                    const SizedBox(width: 6),
                     Text(
-                      'Delete',
-                      style: TextStyle(
+                      'Delete (${_selectedImagePaths.length})',
+                      style: const TextStyle(
                         fontFamily: 'JetBrains Mono',
                         fontSize: 11.5,
                         fontWeight: FontWeight.w500,
@@ -2083,6 +2112,8 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
         topPadding + headerBarHeight + breadcrumbHeight;
     final isAndroid =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final isDesktopPlatform =
+        kIsWeb || defaultTargetPlatform != TargetPlatform.android;
     final isDesktop = !isAndroid && width >= 720;
 
     final currentNode = _currentNode;
@@ -2109,7 +2140,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
         autofocus: true,
         onKeyEvent: (node, event) {
           if (event is! KeyDownEvent) return KeyEventResult.ignored;
-          if (!isDesktop || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+          if (!isDesktopPlatform || !(ModalRoute.of(context)?.isCurrent ?? true)) {
             return KeyEventResult.ignored;
           }
           final primaryFocus = FocusManager.instance.primaryFocus;
@@ -2239,44 +2270,43 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                                       childFolders, isAndroid),
                             ] else if (childFolders.isNotEmpty && !isRoot)
                               SliverToBoxAdapter(
-                                child: AnimatedSize(
+                                child: AnimatedCrossFade(
                                   duration: const Duration(milliseconds: 240),
-                                  curve: Curves.easeInOut,
+                                  sizeCurve: Curves.easeInOut,
+                                  firstCurve: Curves.easeOut,
+                                  secondCurve: Curves.easeIn,
                                   alignment: Alignment.topCenter,
-                                  child: AnimatedOpacity(
-                                    duration: const Duration(milliseconds: 180),
-                                    opacity: _isSelectionMode ? 0.0 : 1.0,
-                                    child: _isSelectionMode
-                                        ? const SizedBox.shrink()
-                                        : Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              _buildFolderSectionHeader(
-                                                title: 'SUBFOLDERS',
-                                                folderCount:
-                                                    childFolders.length,
-                                                isRoot: false,
-                                                sc: sc,
-                                              ),
-                                              _isGridView
-                                                  ? _buildFolderGridBox(
-                                                      context,
-                                                      sc,
-                                                      isDark,
-                                                      childFolders,
-                                                      isAndroid,
-                                                      width,
-                                                    )
-                                                  : _buildFolderListBox(
-                                                      context,
-                                                      sc,
-                                                      isDark,
-                                                      childFolders,
-                                                      isAndroid,
-                                                    ),
-                                            ],
-                                          ),
+                                  crossFadeState: _isSelectionMode
+                                      ? CrossFadeState.showSecond
+                                      : CrossFadeState.showFirst,
+                                  firstChild: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _buildFolderSectionHeader(
+                                        title: 'SUBFOLDERS',
+                                        folderCount: childFolders.length,
+                                        isRoot: false,
+                                        sc: sc,
+                                      ),
+                                      _isGridView
+                                          ? _buildFolderGridBox(
+                                              context,
+                                              sc,
+                                              isDark,
+                                              childFolders,
+                                              isAndroid,
+                                              width,
+                                            )
+                                          : _buildFolderListBox(
+                                              context,
+                                              sc,
+                                              isDark,
+                                              childFolders,
+                                              isAndroid,
+                                            ),
+                                    ],
                                   ),
+                                  secondChild: const SizedBox.shrink(),
                                 ),
                               ),
 
@@ -2662,7 +2692,8 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                           children: [
                             Flexible(
                               child: Text(
-                                currentNode?.name ?? 'Folder',
+                                displayFolderName(
+                                    currentNode?.name ?? 'Folder'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTypography.heading(
@@ -4083,13 +4114,14 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     final isRestoring = _restoringPaths.contains(imgPath);
     final isAndroid =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-    final isDesktop = !isAndroid && MediaQuery.sizeOf(context).width >= 720;
+    final isDesktopPlatform =
+        kIsWeb || defaultTargetPlatform != TargetPlatform.android;
 
     return _ManageFolderImageTile(
       path: imgPath,
       thumbnailManager: _thumbnailManager,
       fallbackColor: sc.surfaceMuted,
-      isDesktop: isDesktop,
+      isDesktop: isDesktopPlatform,
       isSelectionMode: _isSelectionMode,
       isSelected: isSelected,
       isRestoring: isRestoring,
@@ -5179,8 +5211,6 @@ class _MergeFoldersDialog extends StatefulWidget {
 }
 
 class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
-  static const Color _roseAccent = Color(0xFFFF1E6E);
-
   late final TextEditingController _controller;
   bool _showInfoCard = false;
   String? _errorText;
@@ -5201,6 +5231,8 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
   @override
   Widget build(BuildContext context) {
     final sc = context.snapgroveColors;
+    final accentFg =
+        sc.accent.computeLuminance() > 0.4 ? Colors.black : Colors.white;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final selectedRelPaths = widget.selectedRelPaths;
     final surfaceColor = isDark ? const Color(0xFF0A0A0A) : Colors.white;
@@ -5248,8 +5280,8 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                       Container(
                         width: 6,
                         height: 6,
-                        decoration: const BoxDecoration(
-                          color: _roseAccent,
+                        decoration: BoxDecoration(
+                          color: sc.accent,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -5280,7 +5312,7 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                             child: Icon(
                               SnapSymbols.help_outline_rounded,
                               size: 19,
-                              color: _showInfoCard ? _roseAccent : sc.muted,
+                              color: _showInfoCard ? sc.accent : sc.muted,
                             ),
                           ),
                         ),
@@ -5333,7 +5365,7 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                                   style: AppTypography.body(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: _roseAccent,
+                                    color: sc.accent,
                                   ),
                                 ),
                                 const SizedBox(height: 6),
@@ -5387,7 +5419,7 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: _roseAccent),
+                        borderSide: BorderSide(color: sc.accent),
                       ),
                     ),
                   ),
@@ -5428,9 +5460,9 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                       Expanded(
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: _roseAccent,
-                            foregroundColor: Colors.black,
-                            overlayColor: Colors.black.withValues(alpha: 0.12),
+                            backgroundColor: sc.accent,
+                            foregroundColor: accentFg,
+                            overlayColor: accentFg.withValues(alpha: 0.12),
                             elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -5461,7 +5493,7 @@ class _MergeFoldersDialogState extends State<_MergeFoldersDialog> {
                             style: AppTypography.button(
                               fontWeight: FontWeight.w700,
                               fontSize: 12.5,
-                              color: Colors.black,
+                              color: accentFg,
                             ),
                           ),
                         ),

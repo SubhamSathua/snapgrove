@@ -57,7 +57,7 @@ class _LicensesViewState extends State<LicensesView> {
 
     return EscBackScope(
       child: Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0D0D0D) : const Color(0xFFF9F9FB),
+      backgroundColor: sc.surfaceSubtle,
       body: SafeArea(
         child: SelectionArea(
           child: Column(
@@ -66,7 +66,7 @@ class _LicensesViewState extends State<LicensesView> {
               _buildTopBar(context, sc, isDark),
 
               // Search Bar
-              _buildSearchBar(sc, isDark, contentMax),
+              _buildSearchBar(sc, contentMax),
 
               // Package List
               Expanded(
@@ -74,14 +74,14 @@ class _LicensesViewState extends State<LicensesView> {
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: contentMax),
                     child: filteredPackages.isEmpty
-                        ? _buildEmptyState(sc, isDark)
+                        ? _buildEmptyState(sc)
                         : ListView.builder(
                             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                             physics: const BouncingScrollPhysics(),
                             itemCount: filteredPackages.length + 1,
                             itemBuilder: (context, index) {
                               if (index == filteredPackages.length) {
-                                return _buildLicenseFooter(sc, isDark);
+                                return _buildLicenseFooter(sc);
                               }
                               final pkg = filteredPackages[index];
                               return _buildPackageCard(pkg, sc, isDark);
@@ -102,10 +102,10 @@ class _LicensesViewState extends State<LicensesView> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: (isDark ? const Color(0xFF141414) : Colors.white).withValues(alpha: 0.85),
+        color: sc.surfaceElevated.withValues(alpha: 0.85),
         border: Border(
           bottom: BorderSide(
-            color: isDark ? const Color(0x1FFFFFFF) : const Color(0x12000000),
+            color: sc.hairline,
           ),
         ),
       ),
@@ -115,10 +115,10 @@ class _LicensesViewState extends State<LicensesView> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF222222) : const Color(0xFFF0F0F0),
+              color: sc.surfaceMuted,
               shape: BoxShape.circle,
               border: Border.all(
-                color: isDark ? const Color(0xFF2E2E2E) : const Color(0xFFE0E0E0),
+                color: sc.border,
               ),
             ),
             child: Material(
@@ -193,19 +193,19 @@ class _LicensesViewState extends State<LicensesView> {
     );
   }
 
-  Widget _buildSearchBar(SnapgroveColors sc, bool isDark, double contentMax) {
+  Widget _buildSearchBar(SnapgroveColors sc, double contentMax) {
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: contentMax),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
           child: Container(
-            height: 44,
+            constraints: const BoxConstraints(minHeight: 44),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF191919) : Colors.white,
+              color: sc.surfaceElevated,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: isDark ? const Color(0x22FFFFFF) : const Color(0x14000000),
+                color: sc.border,
               ),
             ),
             child: TextField(
@@ -221,7 +221,7 @@ class _LicensesViewState extends State<LicensesView> {
                 prefixIcon: Icon(
                   SnapSymbols.search_rounded,
                   size: 18,
-                  color: isDark ? Colors.white54 : Colors.black45,
+                  color: sc.dim,
                 ),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
@@ -253,13 +253,14 @@ class _LicensesViewState extends State<LicensesView> {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF161616) : Colors.white,
+        color: sc.surfaceElevated,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isExpanded
               ? sc.accent.withValues(alpha: 0.35)
-              : (isDark ? const Color(0x1FFFFFFF) : const Color(0x10000000)),
+              : sc.border,
         ),
       ),
       child: Column(
@@ -302,7 +303,7 @@ class _LicensesViewState extends State<LicensesView> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF242424) : const Color(0xFFEEEEEE),
+                                color: sc.surfaceMuted,
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -335,7 +336,7 @@ class _LicensesViewState extends State<LicensesView> {
                           description,
                           style: AppTypography.body(
                             fontSize: 12.5,
-                            color: isDark ? const Color(0xFFBBBBBB) : const Color(0xFF555555),
+                            color: sc.muted,
                             height: 1.4,
                           ),
                         ),
@@ -364,11 +365,11 @@ class _LicensesViewState extends State<LicensesView> {
 
           // Collapsible License Text
           if (isExpanded) ...[
-            const Divider(height: 1, thickness: 1),
+            Divider(height: 1, thickness: 1, color: sc.hairline),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(14),
-              color: isDark ? const Color(0xFF0F0F0F) : const Color(0xFFF7F7F9),
+              color: sc.surfaceSubtle,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -404,10 +405,10 @@ class _LicensesViewState extends State<LicensesView> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF080808) : Colors.white,
+                      color: sc.surfaceElevated,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: isDark ? const Color(0x18FFFFFF) : const Color(0x12000000),
+                        color: sc.border,
                       ),
                     ),
                     child: Text(
@@ -415,7 +416,7 @@ class _LicensesViewState extends State<LicensesView> {
                       style: AppTypography.body(
                         fontSize: 12,
                         height: 1.55,
-                        color: isDark ? const Color(0xFFCCCCCC) : const Color(0xFF333333),
+                        color: isDark ? Colors.white : Colors.black,
                       ),
                     ),
                   ),
@@ -428,7 +429,7 @@ class _LicensesViewState extends State<LicensesView> {
     );
   }
 
-  Widget _buildEmptyState(SnapgroveColors sc, bool isDark) {
+  Widget _buildEmptyState(SnapgroveColors sc) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -464,15 +465,15 @@ class _LicensesViewState extends State<LicensesView> {
     );
   }
 
-  Widget _buildLicenseFooter(SnapgroveColors sc, bool isDark) {
+  Widget _buildLicenseFooter(SnapgroveColors sc) {
     return Container(
       margin: const EdgeInsets.only(top: 8, bottom: 24),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF141414) : const Color(0xFFF1F1F4),
+        color: sc.surfaceMuted,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isDark ? const Color(0x1FFFFFFF) : const Color(0x10000000),
+          color: sc.border,
         ),
       ),
       child: Column(

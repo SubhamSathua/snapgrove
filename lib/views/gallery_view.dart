@@ -720,7 +720,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                 child: BackdropFilter(
                   filter: AppBlur.filter(sigmaX: 20, sigmaY: 20)!,
                   child: Container(
-                    width: 340,
+                    width: MediaQuery.sizeOf(ctx).width * 0.92 > 340
+                        ? 340
+                        : MediaQuery.sizeOf(ctx).width * 0.92,
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
                       color: AppBlur.getBackgroundColor((isDark ? const Color(0xFF0A0A0B) : Colors.white).withValues(alpha: 0.80)),
@@ -1145,7 +1147,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                             child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: sc.accent,
-                                foregroundColor: Colors.black,
+                                foregroundColor: sc.accent.computeLuminance() > 0.4
+                                    ? Colors.black
+                                    : Colors.white,
                                 elevation: 0,
                                 shape: buttonShape,
                                 padding: buttonPadding,
@@ -1276,7 +1280,9 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: sc.accent,
-                          foregroundColor: Colors.black,
+                          foregroundColor: sc.accent.computeLuminance() > 0.4
+                              ? Colors.black
+                              : Colors.white,
                           elevation: 0,
                           shape: buttonShape,
                           padding: buttonPadding,
@@ -1349,9 +1355,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
             return KeyEventResult.handled;
           }
         }
-        final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-        final isDesktop = !isAndroid && MediaQuery.sizeOf(context).width >= 720;
-        if (_isSelectionMode && isDesktop && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        final isDesktopPlatform = kIsWeb || defaultTargetPlatform != TargetPlatform.android;
+        if (_isSelectionMode && isDesktopPlatform && (ModalRoute.of(context)?.isCurrent ?? true)) {
           final isControlOrMeta = HardwareKeyboard.instance.isControlPressed ||
               HardwareKeyboard.instance.isMetaPressed;
           if (isControlOrMeta && event.logicalKey == LogicalKeyboardKey.keyA) {
@@ -1366,6 +1371,12 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
             }
           }
           if (!isControlOrMeta && !HardwareKeyboard.instance.isAltPressed) {
+            if (event.logicalKey == LogicalKeyboardKey.keyM) {
+              if (_viewModel.selectedCount > 0) {
+                _showMoveToTreePicker();
+                return KeyEventResult.handled;
+              }
+            }
             if (event.logicalKey == LogicalKeyboardKey.keyQ) {
               final queueFolderName = _resolveQueueFolderName();
               if (_isQueueActionEnabled(queueFolderName)) {
@@ -1544,7 +1555,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         DirectionalJumpButton(
                           controller: _scrollController,
                           bottomOffset: MediaQuery.paddingOf(context).bottom + 18 + bottomOverlayHeight,
-                          rightOffset: isAndroid ? 26 : (useSidePane ? 290 : 18),
+                          rightOffset: isAndroid ? 34 : (useSidePane ? 290 : 18),
                         ),
                         if (isAndroid &&
                             MediaQuery.paddingOf(context).bottom > 0 &&
@@ -2004,9 +2015,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                       final double collapsedOpacity = Curves.easeOut.transform((0.35 - t).clamp(0.0, 0.35) / 0.35);
 
                       final folderName = _getDisplayFolderName(widget.path, widget.title);
-                      final double rightPad = !isLoading && _viewModel.files.isNotEmpty
-                          ? (width < 600 ? 152.0 : 172.0)
-                          : 48.0;
+                      final double rightPad = (isLoading || _viewModel.files.isEmpty) ? 110.0 : 160.0;
 
                       return IgnorePointer(
                         child: Stack(
@@ -2405,7 +2414,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
         folderName,
         animateDustFade: true,
       );
-      final bottomToastOffset = (!kIsWeb &&
+      final bottomToastOffset = (_isSelectionMode &&
+              !kIsWeb &&
               defaultTargetPlatform == TargetPlatform.android &&
               locator.isRegistered<SettingsService>() &&
               locator<SettingsService>().isAndroidTagsAtBottom)
@@ -3072,20 +3082,31 @@ class _GalleryItemState extends State<_GalleryItem> {
                   ),
                 if (widget.isSelectionMode && widget.onOpenPreview != null)
                   Positioned(
-                    bottom: 6,
-                    right: 6,
+                    bottom: 0,
+                    right: 0,
                     child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: widget.onOpenPreview,
-                      child: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.70),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Icon(
-                          SnapSymbols.fullscreen,
-                          size: 16,
-                          color: Colors.white,
+                      child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Align(
+                          alignment: Alignment.bottomRight,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 6, right: 6),
+                            child: Container(
+                              padding: const EdgeInsets.all(5),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.70),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Icon(
+                                SnapSymbols.fullscreen,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -3663,7 +3684,6 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
                 hasSubfolders: widget.hasSubfolders?.call(folder) ?? false,
                 isEnabled: isEnabled,
                 tooltip: widget.getFolderTooltip(folder),
-                onTap: isEnabled ? null : null,
                 onTapAt: isEnabled ? (pos) => widget.onMoveToFolder(folder, anchorPosition: pos) : null,
                 onRename: (pos) => widget.onRenameFolder?.call(folder, pos),
               );
@@ -3675,8 +3695,12 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
             left: 0,
             top: 0,
             bottom: 0,
-            child: Container(
-              width: 36,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _scroll(-140),
+              child: Container(
+                width: 36,
+                height: 36,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
@@ -3720,13 +3744,18 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
               ),
             ),
           ),
+        ),
         if (_canScrollRight)
           Positioned(
             right: 0,
             top: 0,
             bottom: 0,
-            child: Container(
-              width: 36,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _scroll(140),
+              child: Container(
+                width: 36,
+                height: 36,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
@@ -3770,6 +3799,7 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
               ),
             ),
           ),
+        ),
       ],
     );
   }
@@ -3951,7 +3981,9 @@ class _DesktopSelectionTopBarState extends State<_DesktopSelectionTopBar> {
                                 Icon(
                                   SnapSymbols.drive_file_move_outline,
                                   size: 14,
-                                  color: isDark ? Colors.black : Colors.white,
+                                  color: sc.accent.computeLuminance() > 0.4
+                                      ? Colors.black
+                                      : Colors.white,
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
@@ -3960,7 +3992,9 @@ class _DesktopSelectionTopBarState extends State<_DesktopSelectionTopBar> {
                                     fontFamily: 'JetBrains Mono',
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
-                                    color: isDark ? Colors.black : Colors.white,
+                                    color: sc.accent.computeLuminance() > 0.4
+                                        ? Colors.black
+                                        : Colors.white,
                                   ),
                                 ),
                               ],
@@ -4327,7 +4361,6 @@ class _RightSideSelectionPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sc = context.snapgroveColors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final queueCount = folderTree?.findByRelPath(queueFolderName)?.totalImageCount;
     final visibleTags = subfolders.where((f) => !isQueueFolderName(f)).toList();
 
@@ -4336,10 +4369,10 @@ class _RightSideSelectionPane extends StatelessWidget {
       curve: AppSprings.spatialDefaultCurve,
       width: 272,
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF070709) : sc.surfaceElevated,
+        color: sc.surfaceElevated,
         border: Border(
           left: BorderSide(
-            color: isDark ? const Color(0xFF1A1A20) : sc.border,
+            color: sc.border,
           ),
         ),
       ),
@@ -4352,7 +4385,7 @@ class _RightSideSelectionPane extends StatelessWidget {
             decoration: BoxDecoration(
               border: Border(
                 bottom: BorderSide(
-                  color: isDark ? const Color(0xFF16161C) : sc.border,
+                  color: sc.border,
                 ),
               ),
             ),
@@ -4642,13 +4675,13 @@ class _DesktopFolderCardState extends State<_DesktopFolderCard> {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: _isHovered && enabled
-                  ? (isDark ? const Color(0xFF17171E) : sc.surfaceElevated)
-                  : (isDark ? const Color(0xFF101014) : sc.surfaceMuted),
+                  ? sc.surfaceElevated
+                  : sc.surfaceMuted,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: _isHovered && enabled
-                    ? (isDark ? const Color(0xFF2E2E3A) : sc.border)
-                    : (isDark ? const Color(0xFF1E1E26) : sc.border),
+                    ? sc.muted.withValues(alpha: 0.45)
+                    : sc.border,
               ),
             ),
             child: InkWell(
@@ -4699,7 +4732,7 @@ class _DesktopFolderCardState extends State<_DesktopFolderCard> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                               decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF1D1D24) : sc.surfaceElevated,
+                                color: sc.surfaceElevated,
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
@@ -4732,7 +4765,7 @@ class _DesktopFolderCardState extends State<_DesktopFolderCard> {
                             fontWeight: FontWeight.w500,
                             color: _isHovered && enabled
                                 ? (isDark ? Colors.white : Colors.black)
-                                : (isDark ? const Color(0xFFE4E4E7) : Colors.black87),
+                                : (isDark ? Colors.white : Colors.black).withValues(alpha: 0.87),
                           ),
                         ),
                       ),
@@ -4860,7 +4893,7 @@ class _ActionChip extends StatefulWidget {
 
   const _ActionChip({
     required this.label,
-    required this.onTap,
+    this.onTap,
     this.onTapAt,
     this.isRoot = false,
     this.isQueue = false,
@@ -5260,10 +5293,15 @@ class _DustFadeSkeletonTileState extends State<_DustFadeSkeletonTile>
 
   @override
   Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
     final isMove = widget.kind == DustFadeKind.move;
     final colors = isMove
         ? const [Color(0xFFDCFCE7), Color(0xFF4ADE80), Color(0xFF16A34A)]
-        : const [Color(0xFFFFE4E6), Color(0xFFFB7185), Color(0xFFE11D48)];
+        : [
+            sc.deleteRed.withValues(alpha: 0.25),
+            sc.deleteRed.withValues(alpha: 0.65),
+            sc.deleteRed,
+          ];
 
     return AnimatedBuilder(
       animation: _controller,
@@ -5488,7 +5526,9 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
                             child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: sc.accent,
-                                foregroundColor: Colors.black,
+                                foregroundColor: sc.accent.computeLuminance() > 0.4
+                                    ? Colors.black
+                                    : Colors.white,
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               ).copyWith(

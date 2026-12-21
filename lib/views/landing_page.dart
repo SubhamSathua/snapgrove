@@ -13,6 +13,7 @@ import '../services/notification_service.dart';
 import '../core/app_constants.dart';
 import '../core/locator.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/app_blur.dart';
 import '../theme/snap_symbols.dart';
 import 'widgets/bin_password_prompt_dialog.dart';
@@ -635,7 +636,7 @@ class _TopBar extends StatelessWidget {
             child: Center(
               child: Icon(
                 SnapSymbols.more_vert,
-                size: 24,
+                size: iconSize,
                 color: isDark ? Colors.white : Colors.black,
               ),
             ),
@@ -766,16 +767,18 @@ class _ScreenshotButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sc = context.snapgroveColors;
+    final Color accentFg =
+        sc.accent.computeLuminance() > 0.4 ? Colors.black : Colors.white;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: Ink(
         decoration: BoxDecoration(
           color: sc.accent,
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(999),
         ),
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(999),
           onTap: onTap,
         splashColor: rippleColor(sc.accent),
         child: Container(
@@ -791,7 +794,7 @@ class _ScreenshotButton extends StatelessWidget {
               Icon(
                 SnapSymbols.screenshot_region,
                 size: buttonIconSize,
-                color: const Color(0xFF000000),
+                color: accentFg,
               ),
               SizedBox(width: actionFontSize * 0.67),
               Text(
@@ -800,7 +803,7 @@ class _ScreenshotButton extends StatelessWidget {
                   fontFamily: 'JetBrains Mono',
                   fontSize: actionFontSize,
                   letterSpacing: 0.2,
-                  color: const Color(0xFF000000),
+                  color: accentFg,
                 ),
               ),
             ],
@@ -937,23 +940,20 @@ class FolderPromptDialog extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-              const Text(
+              Text(
                 'Screenshot folder is not saved',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'JetBrains Mono',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+                style: AppTypography.heading(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 12),
               Text(
                 'Please select the folder where your screenshots are saved.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Playfair Display',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
+                style: AppTypography.body(
+                  fontSize: 13.5,
                   color: sc.muted,
                 ),
               ),
@@ -1005,8 +1005,12 @@ class _DialogButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sc = context.snapgroveColors;
-    final Color bgColor = colorOverride ?? (isPrimary ? const Color(0xFFff2a7b) : Colors.transparent);
-    final Color fgColor = textColorOverride ?? (isPrimary ? const Color(0xFF000000) : sc.muted);
+    final Color bgColor =
+        colorOverride ?? (isPrimary ? sc.accent : Colors.transparent);
+    final Color defaultPrimaryFg =
+        sc.accent.computeLuminance() > 0.4 ? Colors.black : Colors.white;
+    final Color fgColor =
+        textColorOverride ?? (isPrimary ? defaultPrimaryFg : sc.muted);
 
     return Container(
       constraints: const BoxConstraints(minWidth: 100, minHeight: 40),
@@ -1160,12 +1164,11 @@ class _NoScreenLockDialog extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'No Screen Lock Set Up',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 16,
+                    style: AppTypography.heading(
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1173,10 +1176,8 @@ class _NoScreenLockDialog extends StatelessWidget {
                   Text(
                     'Your device does not have a screen lock (PIN, pattern, or biometric) configured. Please set up a screen lock in Android Settings to secure your Bin.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Playfair Display',
+                    style: AppTypography.body(
                       fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
                       height: 1.45,
                       color: sc.muted,
                     ),

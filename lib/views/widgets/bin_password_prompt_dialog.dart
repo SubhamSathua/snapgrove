@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../services/settings_service.dart';
 import '../../theme/app_blur.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_typography.dart';
 import '../../theme/snap_symbols.dart';
 
 /// Reusable PC Bin password prompt dialog used when opening Bin or toggling Bin Auth.
@@ -115,13 +116,14 @@ class _PcBinPasswordPromptDialogState extends State<PcBinPasswordPromptDialog> {
                     children: [
                       Icon(SnapSymbols.lock_rounded, size: 20, color: sc.accent),
                       const SizedBox(width: 10),
-                      Text(
-                        'Bin Authentication',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : Colors.black,
+                      Expanded(
+                        child: Text(
+                          'Bin Authentication',
+                          style: AppTypography.heading(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : Colors.black,
+                          ),
                         ),
                       ),
                     ],
@@ -129,8 +131,7 @@ class _PcBinPasswordPromptDialogState extends State<PcBinPasswordPromptDialog> {
                   const SizedBox(height: 10),
                   Text(
                     widget.subtitle,
-                    style: TextStyle(
-                      fontFamily: 'Playfair Display',
+                    style: AppTypography.body(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                       color: sc.muted,
@@ -143,7 +144,7 @@ class _PcBinPasswordPromptDialogState extends State<PcBinPasswordPromptDialog> {
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: _hasError
-                            ? const Color(0xFFE53935)
+                            ? sc.deleteRed
                             : (isDark ? const Color(0x22FFFFFF) : const Color(0x18000000)),
                       ),
                     ),
@@ -192,12 +193,11 @@ class _PcBinPasswordPromptDialogState extends State<PcBinPasswordPromptDialog> {
                   ),
                   if (_hasError) ...[
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'Incorrect password. Please try again.',
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
+                      style: AppTypography.mono(
                         fontSize: 11,
-                        color: Color(0xFFE53935),
+                        color: sc.deleteRed,
                         fontWeight: FontWeight.w500,
                       ),
                     ),

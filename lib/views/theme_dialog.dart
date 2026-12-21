@@ -24,121 +24,108 @@ class ThemeDialog extends StatelessWidget {
     return Center(
       child: Material(
         color: Colors.transparent,
-        child: Stack(
-          children: [
-            GestureDetector(
-              onTap: () => Navigator.of(context).pop(),
-              child: Container(
-                color: Colors.transparent,
-                width: double.infinity,
-                height: double.infinity,
-              ),
-            ),
-            Center(
-              child: GestureDetector(
-                onTap: () {},
-                child: ListenableBuilder(
-                  listenable: appVM,
-                  builder: (context, _) {
-                    final sc = context.snapgroveColors;
-                    final isDark = Theme.of(context).brightness == Brightness.dark;
-                    final selected = appVM.themeMode;
+        child: ListenableBuilder(
+          listenable: appVM,
+          builder: (context, _) {
+            final sc = context.snapgroveColors;
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final selected = appVM.themeMode;
 
-                    return AppBlur(
-                      borderRadius: BorderRadius.circular(14),
-                      sigmaX: 20,
-                      sigmaY: 20,
-                      solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
-                      blurOpacity: 0.80,
-                      width: screenWidth * 0.92 > 360 ? 360 : screenWidth * 0.92,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.2),
-                            blurRadius: 40,
-                            offset: const Offset(0, 20),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Theme',
-                                style: AppTypography.heading(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  color: isDark ? Colors.white : Colors.black,
-                                ),
-                              ),
-                              SizedBox(
-                                width: 32,
-                                height: 32,
-                                child: InkWell(
-                                  onTap: () => Navigator.of(context).pop(),
-                                  borderRadius: BorderRadius.circular(999),
-                                  hoverColor: sc.menuHover,
-                                  splashColor: sc.rippleColor,
-                                  mouseCursor: SystemMouseCursors.click,
-                                  child: Center(
-                                    child: Icon(
-                                      SnapSymbols.close,
-                                      size: 18,
-                                      color: isDark ? Colors.white : Colors.black,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: selected == ThemeMode.system ? 16 : 10,
-                                child: _ThemeOption(
-                                  icon: SnapSymbols.display_settings,
-                                  label: 'System',
-                                  isActive: selected == ThemeMode.system,
-                                  onTap: () => onThemeChanged(ThemeMode.system),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                flex: selected == ThemeMode.light ? 16 : 10,
-                                child: _ThemeOption(
-                                  icon: SnapSymbols.light_mode,
-                                  label: 'Light',
-                                  isActive: selected == ThemeMode.light,
-                                  onTap: () => onThemeChanged(ThemeMode.light),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                flex: selected == ThemeMode.dark ? 16 : 10,
-                                child: _ThemeOption(
-                                  icon: SnapSymbols.dark_mode,
-                                  label: 'Dark',
-                                  isActive: selected == ThemeMode.dark,
-                                  onTap: () => onThemeChanged(ThemeMode.dark),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+            return AppBlur(
+              borderRadius: BorderRadius.circular(14),
+              sigmaX: 20,
+              sigmaY: 20,
+              solidColor: isDark ? const Color(0xFF0A0A0B) : Colors.white,
+              blurOpacity: 0.80,
+              width: screenWidth * 0.92 > 360 ? 360 : screenWidth * 0.92,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0x22FFFFFF)
+                      : const Color(0x18000000),
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.2),
+                    blurRadius: 40,
+                    offset: const Offset(0, 20),
+                  ),
+                ],
               ),
-            ),
-          ],
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Theme',
+                        style: AppTypography.heading(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? Colors.white : Colors.black,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 32,
+                        height: 32,
+                        child: InkWell(
+                          onTap: () => Navigator.of(context).pop(),
+                          borderRadius: BorderRadius.circular(999),
+                          hoverColor: sc.menuHover,
+                          splashColor: sc.rippleColor,
+                          mouseCursor: SystemMouseCursors.click,
+                          child: Center(
+                            child: Icon(
+                              SnapSymbols.close,
+                              size: 18,
+                              color: isDark ? Colors.white : Colors.black,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: selected == ThemeMode.system ? 16 : 10,
+                        child: _ThemeOption(
+                          icon: SnapSymbols.display_settings,
+                          label: 'System',
+                          isActive: selected == ThemeMode.system,
+                          onTap: () => onThemeChanged(ThemeMode.system),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        flex: selected == ThemeMode.light ? 16 : 10,
+                        child: _ThemeOption(
+                          icon: SnapSymbols.light_mode,
+                          label: 'Light',
+                          isActive: selected == ThemeMode.light,
+                          onTap: () => onThemeChanged(ThemeMode.light),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        flex: selected == ThemeMode.dark ? 16 : 10,
+                        child: _ThemeOption(
+                          icon: SnapSymbols.dark_mode,
+                          label: 'Dark',
+                          isActive: selected == ThemeMode.dark,
+                          onTap: () => onThemeChanged(ThemeMode.dark),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
@@ -222,7 +209,8 @@ class _ThemeOptionState extends State<_ThemeOption>
             mouseCursor: SystemMouseCursors.click,
             splashColor: Colors.transparent,
             highlightColor: Colors.transparent,
-            hoverColor: sc.rippleColor,
+            hoverColor:
+                widget.isActive ? rippleColor(bgColor) : sc.rippleColor,
             focusColor: sc.rippleColor,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
@@ -235,12 +223,16 @@ class _ThemeOptionState extends State<_ThemeOption>
                     color: fgColor,
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    widget.label,
-                    style: AppTypography.body(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w400,
-                      color: fgColor,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      style: AppTypography.body(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w400,
+                        color: fgColor,
+                      ),
                     ),
                   ),
                 ],

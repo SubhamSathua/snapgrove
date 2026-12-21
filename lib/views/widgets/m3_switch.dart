@@ -2,7 +2,6 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import '../../theme/app_springs.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/app_typography.dart';
 import '../../theme/snap_symbols.dart';
 
 /// Material 3 Expressive spring-animated Switch.
@@ -77,11 +76,11 @@ class _M3SwitchState extends State<M3Switch>
     final enabled = widget.onChanged != null;
 
     final inactiveTrack =
-        isDark ? const Color(0xFF161619) : const Color(0xFFE7E0EC);
+        isDark ? const Color(0xFF161619) : sc.surfaceMuted;
     final inactiveOutline =
-        isDark ? const Color(0xFF5A5A62) : const Color(0xFF79747E);
+        isDark ? const Color(0xFF5A5A62) : sc.dim;
     final inactiveThumb =
-        isDark ? const Color(0xFF8E8E93) : const Color(0xFF79747E);
+        isDark ? const Color(0xFF8E8E93) : sc.dim;
 
     return Semantics(
       toggled: widget.value,
@@ -205,7 +204,3 @@ class _M3SwitchState extends State<M3Switch>
     );
   }
 }
-
-/// Helper to read [AppTypography] without importing it separately when
-/// customizing switch-adjacent labels.
-typedef SwitchLabelTypography = AppTypography;

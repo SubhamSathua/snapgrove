@@ -150,11 +150,11 @@ void main() {
       final RenderBox headerBox = tester.renderObject(headerFinder);
       expect(headerBox.size.width, equals(1200.0));
 
-      // Close button and back button should be spaced across
-      final closeButtonFinder = find.byTooltip('Close');
-      expect(closeButtonFinder, findsOneWidget);
-      final Offset closePos = tester.getCenter(closeButtonFinder);
-      expect(closePos.dx, greaterThan(1100.0)); // Placed near right edge
+      // Back button should be placed near left edge
+      final backButtonFinder = find.byTooltip('Back');
+      expect(backButtonFinder, findsOneWidget);
+      final Offset backPos = tester.getCenter(backButtonFinder);
+      expect(backPos.dx, lessThan(100.0)); // Placed near left edge
     });
 
     test('AppConstants.truncateFileName cleanly shortens long names while preserving extension', () {

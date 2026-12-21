@@ -314,11 +314,15 @@ class _BinPreviewViewState extends State<BinPreviewView> {
       isScrollControlled: true,
       barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (sheetCtx) {
+        final sc = sheetCtx.snapgroveColors;
+        final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+        final primaryText = isDark ? Colors.white : Colors.black;
+
         return Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF0A0A0A),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border(top: BorderSide(color: Color(0xFF222222))),
+          decoration: BoxDecoration(
+            color: sc.surfaceElevated,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            border: Border(top: BorderSide(color: sc.border)),
           ),
           padding: EdgeInsets.fromLTRB(
             20,
@@ -336,7 +340,7 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF2A2A30),
+                    color: sc.border,
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -348,7 +352,7 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                     'File Details',
                     style: AppTypography.heading(
                       fontSize: 20,
-                      color: Colors.white,
+                      color: primaryText,
                       height: 1.0,
                     ),
                   ),
@@ -358,15 +362,15 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                       width: 28,
                       height: 28,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF161619),
+                        color: sc.surfaceMuted,
                         shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFF242429)),
+                        border: Border.all(color: sc.border),
                       ),
-                      child: const Center(
+                      child: Center(
                         child: Icon(
                           SnapSymbols.close,
                           size: 15,
-                          color: Color(0xFF8E8E93),
+                          color: sc.muted,
                         ),
                       ),
                     ),
@@ -375,9 +379,9 @@ class _BinPreviewViewState extends State<BinPreviewView> {
               ),
               const SizedBox(height: 14),
               Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   border: Border.symmetric(
-                    horizontal: BorderSide(color: Color(0xFF1A1A1E)),
+                    horizontal: BorderSide(color: sc.border),
                   ),
                 ),
                 child: Column(
@@ -387,26 +391,26 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                       label: 'File',
                       value: file.originalName,
                     ),
-                    const Divider(height: 1, thickness: 1, color: Color(0xFF1A1A1E)),
+                    Divider(height: 1, thickness: 1, color: sc.border),
                     _SheetDetailRow(
                       label: 'Original',
                       value: originalPath,
                     ),
-                    const Divider(height: 1, thickness: 1, color: Color(0xFF1A1A1E)),
+                    Divider(height: 1, thickness: 1, color: sc.border),
                     _SheetDetailRow(
                       label: 'Deleted',
                       value: file.formattedDeletedDate,
                     ),
-                    const Divider(height: 1, thickness: 1, color: Color(0xFF1A1A1E)),
+                    Divider(height: 1, thickness: 1, color: sc.border),
                     _SheetDetailRow(
                       label: 'Auto-Delete',
                       value:
                           '${file.daysRemaining} day${file.daysRemaining == 1 ? '' : 's'} remaining',
                       valueColor: expiringSoon
                           ? const Color(0xFFFBBF24)
-                          : const Color(0xFFE4E4E7),
+                          : primaryText,
                     ),
-                    const Divider(height: 1, thickness: 1, color: Color(0xFF1A1A1E)),
+                    Divider(height: 1, thickness: 1, color: sc.border),
                     FutureBuilder<ui.Size?>(
                       future: dimensionsFuture,
                       builder: (context, snapshot) {
@@ -417,7 +421,7 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                         return _SheetDetailRow(
                           label: 'Size',
                           value: sizeText,
-                          valueColor: const Color(0xFFA1A1AA),
+                          valueColor: sc.muted,
                         );
                       },
                     ),
@@ -444,6 +448,7 @@ class _BinPreviewViewState extends State<BinPreviewView> {
 
     final currentFile = _files[_currentIndex];
     final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isDesktopOrWeb = kIsWeb || Platform.isWindows || Platform.isMacOS || Platform.isLinux;
     final expiringSoon = currentFile.daysRemaining <= 7;
 
@@ -472,6 +477,12 @@ class _BinPreviewViewState extends State<BinPreviewView> {
             } else if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
               _goPrev();
               return KeyEventResult.handled;
+            } else if (event.logicalKey == LogicalKeyboardKey.delete ||
+                event.logicalKey == LogicalKeyboardKey.backspace) {
+              if (!_isActionInProgress) {
+                _confirmDeleteCurrentImage();
+              }
+              return KeyEventResult.handled;
             }
           }
           return KeyEventResult.ignored;
@@ -485,6 +496,9 @@ class _BinPreviewViewState extends State<BinPreviewView> {
             onDoubleTap: () {},
             child: PageView.builder(
               controller: _pageController,
+              physics: _currentZoom > 1.01
+                  ? const NeverScrollableScrollPhysics()
+                  : const BouncingScrollPhysics(),
               itemCount: _files.length,
               onPageChanged: (index) {
                 setState(() {
@@ -497,6 +511,7 @@ class _BinPreviewViewState extends State<BinPreviewView> {
               itemBuilder: (context, index) {
                 final file = _files[index];
                 final cachedBytes = _imageCache[file.path];
+                final fgColor = isDark ? Colors.white : Colors.black;
                 return InteractiveViewer(
                   key: ValueKey<String>(file.path),
                   transformationController: _currentIndex == index ? _transformController : null,
@@ -507,7 +522,11 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                         ? Image.memory(
                             cachedBytes,
                             fit: BoxFit.contain,
-                            errorBuilder: (ctx, err, stack) => const Icon(SnapSymbols.broken_image, color: Colors.white54, size: 48),
+                            errorBuilder: (ctx, err, stack) => Icon(
+                              SnapSymbols.broken_image,
+                              color: fgColor.withValues(alpha: 0.54),
+                              size: 48,
+                            ),
                           )
                         : FutureBuilder<Uint8List?>(
                             future: _decryptFile(file.path),
@@ -516,15 +535,22 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                                 return Image.memory(
                                   snapshot.data!,
                                   fit: BoxFit.contain,
-                                  errorBuilder: (ctx, err, stack) =>
-                                      const Icon(SnapSymbols.broken_image, color: Colors.white54, size: 48),
+                                  errorBuilder: (ctx, err, stack) => Icon(
+                                    SnapSymbols.broken_image,
+                                    color: fgColor.withValues(alpha: 0.54),
+                                    size: 48,
+                                  ),
                                 );
                               }
                               if (snapshot.connectionState == ConnectionState.done) {
-                                return const Icon(SnapSymbols.broken_image, color: Colors.white54, size: 48);
+                                return Icon(
+                                  SnapSymbols.broken_image,
+                                  color: fgColor.withValues(alpha: 0.54),
+                                  size: 48,
+                                );
                               }
-                              return const Center(
-                                child: CircularProgressIndicator(color: Color(0xFFff2a7b), strokeWidth: 2),
+                              return Center(
+                                child: CircularProgressIndicator(color: sc.accent, strokeWidth: 2),
                               );
                             },
                           ),
@@ -935,16 +961,21 @@ class _BlurCircleButton extends StatelessWidget {
 class _SheetDetailRow extends StatelessWidget {
   final String label;
   final String value;
-  final Color valueColor;
+  final Color? valueColor;
 
   const _SheetDetailRow({
     required this.label,
     required this.value,
-    this.valueColor = const Color(0xFFE4E4E7),
+    this.valueColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final sc = context.snapgroveColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final resolvedValueColor =
+        valueColor ?? (isDark ? Colors.white : Colors.black);
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
@@ -954,7 +985,7 @@ class _SheetDetailRow extends StatelessWidget {
             label,
             style: AppTypography.mono(
               fontSize: 11,
-              color: const Color(0xFF66666E),
+              color: sc.muted,
             ),
           ),
           const SizedBox(width: 16),
@@ -966,7 +997,7 @@ class _SheetDetailRow extends StatelessWidget {
               textAlign: TextAlign.end,
               style: AppTypography.mono(
                 fontSize: 11,
-                color: valueColor,
+                color: resolvedValueColor,
               ),
             ),
           ),

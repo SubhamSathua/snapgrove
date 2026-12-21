@@ -1198,11 +1198,19 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                       ],
                       Expanded(
                         child: _DialogActionBtn(
-                          label: 'Open in File Explorer',
+                          label: (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                              ? 'Open in Files'
+                              : 'Open in File Explorer',
                           isPrimary: true,
-                          onTap: () {
+                          onTap: () async {
                             Navigator.of(ctx).pop();
-                            locator<FileService>().openInFileManager(path);
+                            final opened = await locator<FileService>().openInFileManager(path);
+                            if (!opened) {
+                              locator<NotificationService>().showSnackBar(
+                                'Could not open folder in file manager',
+                                isError: true,
+                              );
+                            }
                           },
                         ),
                       ),
@@ -1333,12 +1341,6 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                         ),
                       ),
                       const SizedBox(width: 8),
-                      // Close button (X) matching settings.png
-                      _TopBarCircleButton(
-                        icon: SnapSymbols.close_rounded,
-                        tooltip: 'Close',
-                        onTap: () => Navigator.of(context).pop(),
-                      ),
                     ],
                   ),
                 ),
@@ -1445,16 +1447,20 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                               _SettingsTile(
                                 icon: SnapSymbols.palette_outlined,
                                 title: 'Theme',
-                                subtitle: _getThemeLabel(_settingsService.themeMode),
+                                subtitle: 'Choose between light, dark, or system theme',
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(
-                                      _getThemeShortLabel(_settingsService.themeMode),
-                                      style: TextStyle(
-                                        fontFamily: 'JetBrains Mono',
-                                        fontSize: 12,
-                                        color: sc.muted,
+                                    Flexible(
+                                      child: Text(
+                                        _getThemeShortLabel(_settingsService.themeMode),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'JetBrains Mono',
+                                          fontSize: 12,
+                                          color: sc.muted,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 4),
@@ -1562,7 +1568,7 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                               _SettingsTile(
                                 icon: SnapSymbols.sort_rounded,
                                 title: 'Folder Sort Order',
-                                subtitle: SettingsService.getFolderSortLabel(_settingsService.folderSortOrder),
+                                subtitle: 'Choose how folder tags are ordered in the gallery',
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -1639,18 +1645,20 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                               _SettingsTile(
                                 icon: SnapSymbols.label,
                                 title: 'Tag Bar Position',
-                                subtitle: _settingsService.isAndroidTagsAtBottom
-                                    ? 'Bottom bar (merged with navigation)'
-                                    : 'Top header',
+                                subtitle: 'Choose where the folder tag bar appears in the gallery',
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(
-                                      _settingsService.isAndroidTagsAtBottom ? 'Bottom' : 'Top',
-                                      style: TextStyle(
-                                        fontFamily: 'JetBrains Mono',
-                                        fontSize: 12,
-                                        color: sc.muted,
+                                    Flexible(
+                                      child: Text(
+                                        _settingsService.isAndroidTagsAtBottom ? 'Bottom' : 'Top',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'JetBrains Mono',
+                                          fontSize: 12,
+                                          color: sc.muted,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 4),
@@ -1942,7 +1950,6 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
           color: sc.border,
         ),
       ),
-      clipBehavior: Clip.antiAlias,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: Material(
@@ -2075,19 +2082,6 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                   ),
                   Flexible(
                     child: Text(
-                      '${threshold.toInt()}%',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: sc.accent,
-                      ),
-                    ),
-                  ),
-                  Flexible(
-                    child: Text(
                       'On (100%)',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -2106,17 +2100,6 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
         ),
       ),
     );
-  }
-
-  String _getThemeLabel(ThemeMode mode) {
-    switch (mode) {
-      case ThemeMode.system:
-        return 'System default (follows OS)';
-      case ThemeMode.dark:
-        return 'Dark mode';
-      case ThemeMode.light:
-        return 'Light mode';
-    }
   }
 
   String _getThemeShortLabel(ThemeMode mode) {
@@ -2424,10 +2407,16 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenWidth = MediaQuery.of(context).size.width;
 
-    return Center(
-      child: Material(
-        color: Colors.transparent,
-        child: AppBlur(
+    return AnimatedPadding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      duration: const Duration(milliseconds: 150),
+      curve: Curves.easeOut,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Material(
+            color: Colors.transparent,
+            child: AppBlur(
           borderRadius: BorderRadius.circular(14),
           sigmaX: 20,
           sigmaY: 20,
@@ -2455,12 +2444,14 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
                 children: [
                   Icon(SnapSymbols.shield_outlined, size: 20, color: sc.accent),
                   const SizedBox(width: 10),
-                  Text(
-                    _isChanging ? 'Change Bin Password' : 'Create Bin Password',
-                    style: AppTypography.heading(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: isDark ? Colors.white : Colors.black,
+                  Expanded(
+                    child: Text(
+                      _isChanging ? 'Change Bin Password' : 'Create Bin Password',
+                      style: AppTypography.heading(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
                     ),
                   ),
                 ],
@@ -2528,7 +2519,7 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
                   style: AppTypography.body(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w400,
-                    color: const Color(0xFFE53935),
+                    color: sc.deleteRed,
                   ),
                 ),
               ],
@@ -2556,6 +2547,8 @@ class _CreateBinPasswordDialogState extends State<_CreateBinPasswordDialog> {
           ),
         ),
       ),
+    ),
+    ),
     );
   }
 
@@ -2638,8 +2631,10 @@ class _DialogActionBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sc = context.snapgroveColors;
-    final Color bgColor = isPrimary ? const Color(0xFFff2a7b) : Colors.transparent;
-    final Color fgColor = isPrimary ? const Color(0xFF000000) : sc.muted;
+    final Color bgColor = isPrimary ? sc.accent : Colors.transparent;
+    final Color fgColor = isPrimary
+        ? (sc.accent.computeLuminance() > 0.4 ? Colors.black : Colors.white)
+        : sc.muted;
 
     return Container(
       constraints: const BoxConstraints(minHeight: 38),

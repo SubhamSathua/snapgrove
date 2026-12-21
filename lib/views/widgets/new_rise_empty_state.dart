@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/locator.dart';
 import '../../services/settings_service.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_typography.dart';
 import 'achievement_stats_card.dart';
 
 /// Vector art + message shown when the user has organized all images
@@ -108,8 +109,7 @@ class _NewRiseEmptyStateState extends State<NewRiseEmptyState>
                 Text(
                   'All caught up!',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
+                  style: AppTypography.heading(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                     color: isDark ? Colors.white : Colors.black87,
@@ -122,8 +122,7 @@ class _NewRiseEmptyStateState extends State<NewRiseEmptyState>
                     _quote,
                     key: const Key('new_rise_quote'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Playfair Display',
+                    style: AppTypography.body(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
                       height: 1.45,

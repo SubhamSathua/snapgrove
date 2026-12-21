@@ -12,8 +12,6 @@ import '../../theme/snap_symbols.dart';
 /// For Gallery & Preview: returns `'cancel'`, `'bin'`, `'permanent'`, or `null`.
 /// For Manage Folders: returns `'cancel'`, `'delete_images'`, `'delete_folder'`, or `null`.
 class DeleteConfirmationSheet {
-  static const Color _roseAccent = Color(0xFFFF1E6E);
-
   static Future<String?> show(
     BuildContext context, {
     required String title,
@@ -36,8 +34,12 @@ class DeleteConfirmationSheet {
         primaryValue ?? (kIsWeb ? 'permanent' : 'bin');
     final effectiveSecondaryLabel =
         secondaryLabel ?? (kIsWeb ? null : 'Permanently Delete');
-    final effectiveSecondaryArmedLabel =
-        secondaryArmedLabel ?? 'Tap again to permanently delete';
+    final isDesktopOrWeb =
+        kIsWeb || defaultTargetPlatform != TargetPlatform.android;
+    final effectiveSecondaryArmedLabel = secondaryArmedLabel ??
+        (isDesktopOrWeb
+            ? 'Click again to permanently delete'
+            : 'Tap again to permanently delete');
     final effectiveSecondaryValue = secondaryValue ?? 'permanent';
 
     return showGeneralDialog<String>(
@@ -133,15 +135,12 @@ class _DeleteConfirmationContentState
         (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ||
             width < 600;
 
-    final surfaceColor = isDark ? const Color(0xFF0A0A0A) : Colors.white;
-    final borderColor =
-        isDark ? const Color(0xFF222222) : const Color(0xFFE4E4E7);
-    final hairlineColor =
-        isDark ? const Color(0xFF1E1E22) : const Color(0xFFE4E4E7);
-    final rowHairlineColor =
-        isDark ? const Color(0xFF161616) : const Color(0xFFF4F4F5);
+    final surfaceColor = sc.surfaceElevated;
+    final borderColor = sc.border;
+    final hairlineColor = sc.border;
+    final rowHairlineColor = sc.border;
     final headlineColor = isDark ? const Color(0xFFF5F5F7) : Colors.black;
-    final subtitleColor = isDark ? const Color(0xFF8E8E93) : sc.muted;
+    final subtitleColor = sc.muted;
 
     final nonCount = widget.nonImageFiles.length;
     final needsCollapse = nonCount > 4;
@@ -192,9 +191,7 @@ class _DeleteConfirmationContentState
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 14),
                     decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF2A2A2A)
-                          : const Color(0xFFD4D4D8),
+                      color: sc.border,
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
@@ -211,7 +208,7 @@ class _DeleteConfirmationContentState
                     color: widget.primaryDestructive ||
                             widget.eyebrow!.toUpperCase() == 'PERMANENT ACTION'
                         ? sc.deleteRed
-                        : (isDark ? const Color(0xFF71717A) : sc.muted),
+                        : sc.muted,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -330,14 +327,10 @@ class _DeleteConfirmationContentState
                   Expanded(
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        backgroundColor: isDark
-                            ? const Color(0xFF0A0A0B)
-                            : const Color(0xFFF4F4F5),
+                        backgroundColor: sc.surfaceElevated,
                         foregroundColor: isDark ? Colors.white : Colors.black,
                         side: BorderSide(
-                          color: isDark
-                              ? const Color(0xFF2A2A2A)
-                              : const Color(0xFFD4D4D8),
+                          color: sc.border,
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(isMobile ? 8 : 10),
@@ -365,46 +358,49 @@ class _DeleteConfirmationContentState
                   ),
                   SizedBox(width: isMobile ? 10 : 12),
                   Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: widget.primaryDestructive
-                            ? sc.deleteRed
-                            : DeleteConfirmationSheet._roseAccent,
-                        foregroundColor: widget.primaryDestructive
-                            ? Colors.white
-                            : Colors.black,
-                        disabledBackgroundColor: (widget.primaryDestructive
-                                ? sc.deleteRed
-                                : DeleteConfirmationSheet._roseAccent)
-                            .withValues(alpha: 0.25),
-                        disabledForegroundColor: (widget.primaryDestructive
-                                ? Colors.white
-                                : Colors.black)
-                            .withValues(alpha: 0.45),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(isMobile ? 8 : 10),
-                        ),
-                        padding: isMobile
-                            ? const EdgeInsets.symmetric(vertical: 12)
-                            : const EdgeInsets.symmetric(
-                                vertical: 14,
-                                horizontal: 16,
-                              ),
-                      ),
-                      onPressed: widget.primaryEnabled
-                          ? () => Navigator.of(context).pop(widget.primaryValue)
-                          : null,
-                      child: Text(
-                        widget.primaryLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
-                        ),
-                      ),
+                    child: Builder(
+                      builder: (context) {
+                        final primaryBg =
+                            widget.primaryDestructive ? sc.deleteRed : sc.accent;
+                        final primaryFg = primaryBg.computeLuminance() > 0.4
+                            ? Colors.black
+                            : Colors.white;
+                        return ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryBg,
+                            foregroundColor: primaryFg,
+                            disabledBackgroundColor:
+                                primaryBg.withValues(alpha: 0.25),
+                            disabledForegroundColor:
+                                primaryFg.withValues(alpha: 0.45),
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(isMobile ? 8 : 10),
+                            ),
+                            padding: isMobile
+                                ? const EdgeInsets.symmetric(vertical: 12)
+                                : const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                    horizontal: 16,
+                                  ),
+                          ),
+                          onPressed: widget.primaryEnabled
+                              ? () =>
+                                  Navigator.of(context).pop(widget.primaryValue)
+                              : null,
+                          child: Text(
+                            widget.primaryLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'JetBrains Mono',
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -427,9 +423,7 @@ class _DeleteConfirmationContentState
                             : Colors.transparent,
                         foregroundColor: _isArmed
                             ? sc.deleteRed
-                            : (isDark
-                                ? const Color(0xFF71717A)
-                                : sc.muted),
+                            : sc.muted,
                         side: BorderSide(
                           color: _isArmed
                               ? sc.deleteRed

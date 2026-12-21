@@ -59,7 +59,10 @@ class SourceCodeView extends StatelessWidget {
                             child: ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: sc.accent,
-                                foregroundColor: Colors.white,
+                                foregroundColor:
+                                    sc.accent.computeLuminance() > 0.4
+                                        ? Colors.black
+                                        : Colors.white,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 22,
                                   vertical: 15,

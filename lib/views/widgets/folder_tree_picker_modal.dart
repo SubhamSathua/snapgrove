@@ -22,6 +22,7 @@ class FolderTreePickerModal extends StatefulWidget {
   final ValueChanged<List<String>>? onMultiSelected;
   final bool scopeToCurrentFolder;
   final bool isPopover;
+  final bool isCenteredDialog;
 
   const FolderTreePickerModal({
     super.key,
@@ -37,6 +38,7 @@ class FolderTreePickerModal extends StatefulWidget {
     this.onMultiSelected,
     this.scopeToCurrentFolder = false,
     this.isPopover = false,
+    this.isCenteredDialog = false,
   });
 
   static Future<String?> show(
@@ -120,6 +122,36 @@ class FolderTreePickerModal extends StatefulWidget {
     String confirmLabel = 'Merge',
     int minSelectionCount = 2,
   }) {
+    final isDesktop = MediaQuery.sizeOf(context).width >= 600 &&
+        (kIsWeb || defaultTargetPlatform != TargetPlatform.android);
+    if (isDesktop) {
+      return showGeneralDialog<List<String>>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: 'Dismiss',
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        transitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (ctx, anim1, anim2) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: FolderTreePickerModal(
+                rootNode: rootNode,
+                multiSelect: true,
+                showRootOption: false,
+                title: title,
+                confirmLabel: confirmLabel,
+                minSelectionCount: minSelectionCount,
+                isCenteredDialog: true,
+                onMultiSelected: (relPaths) => Navigator.of(ctx).pop(relPaths),
+              ),
+            ),
+          );
+        },
+        transitionBuilder: AppSprings.dialogTransitionBuilder,
+      );
+    }
+
     return showModalBottomSheet<List<String>>(
       context: context,
       isScrollControlled: true,
@@ -445,7 +477,7 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
               ),
             ),
     );
-    if (widget.isPopover) return content;
+    if (widget.isPopover || widget.isCenteredDialog) return content;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => Navigator.of(context).pop(),
@@ -573,7 +605,7 @@ class _FolderTreePickerModalState extends State<FolderTreePickerModal> {
       borderRadius: BorderRadius.circular(8),
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 1),
-        padding: EdgeInsets.fromLTRB(2 + (depth * 18.0), 2, 12, 2),
+        padding: EdgeInsets.fromLTRB(2 + (depth.clamp(0, 6) * 18.0), 2, 12, 2),
         decoration: BoxDecoration(
           color: isSelected ? selectedBgColor : Colors.transparent,
           borderRadius: BorderRadius.circular(8),

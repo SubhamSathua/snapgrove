@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../core/locator.dart';
 import '../services/bin_service.dart';
 import '../theme/app_blur.dart';
@@ -27,6 +28,7 @@ class BinView extends StatefulWidget {
 
 class _BinViewState extends State<BinView> {
   late BinViewModel _viewModel;
+  final ScrollController _gridScrollController = ScrollController();
   bool _isExplicitSelectionMode = false;
 
   bool get _inSelectionMode =>
@@ -37,6 +39,12 @@ class _BinViewState extends State<BinView> {
     super.initState();
     _viewModel = locator<BinViewModel>();
     _viewModel.loadBin();
+  }
+
+  @override
+  void dispose() {
+    _gridScrollController.dispose();
+    super.dispose();
   }
 
   void _exitSelectionMode() {
@@ -144,7 +152,32 @@ class _BinViewState extends State<BinView> {
             child: Scaffold(
               backgroundColor:
                   isDark ? Colors.black : Theme.of(context).scaffoldBackgroundColor,
-              body: Column(
+              body: Focus(
+                autofocus: true,
+                onKeyEvent: (FocusNode node, KeyEvent event) {
+                  if (event is KeyDownEvent) {
+                    final isMetaOrCtrl = HardwareKeyboard.instance.isControlPressed ||
+                        HardwareKeyboard.instance.isMetaPressed;
+                    if (isMetaOrCtrl && event.logicalKey == LogicalKeyboardKey.keyA) {
+                      if (!_viewModel.isRestoring && _viewModel.files.isNotEmpty) {
+                        if (_viewModel.isAllSelected) {
+                          _viewModel.clearSelection();
+                        } else {
+                          _viewModel.selectAll();
+                        }
+                        return KeyEventResult.handled;
+                      }
+                    } else if (event.logicalKey == LogicalKeyboardKey.delete ||
+                        event.logicalKey == LogicalKeyboardKey.backspace) {
+                      if (!_viewModel.isRestoring && _viewModel.selectedCount > 0) {
+                        _confirmDeleteSelected();
+                        return KeyEventResult.handled;
+                      }
+                    }
+                  }
+                  return KeyEventResult.ignored;
+                },
+                child: Column(
                 children: [
                   _buildTopAppBar(sc, isDark, inSelectMode),
                   Expanded(
@@ -170,6 +203,7 @@ class _BinViewState extends State<BinView> {
                     ),
                   ),
                 ],
+              ),
               ),
             ),
           ),
@@ -205,31 +239,38 @@ class _BinViewState extends State<BinView> {
               ? Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        _CircleIconButton(
-                          icon: SnapSymbols.close,
-                          iconSize: 16,
-                          bgColor: btnBg,
-                          hoverColor: btnHover,
-                          iconColor: iconColor,
-                          tooltip: 'Exit selection',
-                          onTap: _viewModel.isRestoring
-                              ? null
-                              : _exitSelectionMode,
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          '${_viewModel.selectedCount} Selected',
-                          style: AppTypography.heading(
-                            fontSize: 21,
-                            fontWeight: FontWeight.w600,
-                            color: titleColor,
-                            height: 1.0,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          _CircleIconButton(
+                            icon: SnapSymbols.close,
+                            iconSize: 16,
+                            bgColor: btnBg,
+                            hoverColor: btnHover,
+                            iconColor: iconColor,
+                            tooltip: 'Exit selection',
+                            onTap: _viewModel.isRestoring
+                                ? null
+                                : _exitSelectionMode,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              '${_viewModel.selectedCount} Selected',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.heading(
+                                fontSize: 21,
+                                fontWeight: FontWeight.w600,
+                                color: titleColor,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     TextButton(
                       onPressed: _viewModel.isRestoring
                           ? null
@@ -265,31 +306,38 @@ class _BinViewState extends State<BinView> {
               : Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        _CircleIconButton(
-                          icon: SnapSymbols.arrow_back_ios_new,
-                          iconSize: 16,
-                          bgColor: btnBg,
-                          hoverColor: btnHover,
-                          iconColor: iconColor,
-                          tooltip: 'Back',
-                          onTap: _viewModel.isRestoring
-                              ? null
-                              : () => Navigator.of(context).pop(),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'Recycle Bin',
-                          style: AppTypography.heading(
-                            fontSize: 21,
-                            fontWeight: FontWeight.w600,
-                            color: titleColor,
-                            height: 1.0,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          _CircleIconButton(
+                            icon: SnapSymbols.arrow_back_ios_new,
+                            iconSize: 16,
+                            bgColor: btnBg,
+                            hoverColor: btnHover,
+                            iconColor: iconColor,
+                            tooltip: 'Back',
+                            onTap: _viewModel.isRestoring
+                                ? null
+                                : () => Navigator.of(context).pop(),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Recycle Bin',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.heading(
+                                fontSize: 21,
+                                fontWeight: FontWeight.w600,
+                                color: titleColor,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -556,8 +604,13 @@ class _BinViewState extends State<BinView> {
 
     final width = MediaQuery.sizeOf(context).width;
     final crossAxisCount = width > 900 ? 5 : (width > 600 ? 4 : 3);
+    final isDesktop = kIsWeb ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.linux;
 
-    return GridView.builder(
+    final grid = GridView.builder(
+      controller: _gridScrollController,
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 112),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: crossAxisCount,
@@ -598,6 +651,15 @@ class _BinViewState extends State<BinView> {
         );
       },
     );
+
+    if (isDesktop) {
+      return Scrollbar(
+        controller: _gridScrollController,
+        thumbVisibility: true,
+        child: grid,
+      );
+    }
+    return grid;
   }
 
   Widget _buildFloatingActionDock(SnapgroveColors sc, bool isDark) {
@@ -899,6 +961,7 @@ class _BinThumbnailTile extends StatefulWidget {
 class _BinThumbnailTileState extends State<_BinThumbnailTile> {
   Uint8List? _decryptedBytes;
   bool _isLoading = true;
+  bool _isHovered = false;
 
   @override
   void initState() {
@@ -938,19 +1001,25 @@ class _BinThumbnailTileState extends State<_BinThumbnailTile> {
     final days = widget.file.daysRemaining;
     final expiringSoon = days <= 7;
 
-    return GestureDetector(
-      onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF0D0D10) : sc.surfaceMuted,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: widget.isSelected ? sc.accent : sc.border,
-            width: widget.isSelected ? 2 : 1,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF0D0D10) : sc.surfaceMuted,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: widget.isSelected
+                  ? sc.accent
+                  : (_isHovered ? sc.accent.withValues(alpha: 0.6) : sc.border),
+              width: widget.isSelected ? 2 : 1,
+            ),
           ),
-        ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(widget.isSelected ? 10 : 11),
           child: Stack(
@@ -1091,6 +1160,7 @@ class _BinThumbnailTileState extends State<_BinThumbnailTile> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
