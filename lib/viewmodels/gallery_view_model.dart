@@ -3,6 +3,7 @@ import '../models/folder_node.dart';
 import '../models/move_transaction.dart';
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
@@ -52,6 +53,7 @@ class GalleryViewModel extends ChangeNotifier {
   // Selection state (path-based file identity)
   bool _isSelectionMode = false;
   final Set<String> _selectedPaths = {};
+  String? _selectionAnchorPath;
   
   // Move transaction journal for exact undo
   List<MoveRecord> _lastMoveRecords = [];
@@ -727,16 +729,23 @@ class GalleryViewModel extends ChangeNotifier {
     }
     _isSelectionMode = true;
     _selectedPaths.clear();
+    _selectionAnchorPath = null;
     if (_folderSortOrder == 'frequent_desc') {
       _applyFolderSort();
     }
     if (initialPath != null) {
-      _selectedPaths.add(normalizePathKey(initialPath));
+      final key = normalizePathKey(initialPath);
+      _selectedPaths.add(key);
+      _selectionAnchorPath = key;
     } else if (initialIndex != null) {
       if (initialIndex >= 0 && initialIndex < _files.length) {
-        _selectedPaths.add(normalizePathKey(_files[initialIndex]));
+        final key = normalizePathKey(_files[initialIndex]);
+        _selectedPaths.add(key);
+        _selectionAnchorPath = key;
       } else if (_files.isEmpty) {
-        _selectedPaths.add('#index_$initialIndex');
+        final key = '#index_$initialIndex';
+        _selectedPaths.add(key);
+        _selectionAnchorPath = key;
       }
     }
     notifyListeners();
@@ -755,6 +764,7 @@ class GalleryViewModel extends ChangeNotifier {
     _selectedPaths
       ..clear()
       ..addAll(matchedKeys);
+    _selectionAnchorPath = null;
     if (_folderSortOrder == 'frequent_desc') {
       _applyFolderSort();
     }
@@ -787,6 +797,7 @@ class GalleryViewModel extends ChangeNotifier {
     if (_isSelectionMode) {
       _isSelectionMode = false;
       _selectedPaths.clear();
+      _selectionAnchorPath = null;
       notifyListeners();
     }
   }
@@ -812,6 +823,70 @@ class GalleryViewModel extends ChangeNotifier {
     } else {
       _selectedPaths.add(key);
     }
+    _selectionAnchorPath = key;
+    notifyListeners();
+  }
+
+  /// Selects all non-fading items between the current selection anchor and
+  /// [targetPath] inclusive, keeping the anchor unchanged so repeated
+  /// Shift+Clicks adjust the range cleanly.
+  void selectRangeTo(String targetPath) {
+    final anchorPath = _selectionAnchorPath;
+    final anchorIdx = anchorPath != null ? indexOfPath(anchorPath) : null;
+    final targetIdx = indexOfPath(targetPath);
+    if (anchorIdx == null || targetIdx == null) {
+      if (!_isSelectionMode) {
+        enterSelectionMode(initialPath: targetPath);
+      } else {
+        toggleSelection(targetPath);
+      }
+      return;
+    }
+    final start = math.min(anchorIdx, targetIdx);
+    final end = math.max(anchorIdx, targetIdx);
+    if (!_isSelectionMode) {
+      _isSelectionMode = true;
+      if (_folderSortOrder == 'frequent_desc') {
+        _applyFolderSort();
+      }
+    }
+    for (final filePath in _files.sublist(start, end + 1)) {
+      final key = normalizePathKey(filePath);
+      if (_fadingOutPaths.containsKey(key)) continue;
+      _selectedPaths.add(key);
+    }
+    notifyListeners();
+  }
+
+  /// Replaces the active selection with [baseSelection] unioned with all
+  /// non-fading items in `[min(startIdx, endIdx) .. max(startIdx, endIdx)]`.
+  void applyDragSelectionRange(
+    Set<String> baseSelection,
+    int startIdx,
+    int endIdx,
+  ) {
+    if (!_isSelectionMode) {
+      _isSelectionMode = true;
+      if (_folderSortOrder == 'frequent_desc') {
+        _applyFolderSort();
+      }
+    }
+    _selectedPaths
+      ..clear()
+      ..addAll(
+        baseSelection.map(
+          (item) => item.startsWith('#index_') ? item : normalizePathKey(item),
+        ),
+      );
+    if (_files.isNotEmpty) {
+      final start = math.min(startIdx, endIdx).clamp(0, _files.length - 1);
+      final end = math.max(startIdx, endIdx).clamp(0, _files.length - 1);
+      for (int i = start; i <= end; i++) {
+        final key = normalizePathKey(_files[i]);
+        if (_fadingOutPaths.containsKey(key)) continue;
+        _selectedPaths.add(key);
+      }
+    }
     notifyListeners();
   }
 
@@ -828,6 +903,7 @@ class GalleryViewModel extends ChangeNotifier {
 
   void clearSelection() {
     _selectedPaths.clear();
+    _selectionAnchorPath = null;
     notifyListeners();
   }
 

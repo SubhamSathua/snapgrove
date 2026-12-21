@@ -30,6 +30,7 @@ import 'manage_folders_view.dart';
 import 'widgets/delete_confirmation_sheet.dart';
 import 'widgets/folder_tree_picker_modal.dart';
 import 'widgets/gallery_scroll_overlay.dart';
+import 'widgets/grid_drag_select.dart';
 import 'widgets/new_rise_empty_state.dart';
 import 'widgets/m3_switch.dart';
 import 'theme_dialog.dart';
@@ -56,6 +57,12 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
   bool _isTransitioning = true;
   final _thumbnailManager = ThumbnailManager();
   final ScrollController _scrollController = ScrollController();
+  final GlobalKey _gridSliverKey = GlobalKey();
+  final GlobalKey _scrollViewportKey = GlobalKey();
+  GridDragSelectController? _dragSelectController;
+  Set<String> _preDragSelection = {};
+  int _currentEffectiveColumns = 3;
+  double _currentGridSpacing = 6.0;
 
   // Grid Configuration
   int? _userSelectedColumns;
@@ -74,6 +81,27 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     super.initState();
     SystemUiUtil.restoreSystemUI();
     _viewModel = locator<GalleryViewModel>(param1: widget.path);
+    _dragSelectController = GridDragSelectController(
+      scrollController: _scrollController,
+      gridKey: _gridSliverKey,
+      itemCount: () => _viewModel.files.length,
+      crossAxisCount: () => _currentEffectiveColumns,
+      mainAxisSpacing: () => _currentGridSpacing,
+      crossAxisSpacing: () => _currentGridSpacing,
+      horizontalPadding: 10.0,
+      onRangeChanged: (startIdx, currentIdx) {
+        _viewModel.applyDragSelectionRange(
+          _preDragSelection,
+          startIdx,
+          currentIdx,
+        );
+      },
+      onDragStateChanged: () {
+        if (mounted) {
+          setState(() {});
+        }
+      },
+    );
 
     _loadGridPreference();
 
@@ -87,6 +115,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
 
   @override
   void dispose() {
+    _dragSelectController?.dispose();
     _scrollController.dispose();
     _viewModel.dispose();
     super.dispose();
@@ -109,6 +138,12 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
       initialIndex: initialIndex,
       initialPath: initialPath,
     );
+  }
+
+  void _enterSelectionModeAt(int index) {
+    if (!_isSelectionMode) {
+      _enterSelectionMode(initialIndex: index);
+    }
   }
 
   void _exitSelectionMode() {
@@ -1861,6 +1896,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     final screenWidth = MediaQuery.sizeOf(context).width;
     final screenHeight = MediaQuery.sizeOf(context).height;
     final double gridSpacing = (screenWidth < 600 && effectiveColumns >= 5) ? 3.0 : 6.0;
+    _currentEffectiveColumns = effectiveColumns;
+    _currentGridSpacing = gridSpacing;
     final queueFolderName = _resolveQueueFolderName();
     final canMoveToQueue = _isQueueActionEnabled(queueFolderName);
     final queueTooltip = _getQueueActionTooltip(queueFolderName);
@@ -1869,8 +1906,11 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
     final skeletonCount = effectiveColumns * rowsNeeded;
 
     return CustomScrollView(
+      key: _scrollViewportKey,
       controller: _scrollController,
-      physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+      physics: (_dragSelectController?.isDragging ?? false)
+          ? const NeverScrollableScrollPhysics()
+          : const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
       scrollCacheExtent: const ScrollCacheExtent.pixels(1500),
       slivers: [
         if (useTopPane)
@@ -2120,6 +2160,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             sliver: SliverGrid(
+              key: _gridSliverKey,
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: effectiveColumns,
                 mainAxisSpacing: gridSpacing,
@@ -2130,6 +2171,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                 (context, index) {
                   final path = _viewModel.files[index];
                   final subfolderTag = _viewModel.getSubfolderTag(path);
+                  final isAndroidPlatform =
+                      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
                   return _GalleryItem(
                     key: ValueKey<String>(path),
                     path: path,
@@ -2139,7 +2182,15 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     isSelected: _viewModel.isPathSelected(path),
                     dustFadeKind: _viewModel.fadingKindFor(path),
                     isRestoring: _viewModel.isRestoringPath(path),
-                    onSelectionTap: () => _toggleSelection(path),
+                    onSelectionTap: () {
+                      if (_isSelectionMode &&
+                          (kIsWeb || defaultTargetPlatform != TargetPlatform.android) &&
+                          HardwareKeyboard.instance.isShiftPressed) {
+                        _viewModel.selectRangeTo(path);
+                      } else {
+                        _toggleSelection(path);
+                      }
+                    },
                     onOpenPreview: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
@@ -2164,13 +2215,61 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                         ),
                       ).then((_) => SystemUiUtil.restoreSystemUI());
                     },
-                    onLongPress: () {
-                      if (_isSelectionMode) {
-                        _toggleSelection(path);
-                      } else {
-                        _enterSelectionMode(initialPath: path);
-                      }
-                    },
+                    onLongPress: isAndroidPlatform
+                        ? null
+                        : () {
+                            if (_isSelectionMode) {
+                              _toggleSelection(path);
+                            } else {
+                              _enterSelectionMode(initialPath: path);
+                            }
+                          },
+                    onLongPressStart: isAndroidPlatform
+                        ? (details) {
+                            final viewportObj = _scrollViewportKey
+                                .currentContext
+                                ?.findRenderObject();
+                            if (viewportObj is! RenderBox ||
+                                !viewportObj.attached) {
+                              return;
+                            }
+                            _preDragSelection =
+                                Set<String>.from(_viewModel.selectedPaths);
+                            _enterSelectionModeAt(index);
+                            _dragSelectController?.startDrag(
+                              details.globalPosition,
+                              index,
+                              viewportObj,
+                              topEdgeZone:
+                                  MediaQuery.paddingOf(context).top + 100,
+                              bottomEdgeZone:
+                                  MediaQuery.paddingOf(context).bottom +
+                                      extraBottomPadding +
+                                      60,
+                            );
+                          }
+                        : null,
+                    onLongPressMoveUpdate: isAndroidPlatform
+                        ? (details) {
+                            final viewportObj = _scrollViewportKey
+                                .currentContext
+                                ?.findRenderObject();
+                            if (viewportObj is! RenderBox ||
+                                !viewportObj.attached) {
+                              return;
+                            }
+                            _dragSelectController?.updateDrag(
+                              details.globalPosition,
+                              viewportObj,
+                            );
+                          }
+                        : null,
+                    onLongPressEnd: isAndroidPlatform
+                        ? (_) => _dragSelectController?.endDrag()
+                        : null,
+                    onLongPressCancel: isAndroidPlatform
+                        ? () => _dragSelectController?.endDrag()
+                        : null,
                     onRightClick: (position) => _showContextMenu(context, position, path),
                   );
                 },
@@ -2932,6 +3031,10 @@ class _GalleryItem extends StatefulWidget {
   final VoidCallback? onSelectionTap;
   final VoidCallback? onOpenPreview;
   final VoidCallback? onLongPress;
+  final GestureLongPressStartCallback? onLongPressStart;
+  final GestureLongPressMoveUpdateCallback? onLongPressMoveUpdate;
+  final GestureLongPressEndCallback? onLongPressEnd;
+  final VoidCallback? onLongPressCancel;
   final void Function(Offset)? onRightClick;
 
   const _GalleryItem({
@@ -2946,6 +3049,10 @@ class _GalleryItem extends StatefulWidget {
     this.onSelectionTap,
     this.onOpenPreview,
     this.onLongPress,
+    this.onLongPressStart,
+    this.onLongPressMoveUpdate,
+    this.onLongPressEnd,
+    this.onLongPressCancel,
     this.onRightClick,
   });
 
@@ -2983,6 +3090,10 @@ class _GalleryItemState extends State<_GalleryItem> {
           }
         },
         onLongPress: widget.onLongPress,
+        onLongPressStart: widget.onLongPressStart,
+        onLongPressMoveUpdate: widget.onLongPressMoveUpdate,
+        onLongPressEnd: widget.onLongPressEnd,
+        onLongPressCancel: widget.onLongPressCancel,
         onSecondaryTapUp: widget.onRightClick != null
             ? (details) => widget.onRightClick!(details.globalPosition)
             : null,

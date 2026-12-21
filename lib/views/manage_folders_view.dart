@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +30,7 @@ import 'widgets/delete_confirmation_sheet.dart';
 import 'widgets/esc_back_scope.dart';
 import 'widgets/folder_tree_picker_modal.dart';
 import 'widgets/gallery_scroll_overlay.dart';
+import 'widgets/grid_drag_select.dart';
 import 'image_preview_view.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -81,6 +83,13 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   final Set<String> _selectedImagePaths = {};
   final ValueNotifier<int> _selectionVersion = ValueNotifier<int>(0);
   bool _isSelectionMode = false;
+  String? _selectionAnchorPath;
+
+  // Drag-to-select (Android)
+  final GlobalKey _imageGridSliverKey = GlobalKey();
+  final GlobalKey _scrollViewportKey = GlobalKey();
+  GridDragSelectController? _dragSelectController;
+  Set<String> _preDragSelection = {};
 
   // Move / Delete dust-fade & Undo restore glow state
   final Map<String, DustFadeKind> _fadingOutPaths = {};
@@ -109,6 +118,20 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       _isLoading = false;
     }
     _scrollController.addListener(_onScroll);
+    _dragSelectController = GridDragSelectController(
+      scrollController: _scrollController,
+      gridKey: _imageGridSliverKey,
+      itemCount: () => _currentImages.length,
+      crossAxisCount: () =>
+          mounted ? _getEffectiveColumns(MediaQuery.sizeOf(context).width) : 3,
+      mainAxisSpacing: _currentGridSpacing,
+      crossAxisSpacing: _currentGridSpacing,
+      horizontalPadding: 16.0,
+      onRangeChanged: _onDragSelectRangeChanged,
+      onDragStateChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
     _loadPreferences();
     _loadTreeAndCurrentLevel(silent: widget.initialTree != null);
   }
@@ -117,6 +140,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   void dispose() {
     _cancelDustFadeTimers();
     _dismissPendingMergeUndo();
+    _dragSelectController?.dispose();
     _selectionVersion.dispose();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -509,12 +533,14 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   void _switchFolderLevel(VoidCallback mutateStack) {
     final gen = ++_navigationGeneration;
     _cancelDustFadeTimers();
+    _dragSelectController?.endDrag();
     setState(() {
       mutateStack();
       _currentImages = [];
       _selectedImagePaths.clear();
       _restoringPaths.clear();
       _isSelectionMode = false;
+      _selectionAnchorPath = null;
       _isRootHidden = false;
       _isNavigatingFolder = true;
     });
@@ -553,6 +579,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     if (_selectedImagePaths.isEmpty) {
       setState(() {
         _isSelectionMode = false;
+        _selectionAnchorPath = null;
         _selectedImagePaths.clear();
       });
       return;
@@ -695,6 +722,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     if (result == true && mounted) {
       setState(() {
         _isSelectionMode = false;
+        _selectionAnchorPath = null;
         _selectedImagePaths.clear();
       });
     }
@@ -976,6 +1004,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       setState(() {
         _isSelectionMode = true;
         _selectedImagePaths.add(imgPath);
+        _selectionAnchorPath = imgPath;
         _selectionVersion.value++;
       });
     } else if (selected == 'select_all') {
@@ -1658,6 +1687,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           _startDustFade(selectedFiles, DustFadeKind.delete);
           _selectedImagePaths.clear();
           _isSelectionMode = false;
+          _selectionAnchorPath = null;
           _selectionVersion.value++;
         });
         _notificationService.showSnackBar(
@@ -1671,6 +1701,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           _selectedImagePaths.removeWhere(succeededSet.contains);
           if (_selectedImagePaths.isEmpty) {
             _isSelectionMode = false;
+            _selectionAnchorPath = null;
           }
           _selectionVersion.value++;
         });
@@ -1698,6 +1729,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           _startDustFade(selectedFiles, DustFadeKind.delete);
           _selectedImagePaths.clear();
           _isSelectionMode = false;
+          _selectionAnchorPath = null;
           _selectionVersion.value++;
         });
         _notificationService.showSnackBar(
@@ -1711,6 +1743,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           _selectedImagePaths.removeWhere(succeededSet.contains);
           if (_selectedImagePaths.isEmpty) {
             _isSelectionMode = false;
+            _selectionAnchorPath = null;
           }
           _selectionVersion.value++;
         });
@@ -1779,6 +1812,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
               _startDustFade(selectedList, DustFadeKind.move);
               _selectedImagePaths.clear();
               _isSelectionMode = false;
+              _selectionAnchorPath = null;
               _selectionVersion.value++;
             });
           } else {
@@ -1789,6 +1823,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
               _selectedImagePaths.removeWhere((p) => succeededKeys.contains(p));
               if (_selectedImagePaths.isEmpty) {
                 _isSelectionMode = false;
+                _selectionAnchorPath = null;
               }
               _selectionVersion.value++;
             });
@@ -2272,11 +2307,16 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                             );
                           },
                         )
-                      : CustomScrollView(
+                      : KeyedSubtree(
                           key: ValueKey<String>(
                               'manage_scroll_$_currentRelPath'),
-                          controller: _scrollController,
-                          slivers: [
+                          child: CustomScrollView(
+                            key: _scrollViewportKey,
+                            controller: _scrollController,
+                            physics: _dragSelectController?.isDragging == true
+                                ? const NeverScrollableScrollPhysics()
+                                : null,
+                            slivers: [
                             SliverToBoxAdapter(
                               child: SizedBox(height: stickyHeaderHeight),
                             ),
@@ -2454,6 +2494,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                                               ? 3.0
                                               : 6.0;
                                       return SliverGrid(
+                                        key: _imageGridSliverKey,
                                         gridDelegate:
                                             SliverGridDelegateWithFixedCrossAxisCount(
                                           crossAxisCount: effectiveColumns,
@@ -2482,6 +2523,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                             ),
                           ],
                         ),
+                      ),
 
                   // ── Sticky blurred Top Header + Breadcrumb ─────────────────
                   Positioned(
@@ -3211,6 +3253,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                 case 'unselect_all':
                   setState(() {
                     _selectedImagePaths.clear();
+                    _selectionAnchorPath = null;
                     _selectionVersion.value++;
                   });
                   break;
@@ -3218,6 +3261,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                   setState(() {
                     _isSelectionMode = false;
                     _selectedImagePaths.clear();
+                    _selectionAnchorPath = null;
                     _selectionVersion.value++;
                   });
                   break;
@@ -4049,15 +4093,75 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     }
   }
 
+  double _currentGridSpacing() {
+    if (!mounted) return 6.0;
+    final width = MediaQuery.sizeOf(context).width;
+    final effectiveColumns = _getEffectiveColumns(width);
+    return (width < 600 && effectiveColumns >= 5) ? 3.0 : 6.0;
+  }
+
   void _toggleImageSelection(String imgPath) {
     if (_fadingOutPaths.containsKey(imgPath)) return;
     setState(() {
       if (_selectedImagePaths.contains(imgPath)) {
         _selectedImagePaths.remove(imgPath);
-        if (_selectedImagePaths.isEmpty) _isSelectionMode = false;
+        if (_selectedImagePaths.isEmpty) {
+          _isSelectionMode = false;
+          _selectionAnchorPath = null;
+        } else {
+          _selectionAnchorPath = imgPath;
+        }
       } else {
         _selectedImagePaths.add(imgPath);
+        _selectionAnchorPath = imgPath;
       }
+      _selectionVersion.value++;
+    });
+  }
+
+  void _selectImageRangeTo(String imgPath) {
+    if (_fadingOutPaths.containsKey(imgPath)) return;
+    final anchor = _selectionAnchorPath;
+    if (anchor == null) {
+      _toggleImageSelection(imgPath);
+      return;
+    }
+    final anchorIdx = _currentImages.indexOf(anchor);
+    final targetIdx = _currentImages.indexOf(imgPath);
+    if (anchorIdx < 0 || targetIdx < 0) {
+      _toggleImageSelection(imgPath);
+      return;
+    }
+    final start = math.min(anchorIdx, targetIdx);
+    final end = math.max(anchorIdx, targetIdx);
+    setState(() {
+      for (int i = start; i <= end; i++) {
+        final path = _currentImages[i];
+        if (!_fadingOutPaths.containsKey(path)) {
+          _selectedImagePaths.add(path);
+        }
+      }
+      _selectionVersion.value++;
+    });
+  }
+
+  void _onDragSelectRangeChanged(int startIdx, int currentIdx) {
+    if (_currentImages.isEmpty) return;
+    final start =
+        math.min(startIdx, currentIdx).clamp(0, _currentImages.length - 1);
+    final end =
+        math.max(startIdx, currentIdx).clamp(0, _currentImages.length - 1);
+    final next = Set<String>.from(_preDragSelection);
+    for (int i = start; i <= end; i++) {
+      final path = _currentImages[i];
+      if (!_fadingOutPaths.containsKey(path)) {
+        next.add(path);
+      }
+    }
+    setState(() {
+      _selectedImagePaths
+        ..clear()
+        ..addAll(next);
       _selectionVersion.value++;
     });
   }
@@ -4074,6 +4178,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
   void _clearImageSelection() {
     setState(() {
       _selectedImagePaths.clear();
+      _selectionAnchorPath = null;
       _selectionVersion.value++;
     });
   }
@@ -4166,18 +4271,61 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       isRestoring: isRestoring,
       onTap: () {
         if (_isSelectionMode) {
-          _toggleImageSelection(imgPath);
+          if (isDesktopPlatform && HardwareKeyboard.instance.isShiftPressed) {
+            _selectImageRangeTo(imgPath);
+          } else {
+            _toggleImageSelection(imgPath);
+          }
         } else {
           _openImagePreview(index);
         }
       },
-      onLongPress: () {
-        setState(() {
-          _isSelectionMode = true;
-          _selectedImagePaths.add(imgPath);
-          _selectionVersion.value++;
-        });
-      },
+      onLongPress: !isAndroid
+          ? () {
+              setState(() {
+                _isSelectionMode = true;
+                _selectedImagePaths.add(imgPath);
+                _selectionAnchorPath = imgPath;
+                _selectionVersion.value++;
+              });
+            }
+          : null,
+      onLongPressStart: isAndroid
+          ? (details) {
+              if (_fadingOutPaths.containsKey(imgPath)) return;
+              _preDragSelection = Set<String>.from(_selectedImagePaths);
+              setState(() {
+                _isSelectionMode = true;
+                _selectedImagePaths.add(imgPath);
+                _selectionAnchorPath = imgPath;
+                _selectionVersion.value++;
+              });
+              final viewportBox = _scrollViewportKey.currentContext
+                  ?.findRenderObject() as RenderBox?;
+              if (viewportBox != null) {
+                _dragSelectController?.startDrag(
+                  details.globalPosition,
+                  index,
+                  viewportBox,
+                );
+              }
+            }
+          : null,
+      onLongPressMoveUpdate: isAndroid
+          ? (details) {
+              final viewportBox = _scrollViewportKey.currentContext
+                  ?.findRenderObject() as RenderBox?;
+              if (viewportBox != null) {
+                _dragSelectController?.updateDrag(
+                  details.globalPosition,
+                  viewportBox,
+                );
+              }
+            }
+          : null,
+      onLongPressEnd: isAndroid ? (_) => _dragSelectController?.endDrag() : null,
+      onLongPressCancel:
+          isAndroid ? () => _dragSelectController?.endDrag() : null,
       onSecondaryTapUp: !isAndroid
           ? (details) =>
               _showImageContextMenu(context, imgPath, details.globalPosition)
@@ -4187,6 +4335,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           setState(() {
             _isSelectionMode = true;
             _selectedImagePaths.add(imgPath);
+            _selectionAnchorPath = imgPath;
             _selectionVersion.value++;
           });
         } else {
@@ -4603,6 +4752,10 @@ class _ManageFolderImageTile extends StatefulWidget {
   final bool isRestoring;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final GestureLongPressStartCallback? onLongPressStart;
+  final GestureLongPressMoveUpdateCallback? onLongPressMoveUpdate;
+  final GestureLongPressEndCallback? onLongPressEnd;
+  final VoidCallback? onLongPressCancel;
   final GestureTapUpCallback? onSecondaryTapUp;
   final VoidCallback? onToggleSelection;
   final VoidCallback? onQuickPreview;
@@ -4617,6 +4770,10 @@ class _ManageFolderImageTile extends StatefulWidget {
     this.isRestoring = false,
     this.onTap,
     this.onLongPress,
+    this.onLongPressStart,
+    this.onLongPressMoveUpdate,
+    this.onLongPressEnd,
+    this.onLongPressCancel,
     this.onSecondaryTapUp,
     this.onToggleSelection,
     this.onQuickPreview,
@@ -4893,6 +5050,16 @@ class _ManageFolderImageTileState extends State<_ManageFolderImageTile> {
         ),
       ),
     );
+
+    if (widget.onLongPressStart != null) {
+      tile = GestureDetector(
+        onLongPressStart: widget.onLongPressStart,
+        onLongPressMoveUpdate: widget.onLongPressMoveUpdate,
+        onLongPressEnd: widget.onLongPressEnd,
+        onLongPressCancel: widget.onLongPressCancel,
+        child: tile,
+      );
+    }
 
     if (!isDesktop) return tile;
 
