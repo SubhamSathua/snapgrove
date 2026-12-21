@@ -1454,7 +1454,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                       _playedAllCaughtUpSound = false;
                     }
                     final double bottomOverlayHeight = isAndroidTagsAtBottom
-                        ? (_viewModel.selectedCount > 0 ? 116.0 : 68.0)
+                        ? (_viewModel.selectedCount > 0 ? 122.0 : 74.0)
                         : (!isAndroidTagsAtBottom && _isSelectionMode && useTopPane)
                             ? 68.0
                             : 0.0;
@@ -1611,7 +1611,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       SizedBox(
-                                        height: 34,
+                                        height: 40,
                                         child: _HorizontalChipsBar(
                                           subfolders: _viewModel.subfolders,
                                           isTagsLoading: _viewModel.isTagsLoading,
@@ -1623,17 +1623,8 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                                         ),
                                       ),
                                       if (_viewModel.selectedCount > 0)
-                                        Container(
-                                          margin: const EdgeInsets.only(top: 8),
+                                        Padding(
                                           padding: const EdgeInsets.only(top: 8),
-                                          decoration: BoxDecoration(
-                                            border: Border(
-                                              top: BorderSide(
-                                                color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
-                                                width: 1,
-                                              ),
-                                            ),
-                                          ),
                                           child: Row(
                                             children: [
                                               _CircularDeleteButton(
@@ -3298,7 +3289,7 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
     required this.accentColor,
   });
 
-  double get _height => topPadding + 52.0 + (showTagsBar ? 44.0 : 0.0);
+  double get _height => topPadding + 52.0 + (showTagsBar ? 48.0 : 0.0);
 
   @override
   double get minExtent => _height;
@@ -3450,15 +3441,18 @@ class _UnifiedMobileSelectionHeaderDelegate extends SliverPersistentHeaderDelega
             // Row 2: Tags horizontal chips bar (full width)
             if (showTagsBar)
               Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
-                child: _HorizontalChipsBar(
-                  subfolders: subfolders,
-                  isTagsLoading: isTagsLoading,
-                  onMoveToFolder: onMoveToFolder,
-                  onRenameFolder: onRenameFolder,
-                  isFolderEnabled: isFolderEnabled,
-                  getFolderTooltip: getFolderTooltip,
-                  hasSubfolders: hasSubfolders,
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                child: SizedBox(
+                  height: 40,
+                  child: _HorizontalChipsBar(
+                    subfolders: subfolders,
+                    isTagsLoading: isTagsLoading,
+                    onMoveToFolder: onMoveToFolder,
+                    onRenameFolder: onRenameFolder,
+                    isFolderEnabled: isFolderEnabled,
+                    getFolderTooltip: getFolderTooltip,
+                    hasSubfolders: hasSubfolders,
+                  ),
                 ),
               ),
           ],
@@ -3695,111 +3689,25 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
             left: 0,
             top: 0,
             bottom: 0,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _scroll(-140),
-              child: Container(
-                width: 36,
-                height: 36,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    bgColor.withValues(alpha: 0.70),
-                    bgColor.withValues(alpha: 0.65),
-                    bgColor.withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-              padding: const EdgeInsets.only(right: 6),
-              child: Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: Material(
-                    color: sc.surfaceElevated.withValues(alpha: 0.85),
-                    shape: CircleBorder(
-                      side: BorderSide(
-                        color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    elevation: 2,
-                    shadowColor: Colors.black.withValues(alpha: 0.12),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => _scroll(-140),
-                      hoverColor: sc.menuHover,
-                      splashColor: sc.rippleColor,
-                      highlightColor: sc.rippleColor.withValues(alpha: 0.15),
-                      child: Center(
-                        child: Icon(
-                          SnapSymbols.chevron_left,
-                          size: 16,
-                          color: isDark ? Colors.white : Colors.black,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            child: Center(
+              child: _GalleryScrollArrow(
+                direction: AxisDirection.left,
+                onTap: () => _scroll(-140),
               ),
             ),
           ),
-        ),
         if (_canScrollRight)
           Positioned(
             right: 0,
             top: 0,
             bottom: 0,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _scroll(140),
-              child: Container(
-                width: 36,
-                height: 36,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    bgColor.withValues(alpha: 0.0),
-                    bgColor.withValues(alpha: 0.65),
-                    bgColor.withValues(alpha: 0.70),
-                  ],
-                ),
-              ),
-              padding: const EdgeInsets.only(left: 6),
-              child: Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: Material(
-                    color: sc.surfaceElevated.withValues(alpha: 0.85),
-                    shape: CircleBorder(
-                      side: BorderSide(
-                        color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    elevation: 2,
-                    shadowColor: Colors.black.withValues(alpha: 0.12),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => _scroll(140),
-                      hoverColor: sc.menuHover,
-                      splashColor: sc.rippleColor,
-                      highlightColor: sc.rippleColor.withValues(alpha: 0.15),
-                      child: Center(
-                        child: Icon(
-                          SnapSymbols.chevron_right,
-                          size: 16,
-                          color: isDark ? Colors.white : Colors.black,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            child: Center(
+              child: _GalleryScrollArrow(
+                direction: AxisDirection.right,
+                onTap: () => _scroll(140),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -3811,7 +3719,7 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
     final bgColor = Theme.of(context).scaffoldBackgroundColor;
 
     return SizedBox(
-      height: 34,
+      height: 40,
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 320),
         switchInCurve: Curves.easeOutCubic,
@@ -3822,6 +3730,69 @@ class _HorizontalChipsBarState extends State<_HorizontalChipsBar> {
         child: (widget.isTagsLoading && widget.subfolders.isEmpty)
             ? _buildSkeletonChips(context, sc, isDark)
             : _buildRealChips(context, sc, isDark, bgColor),
+      ),
+    );
+  }
+}
+
+class _GalleryScrollArrow extends StatefulWidget {
+  final AxisDirection direction;
+  final VoidCallback onTap;
+
+  const _GalleryScrollArrow({
+    required this.direction,
+    required this.onTap,
+  });
+
+  @override
+  State<_GalleryScrollArrow> createState() => _GalleryScrollArrowState();
+}
+
+class _GalleryScrollArrowState extends State<_GalleryScrollArrow> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLeft = widget.direction == AxisDirection.left;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sc = context.snapgroveColors;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: _isHovered
+              ? (isDark ? const Color(0xFF3E3E3E) : sc.surfaceMuted).withValues(alpha: 0.95)
+              : (isDark ? const Color(0xFF222222) : sc.surfaceElevated).withValues(alpha: 0.88),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: _isHovered
+                ? (isDark ? const Color(0x66FFFFFF) : sc.accent.withValues(alpha: 0.45))
+                : (isDark ? const Color(0x28FFFFFF) : sc.border),
+          ),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            onTap: widget.onTap,
+            hoverColor: Colors.transparent,
+            splashColor: sc.rippleColor,
+            child: Center(
+              child: Icon(
+                isLeft ? SnapSymbols.chevron_left : SnapSymbols.chevron_right,
+                size: 18,
+                color: isDark ? Colors.white : Colors.black,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
