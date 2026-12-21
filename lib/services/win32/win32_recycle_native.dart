@@ -4,6 +4,7 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:win32/win32.dart';
+import '../../core/app_log.dart';
 
 /// Native Win32 implementation using SHFileOperationW via Dart FFI.
 /// Moves files to the Windows OS Recycle Bin in < 2ms without spawning PowerShell.
@@ -40,7 +41,9 @@ Future<bool> win32MoveToRecycleBin(List<String> files) async {
     final result = SHFileOperation(pOp);
     return result == 0 && pOp.ref.fAnyOperationsAborted == 0;
   } catch (e) {
-    debugPrint('Win32 FFI Error: SHFileOperation failed: $e');
+    if (kDebugMode) {
+      AppLog.e(LogTag.io, 'Win32 FFI Error: SHFileOperation failed', e);
+    }
     return false;
   } finally {
     if (pFrom != null) calloc.free(pFrom);

@@ -3,6 +3,7 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'package:flutter/foundation.dart';
 import 'package:web/web.dart' as web;
+import '../../core/app_log.dart';
 import 'share_service.dart';
 
 @JS('navigator.canShare')
@@ -21,12 +22,22 @@ class WebShareService implements ShareService {
     try {
       // 1. Validate secure context (HTTPS or localhost)
       if (!web.window.isSecureContext) {
-        debugPrint('WebShareService: Secure context required (HTTPS or localhost).');
+        if (kDebugMode) {
+          AppLog.w(
+            LogTag.ui,
+            'WebShareService: Secure context required (HTTPS or localhost).',
+          );
+        }
         return false;
       }
 
       if (bytes == null || bytes.isEmpty) {
-        debugPrint('WebShareService: No file bytes provided for web share.');
+        if (kDebugMode) {
+          AppLog.w(
+            LogTag.ui,
+            'WebShareService: No file bytes provided for web share.',
+          );
+        }
         return false;
       }
 
@@ -54,12 +65,23 @@ class WebShareService implements ShareService {
       try {
         canShareFiles = _navigatorCanShare(payload);
       } catch (e) {
-        debugPrint('WebShareService: navigator.canShare check failed: $e');
+        if (kDebugMode) {
+          AppLog.w(
+            LogTag.ui,
+            'WebShareService: navigator.canShare check failed',
+            e,
+          );
+        }
         canShareFiles = false;
       }
 
       if (!canShareFiles) {
-        debugPrint('WebShareService: Browser does not support sharing this file payload.');
+        if (kDebugMode) {
+          AppLog.w(
+            LogTag.ui,
+            'WebShareService: Browser does not support sharing this file payload.',
+          );
+        }
         return false;
       }
 
@@ -72,7 +94,9 @@ class WebShareService implements ShareService {
       if (errorStr.contains('aborterror') || errorStr.contains('abort')) {
         return true;
       }
-      debugPrint('WebShareService error: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.err, 'WebShareService error', e);
+      }
       return false;
     }
   }

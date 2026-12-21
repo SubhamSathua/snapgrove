@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../core/app_log.dart';
 import '../core/locator.dart';
 import '../services/battery_service.dart';
 import '../services/bin_service.dart';
@@ -47,6 +48,9 @@ class AppViewModel extends ChangeNotifier {
       _screenshotDir = await _storage.getScreenshotDir();
       _permanentScreenshotDir = await _storage.getPermanentScreenshotDir();
     } catch (e) {
+      if (kDebugMode) {
+        AppLog.e(LogTag.settings, 'AppViewModel.init failed to load settings', e);
+      }
       _notification.showSnackBar('Failed to load settings', isError: true);
     }
     _isLoading = false;
@@ -74,24 +78,42 @@ class AppViewModel extends ChangeNotifier {
     if (!kIsWeb) {
       unawaited(locator<BinService>().cleanOldBinFiles(storage: _storage));
     }
+
+    if (kDebugMode) {
+      AppLog.settings(
+        'AppViewModel.init complete: theme=${_themeMode.name}, '
+        'hasTempDir=${_screenshotDir != null && _screenshotDir!.isNotEmpty}, '
+        'hasPermDir=${_permanentScreenshotDir != null && _permanentScreenshotDir!.isNotEmpty}, '
+        'runtimeBlurDisabled=${_settingsService?.runtimeBlurDisabled ?? false}',
+      );
+    }
   }
 
   void setThemeMode(ThemeMode mode) {
     _themeMode = mode;
     _storage.saveThemeMode(mode);
     _settingsService?.setThemeMode(mode);
+    if (kDebugMode) {
+      AppLog.settings('AppViewModel.setThemeMode: ${mode.name}');
+    }
     notifyListeners();
   }
 
   void setScreenshotDir(String path) {
     _screenshotDir = path;
     _storage.saveScreenshotDir(path);
+    if (kDebugMode) {
+      AppLog.ui('AppViewModel.setScreenshotDir: $path');
+    }
     notifyListeners();
   }
 
   void setPermanentScreenshotDir(String path) {
     _permanentScreenshotDir = path;
     _storage.savePermanentScreenshotDir(path);
+    if (kDebugMode) {
+      AppLog.settings('AppViewModel.setPermanentScreenshotDir: $path');
+    }
     notifyListeners();
   }
 }

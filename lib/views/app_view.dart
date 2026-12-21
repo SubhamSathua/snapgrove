@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/app_log.dart';
 import '../viewmodels/app_view_model.dart';
 import '../theme/app_theme.dart';
 import '../services/notification_service.dart';
@@ -20,6 +22,9 @@ class SnapgroveApp extends StatelessWidget {
         return MaterialApp(
           title: 'Snapgrove',
           debugShowCheckedModeBanner: false,
+          navigatorObservers: [
+            if (kDebugMode) AppLogNavigatorObserver(),
+          ],
           scaffoldMessengerKey: locator<NotificationService>().messengerKey,
           themeMode: viewModel.themeMode,
           theme: AppTheme.light(),

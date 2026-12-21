@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/app_log.dart';
 import '../core/locator.dart';
 import '../services/bin_service.dart';
 import '../theme/app_blur.dart';
@@ -56,7 +57,9 @@ class _BinViewState extends State<BinView> {
     try {
       await Process.run('explorer.exe', ['shell:RecycleBinFolder']);
     } catch (e) {
-      debugPrint('Error opening Windows Recycle Bin: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.bin, 'Error opening Windows Recycle Bin', e);
+      }
     }
   }
 

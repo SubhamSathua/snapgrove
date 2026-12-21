@@ -2,6 +2,7 @@ import 'dart:js_interop';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:web/web.dart' as web;
+import '../../core/app_log.dart';
 import '../../core/locator.dart';
 import '../file_service.dart';
 import 'clipboard_image_service.dart';
@@ -44,7 +45,9 @@ class WebClipboardImageService implements ClipboardImageService {
         codec.dispose();
       }
     } catch (e) {
-      debugPrint('WebClipboardImageService error: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.ui, 'WebClipboardImageService error', e);
+      }
       return false;
     }
   }

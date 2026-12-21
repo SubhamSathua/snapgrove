@@ -6,9 +6,11 @@ import '../../services/battery_service.dart';
 import '../../services/settings_service.dart';
 import '../../theme/app_blur.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_typography.dart';
 import '../../theme/snap_symbols.dart';
 import '../widgets/m3_switch.dart';
 import 'icons_debug_view.dart';
+import 'logs_debug_view.dart';
 
 class DebugView extends StatefulWidget {
   const DebugView({super.key});
@@ -59,11 +61,11 @@ class _DebugViewState extends State<DebugView> {
 
     return EscBackScope(
       child: Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0D0D0D) : const Color(0xFFF9F9FB),
+      backgroundColor: sc.surfaceSubtle,
       body: SafeArea(
         child: Column(
           children: [
-            _buildTopBar(context, sc, isDark),
+            _buildTopBar(context, isDark, sc),
             Expanded(
               child: Center(
                 child: ConstrainedBox(
@@ -75,12 +77,10 @@ class _DebugViewState extends State<DebugView> {
                       // Section 1: Developer Settings
                       _buildSectionHeader('DEVELOPER SETTINGS', sc),
                       _buildCardContainer(
-                        isDark: isDark,
                         sc: sc,
                         children: [
                           _buildSwitchTile(
                             sc: sc,
-                            isDark: isDark,
                             title: 'Enable Debug Tools',
                             subtitle:
                                 'Toggles debug features across the app. In release builds, kDebugMode is false and debug tools are completely stripped at compile time.',
@@ -92,68 +92,79 @@ class _DebugViewState extends State<DebugView> {
                       const SizedBox(height: 24),
 
                       // Section 2: Debug Tools List
-                      _buildSectionHeader('DEBUG TOOLS', sc),
-                      _buildCardContainer(
-                        isDark: isDark,
-                        sc: sc,
-                        children: [
-                          _buildNavigationTile(
-                            sc: sc,
-                            isDark: isDark,
-                            icon: SnapSymbols.palette,
-                            title: 'Material 3 Symbols Tester (iconsDebug)',
-                            subtitle:
-                                'Interactive variable font axis tester, ligatures, JSON config & Flutter snippet generator',
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const IconsDebugView(),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
+                      if (kDebugMode) ...[
+                        _buildSectionHeader('DEBUG TOOLS', sc),
+                        _buildCardContainer(
+                          sc: sc,
+                          children: [
+                            _buildNavigationTile(
+                              sc: sc,
+                              icon: SnapSymbols.palette,
+                              title: 'Material 3 Symbols Tester (iconsDebug)',
+                              subtitle:
+                                  'Interactive variable font axis tester, ligatures, JSON config & Flutter snippet generator',
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const IconsDebugView(),
+                                  ),
+                                );
+                              },
+                            ),
+                            _buildDivider(sc),
+                            _buildNavigationTile(
+                              sc: sc,
+                              icon: SnapSymbols.code,
+                              title: 'App Logs (AppLog)',
+                              subtitle:
+                                  'Live in-memory debug log viewer with level/tag filters, search, and .log export',
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const LogsDebugView(),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+                      ],
 
                       // Section 3: App Runtime Diagnostics
                       _buildSectionHeader('APP RUNTIME DIAGNOSTICS', sc),
                       _buildCardContainer(
-                        isDark: isDark,
                         sc: sc,
                         children: [
                           _buildDiagnosticTile(
                             sc: sc,
-                            isDark: isDark,
                             icon: SnapSymbols.display_settings,
                             label: 'Platform Target',
                             value: '${defaultTargetPlatform.name}${kIsWeb ? ' (Web)' : ''}',
                           ),
-                          _buildDivider(isDark),
+                          _buildDivider(sc),
                           _buildDiagnosticTile(
                             sc: sc,
-                            isDark: isDark,
                             icon: SnapSymbols.bug_report,
                             label: 'kDebugMode',
                             valueWidget: _buildActiveBadge(
                               label: kDebugMode ? 'true' : 'false',
                               isActive: kDebugMode,
+                              sc: sc,
                             ),
                           ),
-                          _buildDivider(isDark),
+                          _buildDivider(sc),
                           _buildDiagnosticTile(
                             sc: sc,
-                            isDark: isDark,
                             icon: SnapSymbols.blur_on,
                             label: 'AppBlur Shaders',
                             value: AppBlur.isBlurDisabled
                                 ? 'Disabled (Solid fallback)'
                                 : 'Active (BackdropFilter)',
                           ),
-                          _buildDivider(isDark),
+                          _buildDivider(sc),
                           _buildDiagnosticTile(
                             sc: sc,
-                            isDark: isDark,
                             icon: SnapSymbols.battery_charging_full,
                             label: 'Battery Level',
                             value: _batteryPercent != null
@@ -177,16 +188,16 @@ class _DebugViewState extends State<DebugView> {
     );
   }
 
-  Widget _buildTopBar(BuildContext context, SnapgroveColors sc, bool isDark) {
+  Widget _buildTopBar(BuildContext context, bool isDark, SnapgroveColors sc) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: AppBlur.getBackgroundColor(
-          (isDark ? const Color(0xFF141414) : Colors.white).withValues(alpha: 0.85),
+          sc.surfaceElevated.withValues(alpha: 0.85),
         ),
         border: Border(
           bottom: BorderSide(
-            color: isDark ? const Color(0x1FFFFFFF) : const Color(0x12000000),
+            color: sc.hairline,
             width: 1,
           ),
         ),
@@ -196,16 +207,15 @@ class _DebugViewState extends State<DebugView> {
           IconButton(
             icon: Icon(
               SnapSymbols.arrow_back,
-              color: isDark ? const Color(0xFFE0E0E0) : const Color(0xFF202020),
+              color: isDark ? Colors.white : Colors.black,
             ),
             tooltip: 'Back',
             onPressed: () => Navigator.of(context).pop(),
           ),
           const SizedBox(width: 8),
-          const Text(
+          Text(
             'Debug Tools',
-            style: TextStyle(
-              fontFamily: 'JetBrains Mono',
+            style: AppTypography.heading(
               fontSize: 18,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.2,
@@ -234,13 +244,12 @@ class _DebugViewState extends State<DebugView> {
                     ),
                   ),
                   const SizedBox(width: 5),
-                  const Text(
+                  Text(
                     'kDebugMode',
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
+                    style: AppTypography.mono(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF10B981),
+                      color: const Color(0xFF10B981),
                       letterSpacing: 0.5,
                     ),
                   ),
@@ -257,8 +266,7 @@ class _DebugViewState extends State<DebugView> {
       padding: const EdgeInsets.only(left: 4, bottom: 8),
       child: Text(
         title,
-        style: TextStyle(
-          fontFamily: 'JetBrains Mono',
+        style: AppTypography.mono(
           fontSize: 11,
           fontWeight: FontWeight.w700,
           color: sc.muted,
@@ -269,18 +277,17 @@ class _DebugViewState extends State<DebugView> {
   }
 
   Widget _buildCardContainer({
-    required bool isDark,
     required SnapgroveColors sc,
     required List<Widget> children,
   }) {
     return Container(
       decoration: BoxDecoration(
         color: AppBlur.getBackgroundColor(
-          (isDark ? const Color(0xFF181818) : Colors.white).withValues(alpha: 0.85),
+          sc.surfaceElevated.withValues(alpha: 0.85),
         ),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isDark ? const Color(0x1FFFFFFF) : const Color(0x14000000),
+          color: sc.border,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -291,19 +298,18 @@ class _DebugViewState extends State<DebugView> {
     );
   }
 
-  Widget _buildDivider(bool isDark) {
+  Widget _buildDivider(SnapgroveColors sc) {
     return Divider(
       height: 1,
       thickness: 1,
       indent: 16,
       endIndent: 16,
-      color: isDark ? const Color(0x12FFFFFF) : const Color(0x0A000000),
+      color: sc.hairline,
     );
   }
 
   Widget _buildSwitchTile({
     required SnapgroveColors sc,
-    required bool isDark,
     required String title,
     required String subtitle,
     required bool value,
@@ -322,8 +328,7 @@ class _DebugViewState extends State<DebugView> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      fontFamily: 'JetBrains Mono',
+                    style: AppTypography.mono(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
@@ -331,8 +336,7 @@ class _DebugViewState extends State<DebugView> {
                   const SizedBox(height: 4),
                   Text(
                     subtitle,
-                    style: TextStyle(
-                      fontFamily: 'Playfair Display',
+                    style: AppTypography.body(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                       color: sc.muted,
@@ -356,7 +360,6 @@ class _DebugViewState extends State<DebugView> {
 
   Widget _buildNavigationTile({
     required SnapgroveColors sc,
-    required bool isDark,
     required IconData icon,
     required String title,
     required String subtitle,
@@ -389,8 +392,7 @@ class _DebugViewState extends State<DebugView> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      fontFamily: 'JetBrains Mono',
+                    style: AppTypography.mono(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
@@ -398,8 +400,7 @@ class _DebugViewState extends State<DebugView> {
                   const SizedBox(height: 4),
                   Text(
                     subtitle,
-                    style: TextStyle(
-                      fontFamily: 'Playfair Display',
+                    style: AppTypography.body(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                       color: sc.muted,
@@ -423,7 +424,6 @@ class _DebugViewState extends State<DebugView> {
 
   Widget _buildDiagnosticTile({
     required SnapgroveColors sc,
-    required bool isDark,
     required IconData icon,
     required String label,
     String? value,
@@ -441,8 +441,7 @@ class _DebugViewState extends State<DebugView> {
           const SizedBox(width: 12),
           Text(
             label,
-            style: const TextStyle(
-              fontFamily: 'JetBrains Mono',
+            style: AppTypography.mono(
               fontSize: 13,
               fontWeight: FontWeight.w500,
             ),
@@ -453,8 +452,7 @@ class _DebugViewState extends State<DebugView> {
           else if (value != null)
             Text(
               value,
-              style: TextStyle(
-                fontFamily: 'JetBrains Mono',
+              style: AppTypography.mono(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: sc.muted,
@@ -465,8 +463,12 @@ class _DebugViewState extends State<DebugView> {
     );
   }
 
-  Widget _buildActiveBadge({required String label, required bool isActive}) {
-    final color = isActive ? const Color(0xFF10B981) : const Color(0xFFEF4444);
+  Widget _buildActiveBadge({
+    required String label,
+    required bool isActive,
+    required SnapgroveColors sc,
+  }) {
+    final color = isActive ? const Color(0xFF10B981) : sc.deleteRed;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
@@ -478,8 +480,7 @@ class _DebugViewState extends State<DebugView> {
       ),
       child: Text(
         label,
-        style: TextStyle(
-          fontFamily: 'JetBrains Mono',
+        style: AppTypography.mono(
           fontSize: 11,
           fontWeight: FontWeight.w700,
           color: color,

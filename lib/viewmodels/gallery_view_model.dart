@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
+import '../core/app_log.dart';
 import '../core/locator.dart';
 import '../core/queue_utils.dart';
 import '../services/feedback_service.dart';
@@ -284,6 +285,10 @@ class GalleryViewModel extends ChangeNotifier {
     }
 
     final generation = ++_scanGeneration;
+    Stopwatch? sw;
+    if (kDebugMode) {
+      sw = Stopwatch()..start();
+    }
     _isLoading = true;
     notifyListeners();
 
@@ -324,7 +329,9 @@ class GalleryViewModel extends ChangeNotifier {
       await _loadSubfolders(expectedGeneration: generation);
       if (generation != _scanGeneration || _isDisposed) return;
     } catch (e) {
-      debugPrint('Error loading files: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.io, 'Error loading files', e);
+      }
     }
 
     if (generation != _scanGeneration || _isDisposed) return;
@@ -336,6 +343,12 @@ class GalleryViewModel extends ChangeNotifier {
     }
 
     _isLoading = false;
+    if (kDebugMode) {
+      AppLog.io(
+        'loadFiles: ${_files.length} files in ${sw?.elapsedMilliseconds ?? 0}ms '
+        '(subfolders=$_includeSubfolders)',
+      );
+    }
     notifyListeners();
     startWatching();
   }
@@ -349,6 +362,9 @@ class GalleryViewModel extends ChangeNotifier {
   Future<void> setSort(SortField field, SortOrder order) async {
     _sortField = field;
     _sortOrder = order;
+    if (kDebugMode) {
+      AppLog.sort('setSort: field=${field.name}, order=${order.name} (${_files.length} files)');
+    }
     _applySort();
     notifyListeners();
     try {
@@ -605,7 +621,9 @@ class GalleryViewModel extends ChangeNotifier {
       _folderTree = tree;
       _applyFolderSort();
     } catch (e) {
-      debugPrint('Error loading subfolders: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.io, 'Error loading subfolders', e);
+      }
       if (isStale()) return;
       _subfolders = [];
     }
@@ -700,7 +718,9 @@ class GalleryViewModel extends ChangeNotifier {
       }
       _applyFolderSort();
     } catch (e) {
-      debugPrint('Error during smooth tags refresh: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.ui, 'Error during smooth tags refresh', e);
+      }
       _applyFolderSort();
     } finally {
       // Selection state remains untouched
@@ -747,6 +767,9 @@ class GalleryViewModel extends ChangeNotifier {
         _selectedPaths.add(key);
         _selectionAnchorPath = key;
       }
+    }
+    if (kDebugMode) {
+      AppLog.ui('enterSelectionMode (initialSelected=${_selectedPaths.length})');
     }
     notifyListeners();
   }
@@ -798,6 +821,9 @@ class GalleryViewModel extends ChangeNotifier {
       _isSelectionMode = false;
       _selectedPaths.clear();
       _selectionAnchorPath = null;
+      if (kDebugMode) {
+        AppLog.ui('exitSelectionMode');
+      }
       notifyListeners();
     }
   }
@@ -935,17 +961,24 @@ class GalleryViewModel extends ChangeNotifier {
             _watcherDebounceTimer?.cancel();
             _watcherDebounceTimer = Timer(const Duration(milliseconds: 350), () async {
               if (!_isDisposed && !_isInternalFileOperation) {
+                if (kDebugMode) {
+                  AppLog.watch('Directory watcher triggered refreshLiveFiles');
+                }
                 await refreshLiveFiles();
               }
             });
           },
           onError: (e) {
-            debugPrint('Directory watcher error: $e');
+            if (kDebugMode) {
+              AppLog.e(LogTag.watch, 'Directory watcher error', e);
+            }
           },
         );
       }
     } catch (e) {
-      debugPrint('Error starting directory watcher: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.watch, 'Error starting directory watcher', e);
+      }
     }
   }
 
@@ -968,6 +1001,8 @@ class GalleryViewModel extends ChangeNotifier {
       final newKeys = newFiles.map(normalizePathKey).toSet();
       final filesChanged = currentKeys.length != newKeys.length ||
           !currentKeys.containsAll(newKeys);
+      final addedCount = filesChanged ? newKeys.difference(currentKeys).length : 0;
+      final removedCount = filesChanged ? currentKeys.difference(newKeys).length : 0;
 
       if (filesChanged) {
         // Folder contents changed/reloaded: cancel pending dust-fade hides so
@@ -1002,9 +1037,18 @@ class GalleryViewModel extends ChangeNotifier {
         _selectedPaths.clear();
       }
 
+      if (kDebugMode) {
+        AppLog.watch(
+          'refreshLiveFiles: filesChanged=$filesChanged (+$addedCount / -$removedCount), '
+          'total=${_files.length}',
+        );
+      }
+
       notifyListeners();
     } catch (e) {
-      debugPrint('Error syncing live files: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.watch, 'Error syncing live files', e);
+      }
     }
   }
 
@@ -1041,7 +1085,9 @@ class GalleryViewModel extends ChangeNotifier {
       }
       return success;
     } catch (e) {
-      debugPrint('Error creating subfolder: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.io, 'Error creating subfolder', e);
+      }
       _subfolders = _subfolders.where((s) => s != trimmed).toList();
       _applyFolderSort();
       notifyListeners();
@@ -1082,6 +1128,12 @@ class GalleryViewModel extends ChangeNotifier {
       }
 
       final result = await _fileService.moveFilesToFolder(path, folderName, filesToMove);
+      if (kDebugMode) {
+        AppLog.io(
+          'moveFilesToFolder "$folderName": requested=${filesToMove.length}, '
+          'moved=${result.totalMoved}, failed=${result.failedSources.length}',
+        );
+      }
       _lastMoveRecords = List<MoveRecord>.from(result.succeededRecords);
 
       if (result.totalMoved > 0 &&
@@ -1122,7 +1174,9 @@ class GalleryViewModel extends ChangeNotifier {
 
       return result;
     } catch (e) {
-      debugPrint('Error moving files: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.io, 'Error moving files to "$folderName"', e);
+      }
       await loadFiles();
       return MoveResult(succeededRecords: [], failedSources: files);
     } finally {
@@ -1151,6 +1205,12 @@ class GalleryViewModel extends ChangeNotifier {
         files,
         records: effectiveRecords.isNotEmpty ? effectiveRecords : null,
       );
+      if (kDebugMode) {
+        AppLog.io(
+          'undoMoveFiles "$folderName": success=$success, '
+          'count=${effectiveRecords.isNotEmpty ? effectiveRecords.length : files.length}',
+        );
+      }
       if (success) {
         _lastMoveRecords.clear();
         final restoredCount = effectiveRecords.isNotEmpty
@@ -1164,7 +1224,9 @@ class GalleryViewModel extends ChangeNotifier {
       notifyListeners();
       return success;
     } catch (e) {
-      debugPrint('Error undoing move files: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.io, 'Error undoing move files', e);
+      }
       return false;
     } finally {
       _endInternalOperation();
@@ -1181,6 +1243,9 @@ class GalleryViewModel extends ChangeNotifier {
 
     try {
       final success = await _fileService.deleteFile(filePath);
+      if (kDebugMode) {
+        AppLog.io('deleteFile: success=$success');
+      }
       if (success) {
         _recordOrganized(1);
         if (locator.isRegistered<FeedbackService>()) {
@@ -1191,7 +1256,9 @@ class GalleryViewModel extends ChangeNotifier {
       }
       return success;
     } catch (e) {
-      debugPrint('Error deleting file: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.io, 'Error deleting file', e);
+      }
       await loadFiles();
       return false;
     } finally {
@@ -1212,6 +1279,12 @@ class GalleryViewModel extends ChangeNotifier {
 
     try {
       final result = await runAction();
+      if (kDebugMode) {
+        AppLog.io(
+          'delete/bin operation: requested=${files.length}, '
+          'succeeded=${result.succeeded.length}, failed=${result.failed.length}',
+        );
+      }
       _lastDeleteResult = result;
       final succeededKeys = result.succeeded.map(normalizePathKey).toSet();
       final failedKeys = result.failed.map(normalizePathKey).toSet();
@@ -1261,7 +1334,9 @@ class GalleryViewModel extends ChangeNotifier {
       }
       return result.success;
     } catch (e) {
-      debugPrint('$errorLabel: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.io, errorLabel, e);
+      }
       _lastDeleteResult = FileDeleteResult.allFailed(files);
       await loadFiles();
       return false;

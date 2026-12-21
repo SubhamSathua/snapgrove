@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../core/app_log.dart';
 import 'share_service.dart';
 
 class NativeShareService implements ShareService {
@@ -45,7 +46,9 @@ class NativeShareService implements ShareService {
 
       return false;
     } catch (e) {
-      debugPrint('NativeShareService error: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.ui, 'NativeShareService error', e);
+      }
       return false;
     }
   }

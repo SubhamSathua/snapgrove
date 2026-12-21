@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../core/app_log.dart';
 import '../core/queue_utils.dart';
 import '../models/folder_node.dart';
 import 'storage_service.dart';
@@ -284,12 +285,24 @@ class SettingsService extends ChangeNotifier {
       }
     } catch (_) {}
 
+    if (kDebugMode) {
+      AppLog.settings(
+        'SettingsService.init: theme=${_themeMode.name}, sort=$_folderSortOrder, '
+        'fontScale=$_fontScalePreset, disableBlur=$_disableBlur, '
+        'binAuth=$_binAuthEnabled, isBinPasswordSet=$isBinPasswordSet, '
+        'debugMode=$_debugModeEnabled',
+      );
+    }
+
     notifyListeners();
   }
 
   Future<void> setDebugModeEnabled(bool value) async {
     if (_debugModeEnabled == value) return;
     _debugModeEnabled = value;
+    if (kDebugMode) {
+      AppLog.settings('setDebugModeEnabled: $value');
+    }
     notifyListeners();
     await _storage.write(storeName, keyDebugModeEnabled, value);
   }
@@ -312,6 +325,9 @@ class SettingsService extends ChangeNotifier {
     final normalized = position == 'bottom' ? 'bottom' : 'top';
     if (_androidTagPosition == normalized) return;
     _androidTagPosition = normalized;
+    if (kDebugMode) {
+      AppLog.settings('setAndroidTagPosition: $normalized');
+    }
     notifyListeners();
     await _storage.write(storeName, keyAndroidTagPosition, normalized);
   }
@@ -320,6 +336,9 @@ class SettingsService extends ChangeNotifier {
     final normalized = action == 'move' ? 'move' : 'tree';
     if (_tagTapSubfolderAction == normalized) return;
     _tagTapSubfolderAction = normalized;
+    if (kDebugMode) {
+      AppLog.settings('setTagTapSubfolderAction: $normalized');
+    }
     notifyListeners();
     await _storage.write(storeName, keyTagTapSubfolderAction, normalized);
   }
@@ -328,6 +347,9 @@ class SettingsService extends ChangeNotifier {
     final normalized = (preset == 'medium' || preset == 'large') ? preset : 'normal';
     if (_fontScalePreset == normalized) return;
     _fontScalePreset = normalized;
+    if (kDebugMode) {
+      AppLog.settings('setFontScalePreset: $normalized');
+    }
     notifyListeners();
     await _storage.write(storeName, keyFontScalePreset, normalized);
   }
@@ -370,6 +392,9 @@ class SettingsService extends ChangeNotifier {
   Future<void> setThemeMode(ThemeMode mode) async {
     if (_themeMode == mode) return;
     _themeMode = mode;
+    if (kDebugMode) {
+      AppLog.settings('setThemeMode: ${mode.name}');
+    }
     notifyListeners();
     await _storage.saveThemeMode(mode);
   }
@@ -377,6 +402,9 @@ class SettingsService extends ChangeNotifier {
   Future<void> setFolderSortOrder(String order) async {
     if (_folderSortOrder == order) return;
     _folderSortOrder = order;
+    if (kDebugMode) {
+      AppLog.settings('setFolderSortOrder: $order');
+    }
     notifyListeners();
     await _storage.write(storeName, keyFolderSortOrder, order);
   }
@@ -384,6 +412,9 @@ class SettingsService extends ChangeNotifier {
   Future<void> setDisableBlur(bool value) async {
     if (_disableBlur == value) return;
     _disableBlur = value;
+    if (kDebugMode) {
+      AppLog.settings('setDisableBlur: $value');
+    }
     notifyListeners();
     await _storage.write(storeName, keyDisableBlur, value);
   }
@@ -415,6 +446,9 @@ class SettingsService extends ChangeNotifier {
   Future<void> setBinAuthEnabled(bool value) async {
     if (_binAuthEnabled == value) return;
     _binAuthEnabled = value;
+    if (kDebugMode) {
+      AppLog.settings('setBinAuthEnabled: $value');
+    }
     notifyListeners();
     await _storage.write(storeName, keyBinAuthEnabled, value);
   }
@@ -426,19 +460,34 @@ class SettingsService extends ChangeNotifier {
       _binPasswordHint = null;
       await _storage.write(storeName, keyBinPasswordHash, '');
       await _storage.write(storeName, keyBinPasswordHint, '');
+      if (kDebugMode) {
+        AppLog.auth('Bin password cleared');
+      }
     } else {
       _binPasswordHash = _hashPassword(plainPassword);
       _binPasswordHint = hint?.isNotEmpty == true ? hint : null;
       await _storage.write(storeName, keyBinPasswordHash, _binPasswordHash!);
       await _storage.write(storeName, keyBinPasswordHint, _binPasswordHint ?? '');
+      if (kDebugMode) {
+        AppLog.auth('Bin password set (hasHint=${_binPasswordHint != null})');
+      }
     }
     notifyListeners();
   }
 
   /// Verifies a plain password against the stored hash.
   bool verifyBinPassword(String plainPassword) {
-    if (_binPasswordHash == null || _binPasswordHash!.isEmpty) return false;
-    return _hashPassword(plainPassword) == _binPasswordHash;
+    if (_binPasswordHash == null || _binPasswordHash!.isEmpty) {
+      if (kDebugMode) {
+        AppLog.auth('Bin password verify skipped (no password set)');
+      }
+      return false;
+    }
+    final matched = _hashPassword(plainPassword) == _binPasswordHash;
+    if (kDebugMode) {
+      AppLog.auth('Bin password verify: matched=$matched');
+    }
+    return matched;
   }
 
   /// Marks that the user has moved a file to Bin for the first time (PC).

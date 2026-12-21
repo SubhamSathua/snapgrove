@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
+import '../core/app_log.dart';
 import '../core/locator.dart';
 import '../services/file_service.dart';
 import '../services/notification_service.dart';
@@ -174,7 +175,13 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
       }
       await _settingsService.setBinAuthEnabled(val);
     } on PlatformException catch (e) {
-      debugPrint('LocalAuth PlatformException on BinAuth toggle: ${e.code} ${e.message}');
+      if (kDebugMode) {
+        AppLog.e(
+          LogTag.auth,
+          'LocalAuth PlatformException on BinAuth toggle: ${e.code} ${e.message}',
+          e,
+        );
+      }
       if (mounted) {
         locator<NotificationService>().showSnackBar(
           'Authentication required to change Bin protection',
@@ -182,7 +189,9 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
         );
       }
     } catch (e) {
-      debugPrint('Biometrics auth error on BinAuth toggle: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.auth, 'Biometrics auth error on BinAuth toggle', e);
+      }
     }
   }
 

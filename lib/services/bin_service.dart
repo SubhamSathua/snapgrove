@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:saf_stream/saf_stream.dart';
 import 'package:saf_util/saf_util.dart';
+import '../core/app_log.dart';
 import '../core/locator.dart';
 import '../viewmodels/app_view_model.dart';
 
@@ -231,13 +232,23 @@ class BinService {
         encrypted[3] == 0x49 &&
         encrypted[4] == 0x4E &&
         encrypted[5] == 0x02) {
-      if (encrypted.length < 10) return encrypted;
+      if (encrypted.length < 10) {
+        if (kDebugMode) {
+          AppLog.bin('decryptBytes: corrupt V2 header (length=${encrypted.length} < 10)', level: LogLevel.warn);
+        }
+        return encrypted;
+      }
       final metaLen = (encrypted[6] << 24) |
           (encrypted[7] << 16) |
           (encrypted[8] << 8) |
           encrypted[9];
       final payloadOffset = 10 + metaLen;
-      if (encrypted.length < payloadOffset) return encrypted;
+      if (encrypted.length < payloadOffset) {
+        if (kDebugMode) {
+          AppLog.bin('decryptBytes: corrupt V2 header (length=${encrypted.length} < payloadOffset=$payloadOffset)', level: LogLevel.warn);
+        }
+        return encrypted;
+      }
 
       final payload = Uint8List.sublistView(encrypted, payloadOffset);
       final maskLen = (payload.length < 128) ? payload.length : 128;
@@ -298,8 +309,10 @@ class BinService {
                 final jsonStr = utf8.decode(metaBytes);
                 final jsonMap = jsonDecode(jsonStr) as Map<String, dynamic>;
                 v2Meta = BinFileMetadata.fromJson(jsonMap);
-              } catch (e) {
-                debugPrint('BinService: Failed to parse V2 metadata JSON: $e');
+              } catch (e, st) {
+                if (kDebugMode) {
+                  AppLog.bin('readMetadata: failed to parse V2 metadata JSON', level: LogLevel.warn, error: e, stackTrace: st);
+                }
               }
             }
           }
@@ -345,8 +358,10 @@ class BinService {
         deletedDate: stat.modified,
         daysRemaining: daysRemaining,
       );
-    } catch (e) {
-      debugPrint('BinService: readMetadata failed for ${file.path}: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.bin('readMetadata failed for ${file.path}', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return null;
     }
   }
@@ -357,8 +372,10 @@ class BinService {
       if (!await file.exists()) return null;
       final bytes = await file.readAsBytes();
       return decryptBytes(bytes);
-    } catch (e) {
-      debugPrint('BinService: Error reading decrypted file: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.bin('readDecryptedFile failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return null;
     }
   }
@@ -400,8 +417,10 @@ class BinService {
 
       folders.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       return folders;
-    } catch (e) {
-      debugPrint('BinService: listFolders failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.bin('listFolders failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return [];
     }
   }
@@ -438,8 +457,10 @@ class BinService {
 
       result.sort((a, b) => b.deletedDate.compareTo(a.deletedDate));
       return result;
-    } catch (e) {
-      debugPrint('BinService: listAllFiles failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.bin('listAllFiles failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return [];
     }
   }
@@ -467,8 +488,10 @@ class BinService {
 
       result.sort((a, b) => b.deletedDate.compareTo(a.deletedDate));
       return result;
-    } catch (e) {
-      debugPrint('BinService: listFiles failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.bin('listFiles("$folderName") failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return [];
     }
   }
@@ -480,8 +503,10 @@ class BinService {
         await file.delete();
       }
       return true;
-    } catch (e) {
-      debugPrint('BinService: deleteBinFile failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.bin('deleteBinFile failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -503,8 +528,10 @@ class BinService {
         await folderDir.delete(recursive: true);
       }
       return true;
-    } catch (e) {
-      debugPrint('BinService: emptyFolder failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.bin('emptyFolder("$folderName") failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -524,9 +551,14 @@ class BinService {
           }
         }
       }
+      if (kDebugMode) {
+        AppLog.bin('emptyFullBin: cleared bin directory', level: LogLevel.info);
+      }
       return true;
-    } catch (e) {
-      debugPrint('BinService: emptyFullBin failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.bin('emptyFullBin failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -602,6 +634,9 @@ class BinService {
           );
 
           await file.delete();
+          if (kDebugMode) {
+            AppLog.bin('restoreFile (SAF): restored "$originalName"', level: LogLevel.info);
+          }
           return true;
         } else {
           try {
@@ -617,12 +652,21 @@ class BinService {
             final destFile = _resolveUniqueDestFile(destDir, originalName);
             await destFile.writeAsBytes(decryptedBytes, flush: true);
             await file.delete();
+            if (kDebugMode) {
+              final resolvedName = p.basename(destFile.path);
+              final renamedNote = resolvedName != originalName ? ' (collision renamed -> "$resolvedName")' : '';
+              AppLog.bin('restoreFile (local): restored "$originalName"$renamedNote', level: LogLevel.info);
+            }
             return true;
-          } on FileSystemException catch (e) {
-            debugPrint('BinService: File restore failed with FileSystemException: $e');
+          } on FileSystemException catch (e, st) {
+            if (kDebugMode) {
+              AppLog.bin('restoreFile (local) failed with FileSystemException', level: LogLevel.error, error: e, stackTrace: st);
+            }
             return false;
-          } catch (e) {
-            debugPrint('BinService: File restore failed: $e');
+          } catch (e, st) {
+            if (kDebugMode) {
+              AppLog.bin('restoreFile (local) failed', level: LogLevel.error, error: e, stackTrace: st);
+            }
             return false;
           }
         }
@@ -653,12 +697,21 @@ class BinService {
             final destFile = _resolveUniqueDestFile(destDir, originalName);
             await destFile.writeAsBytes(decryptedBytes, flush: true);
             await file.delete();
+            if (kDebugMode) {
+              final resolvedName = p.basename(destFile.path);
+              final renamedNote = resolvedName != originalName ? ' (collision renamed -> "$resolvedName")' : '';
+              AppLog.bin('restoreFile (Android default): restored "$originalName"$renamedNote', level: LogLevel.info);
+            }
             return true;
-          } on FileSystemException catch (e) {
-            debugPrint('BinService: Android fallback direct File write failed with FileSystemException: $e');
+          } on FileSystemException catch (e, st) {
+            if (kDebugMode) {
+              AppLog.bin('restoreFile (Android default) failed with FileSystemException', level: LogLevel.error, error: e, stackTrace: st);
+            }
             return false;
-          } catch (e) {
-            debugPrint('BinService: Android fallback direct File write failed: $e');
+          } catch (e, st) {
+            if (kDebugMode) {
+              AppLog.bin('restoreFile (Android default) failed', level: LogLevel.error, error: e, stackTrace: st);
+            }
             return false;
           }
         } else {
@@ -674,11 +727,18 @@ class BinService {
           final destFile = _resolveUniqueDestFile(destDir, originalName);
           await destFile.writeAsBytes(decryptedBytes, flush: true);
           await file.delete();
+          if (kDebugMode) {
+            final resolvedName = p.basename(destFile.path);
+            final renamedNote = resolvedName != originalName ? ' (collision renamed -> "$resolvedName")' : '';
+            AppLog.bin('restoreFile (fallback): restored "$originalName"$renamedNote', level: LogLevel.info);
+          }
           return true;
         }
       }
-    } catch (e) {
-      debugPrint('BinService: restoreFile failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.bin('restoreFile failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -718,13 +778,17 @@ class BinService {
           final diff = DateTime.now().difference(lastCheck);
           // If within 24 hours, STOP immediately (0 disk I/O)
           if (diff.inHours < 24 && !diff.isNegative) {
-            debugPrint('BinService: Periodic cleanup skipped (last checked ${diff.inHours}h ago < 24h)');
+            if (kDebugMode) {
+              AppLog.bin('cleanOldBinFiles: skipped (last checked ${diff.inHours}h ago < 24h)');
+            }
             return 0;
           }
         }
       }
 
-      debugPrint('BinService: Running 24h periodic bin auto-cleanup check...');
+      if (kDebugMode) {
+        AppLog.bin('cleanOldBinFiles: running 24h periodic auto-cleanup check', level: LogLevel.info);
+      }
       final root = await getBinRootDirectory();
       if (!await root.exists()) {
         await storage.write('settings', 'last_bin_cleanup_check', DateTime.now().millisecondsSinceEpoch);
@@ -771,10 +835,14 @@ class BinService {
 
       // 2. Save new timestamp in DB
       await storage.write('settings', 'last_bin_cleanup_check', DateTime.now().millisecondsSinceEpoch);
-      debugPrint('BinService: Periodic cleanup finished. Purged $deletedCount expired items.');
+      if (kDebugMode) {
+        AppLog.bin('cleanOldBinFiles: purged $deletedCount expired items', level: LogLevel.info);
+      }
       return deletedCount;
-    } catch (e) {
-      debugPrint('BinService: cleanOldBinFiles error: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.bin('cleanOldBinFiles failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return 0;
     }
   }

@@ -11,6 +11,7 @@ import '../services/picker_service.dart';
 import '../services/settings_service.dart';
 import '../services/notification_service.dart';
 import '../core/app_constants.dart';
+import '../core/app_log.dart';
 import '../core/locator.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
@@ -63,11 +64,11 @@ class _LandingPageState extends State<LandingPage> {
       transitionDuration: const Duration(milliseconds: 250),
       pageBuilder: (ctx, anim1, anim2) => FolderPromptDialog(
         onChoose: () async {
-          debugPrint('LOG: Triggering picker from modal...');
+          if (kDebugMode) AppLog.d(LogTag.ui, 'Triggering picker from modal...');
           final dir = await PickerService.pickDirectory();
 
           if (dir != null) {
-            debugPrint('LOG: Permanent Folder selected: $dir');
+            if (kDebugMode) AppLog.i(LogTag.ui, 'Permanent Folder selected: $dir');
             widget.viewModel.setPermanentScreenshotDir(dir);
 
             if (!ctx.mounted) return;
@@ -132,7 +133,7 @@ class _LandingPageState extends State<LandingPage> {
     try {
       await Process.run('explorer.exe', ['shell:RecycleBinFolder']);
     } catch (e) {
-      debugPrint('Error opening Windows Recycle Bin: $e');
+      if (kDebugMode) AppLog.e(LogTag.nav, 'Error opening Windows Recycle Bin', e);
     }
   }
 
@@ -175,7 +176,9 @@ class _LandingPageState extends State<LandingPage> {
               return; // Cancelled or failed -> stay on landing page
             }
           } on PlatformException catch (e) {
-            debugPrint('LocalAuth PlatformException: ${e.code} ${e.message}');
+            if (kDebugMode) {
+              AppLog.w(LogTag.auth, 'LocalAuth PlatformException: ${e.code} ${e.message}', e);
+            }
             if (!mounted) return;
             if (_isNoCredentialsError(e.code)) {
               final proceed = await _showNoScreenLockDialog();
@@ -188,7 +191,9 @@ class _LandingPageState extends State<LandingPage> {
           }
         }
       } on PlatformException catch (e) {
-        debugPrint('LocalAuth PlatformException: ${e.code} ${e.message}');
+        if (kDebugMode) {
+          AppLog.w(LogTag.auth, 'LocalAuth PlatformException: ${e.code} ${e.message}', e);
+        }
         if (!mounted) return;
         if (_isNoCredentialsError(e.code)) {
           final proceed = await _showNoScreenLockDialog();
@@ -198,7 +203,7 @@ class _LandingPageState extends State<LandingPage> {
           return;
         }
       } catch (e) {
-        debugPrint('Biometrics auth error: $e');
+        if (kDebugMode) AppLog.e(LogTag.auth, 'Biometrics auth error', e);
         return;
       }
     }
@@ -863,7 +868,7 @@ class _DownloadAppButtonState extends State<_DownloadAppButton> {
                   await launchUrl(uri);
                 }
               } catch (e) {
-                debugPrint('Download App launch error: $e');
+                if (kDebugMode) AppLog.e(LogTag.nav, 'Download App launch error', e);
               }
             },
             hoverColor: Colors.transparent,
@@ -1023,7 +1028,7 @@ class _DialogButton extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: () {
-            debugPrint('UI: Dialog Button clicked: $label');
+            if (kDebugMode) AppLog.d(LogTag.ui, 'Dialog Button clicked: $label');
             onTap();
           },
           borderRadius: BorderRadius.circular(5),

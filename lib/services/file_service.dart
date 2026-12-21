@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import '../core/app_log.dart';
 import '../models/file_delete_result.dart';
 import '../models/folder_node.dart';
 import '../models/move_transaction.dart';
@@ -76,15 +77,16 @@ class FileServiceImpl implements FileService {
   Future<List<String>> listImages(String path, {bool includeSubfolders = false}) async {
     if (path.isEmpty) return [];
 
+    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
+      List<String> result = const [];
       if (kIsWeb) {
         final handle = WebImageUtils.getLastPickerHandle();
         if (handle != null) {
-          return await WebImageUtils.listImages(handle, includeSubfolders: includeSubfolders);
+          result = await WebImageUtils.listImages(handle, includeSubfolders: includeSubfolders);
         }
-        return [];
       } else if (Platform.isAndroid) {
-        return await SafHelper.listImages(path, includeSubfolders: includeSubfolders);
+        result = await SafHelper.listImages(path, includeSubfolders: includeSubfolders);
       } else {
         final dir = Directory(path);
         if (await dir.exists()) {
@@ -97,11 +99,25 @@ class FileServiceImpl implements FileService {
               }
             }
           }
-          return files;
+          result = files;
         }
       }
-    } catch (e) {
-      debugPrint('Error listing images: $e');
+      if (kDebugMode) {
+        AppLog.io(
+          'listImages: ${result.length} files (includeSubfolders=$includeSubfolders, ${sw!.elapsedMilliseconds}ms)',
+          level: LogLevel.info,
+        );
+      }
+      return result;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io(
+          'listImages failed (${sw!.elapsedMilliseconds}ms)',
+          level: LogLevel.error,
+          error: e,
+          stackTrace: st,
+        );
+      }
     }
     return [];
   }
@@ -140,8 +156,10 @@ class FileServiceImpl implements FileService {
         }
         return [];
       }
-    } catch (e) {
-      debugPrint('Error listing subfolders: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('listSubfolders failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return [];
     }
   }
@@ -149,26 +167,44 @@ class FileServiceImpl implements FileService {
   @override
   Future<bool> createSubfolder(String path, String name) async {
     try {
+      bool ok = false;
       if (kIsWeb) {
-        return await WebImageUtils.createSubfolder(name);
+        ok = await WebImageUtils.createSubfolder(name);
       } else if (Platform.isAndroid) {
-        return await SafHelper.createSubfolder(path, name);
+        ok = await SafHelper.createSubfolder(path, name);
       } else {
         final dir = Directory(p.join(path, name));
-        if (await dir.exists()) return false;
-        await dir.create(recursive: true);
-        return true;
+        if (!await dir.exists()) {
+          await dir.create(recursive: true);
+          ok = true;
+        }
       }
-    } catch (e) {
-      debugPrint('Error creating subfolder: $e');
+      if (kDebugMode) {
+        AppLog.io('createSubfolder("$name"): ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
+      }
+      return ok;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('createSubfolder("$name") failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
+  }
+
+  static int _countFolderNodes(FolderNode node) {
+    int count = 1;
+    for (final child in node.children) {
+      count += _countFolderNodes(child);
+    }
+    return count;
   }
 
   @override
   Future<FolderNode?> getFolderTree(String rootPath) async {
     if (rootPath.isEmpty) return null;
+    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
+      FolderNode? tree;
       if (kIsWeb) {
         // Flat fallback for web
         final subnames = await listSubfolders(rootPath);
@@ -177,14 +213,14 @@ class FileServiceImpl implements FileService {
           path: name,
           relPath: name,
         )).toList();
-        return FolderNode(
+        tree = FolderNode(
           name: 'ROOT',
           path: rootPath,
           relPath: '',
           children: children,
         );
       } else if (Platform.isAndroid) {
-        return await SafHelper.getFolderTree(rootPath);
+        tree = await SafHelper.getFolderTree(rootPath);
       } else {
         final rootDir = Directory(rootPath);
         if (!await rootDir.exists()) return null;
@@ -231,10 +267,25 @@ class FileServiceImpl implements FileService {
           );
         }
 
-        return await scanNode(rootDir, '');
+        tree = await scanNode(rootDir, '');
       }
-    } catch (e) {
-      debugPrint('Error scanning folder tree: $e');
+      if (kDebugMode) {
+        final totalFolders = tree != null ? _countFolderNodes(tree) : 0;
+        AppLog.io(
+          'getFolderTree: $totalFolders folders (${sw!.elapsedMilliseconds}ms)',
+          level: LogLevel.info,
+        );
+      }
+      return tree;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io(
+          'getFolderTree failed (${sw!.elapsedMilliseconds}ms)',
+          level: LogLevel.error,
+          error: e,
+          stackTrace: st,
+        );
+      }
       return null;
     }
   }
@@ -244,18 +295,26 @@ class FileServiceImpl implements FileService {
     final trimmed = folderName.trim();
     if (trimmed.isEmpty) return false;
     try {
+      bool ok = false;
       if (kIsWeb) {
-        return await createSubfolder(parentPath, trimmed);
+        ok = await createSubfolder(parentPath, trimmed);
       } else if (Platform.isAndroid) {
-        return await SafHelper.createNestedFolder(parentPath, trimmed);
+        ok = await SafHelper.createNestedFolder(parentPath, trimmed);
       } else {
         final dir = Directory(p.join(parentPath, trimmed));
-        if (await dir.exists()) return false;
-        await dir.create(recursive: true);
-        return true;
+        if (!await dir.exists()) {
+          await dir.create(recursive: true);
+          ok = true;
+        }
       }
-    } catch (e) {
-      debugPrint('Error creating nested folder: $e');
+      if (kDebugMode) {
+        AppLog.io('createNestedFolder("$trimmed"): ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
+      }
+      return ok;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('createNestedFolder("$trimmed") failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -265,21 +324,30 @@ class FileServiceImpl implements FileService {
     final trimmed = newName.trim();
     if (trimmed.isEmpty) return false;
     try {
+      bool ok = false;
       if (kIsWeb) {
-        return false;
+        ok = false;
       } else if (Platform.isAndroid) {
-        return await SafHelper.renameFolderNode(currentPath, trimmed);
+        ok = await SafHelper.renameFolderNode(currentPath, trimmed);
       } else {
         final dir = Directory(currentPath);
-        if (!await dir.exists()) return false;
-        final parent = dir.parent.path;
-        final targetPath = p.join(parent, trimmed);
-        if (await Directory(targetPath).exists()) return false;
-        await dir.rename(targetPath);
-        return true;
+        if (await dir.exists()) {
+          final parent = dir.parent.path;
+          final targetPath = p.join(parent, trimmed);
+          if (!await Directory(targetPath).exists()) {
+            await dir.rename(targetPath);
+            ok = true;
+          }
+        }
       }
-    } catch (e) {
-      debugPrint('Error renaming folder: $e');
+      if (kDebugMode) {
+        AppLog.io('renameFolderNode -> "$trimmed": ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
+      }
+      return ok;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('renameFolderNode -> "$trimmed" failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -299,8 +367,10 @@ class FileServiceImpl implements FileService {
         }
         return false;
       }
-    } catch (e) {
-      debugPrint('Error deleting folder node: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('deleteFolderNode failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -326,8 +396,10 @@ class FileServiceImpl implements FileService {
         }
         return total;
       }
-    } catch (e) {
-      debugPrint('Error calculating folder size: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('getFolderSizeBytes failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return null;
     }
   }
@@ -373,8 +445,10 @@ class FileServiceImpl implements FileService {
       if (await dir.exists()) {
         return (await dir.stat()).modified;
       }
-    } catch (e) {
-      debugPrint('Error getting folder modified date: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('getFolderModifiedDate failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
     }
     return null;
   }
@@ -393,11 +467,13 @@ class FileServiceImpl implements FileService {
 
   @override
   Future<MoveResult> moveFilesToFolder(String path, String folderName, List<String> files) async {
+    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
+      final MoveResult result;
       if (kIsWeb) {
-        return await WebImageUtils.moveFilesToFolder(folderName, files);
+        result = await WebImageUtils.moveFilesToFolder(folderName, files);
       } else if (Platform.isAndroid) {
-        return await SafHelper.moveFilesToFolder(path, folderName, files);
+        result = await SafHelper.moveFilesToFolder(path, folderName, files);
       } else {
         final bool isMovingToRoot = (folderName == 'ROOT' || folderName.isEmpty);
         final targetDirPath = isMovingToRoot ? path : (p.isAbsolute(folderName) ? folderName : p.join(path, folderName));
@@ -442,8 +518,15 @@ class FileServiceImpl implements FileService {
               await file.copy(destPath);
               await file.delete();
               moved = true;
-            } catch (err) {
-              debugPrint('Error moving single file $filePath to $destPath: $err');
+            } catch (err, st) {
+              if (kDebugMode) {
+                AppLog.io(
+                  'moveFilesToFolder: failed to move "$filePath" -> "$destPath"',
+                  level: LogLevel.error,
+                  error: err,
+                  stackTrace: st,
+                );
+              }
               moved = false;
             }
           }
@@ -460,21 +543,37 @@ class FileServiceImpl implements FileService {
           }
         }
 
-        return MoveResult(succeededRecords: succeeded, failedSources: failed);
+        result = MoveResult(succeededRecords: succeeded, failedSources: failed);
       }
-    } catch (e) {
-      debugPrint('Error moving files: $e');
+      if (kDebugMode) {
+        AppLog.io(
+          'moveFilesToFolder("$folderName"): requested=${files.length}, succeeded=${result.succeededRecords.length}, failed=${result.failedSources.length} (${sw!.elapsedMilliseconds}ms)',
+          level: result.failedSources.isNotEmpty ? LogLevel.warn : LogLevel.info,
+        );
+      }
+      return result;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io(
+          'moveFilesToFolder("$folderName") failed (${sw!.elapsedMilliseconds}ms)',
+          level: LogLevel.error,
+          error: e,
+          stackTrace: st,
+        );
+      }
       return MoveResult(succeededRecords: [], failedSources: files);
     }
   }
 
   @override
   Future<bool> undoMoveFiles(String path, String folderName, List<String> files, {List<MoveRecord>? records}) async {
+    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
+      bool ok = false;
       if (kIsWeb) {
-        return await WebImageUtils.undoMoveFiles(folderName, files, records: records);
+        ok = await WebImageUtils.undoMoveFiles(folderName, files, records: records);
       } else if (Platform.isAndroid) {
-        return await SafHelper.undoMoveFiles(path, folderName, files, records: records);
+        ok = await SafHelper.undoMoveFiles(path, folderName, files, records: records);
       } else {
         int restoredCount = 0;
 
@@ -503,48 +602,77 @@ class FileServiceImpl implements FileService {
                 await destFile.copy(restorePath);
                 await destFile.delete();
                 restored = true;
-              } catch (e) {
-                debugPrint('Error restoring record ${record.exactDestination}: $e');
+              } catch (e, st) {
+                if (kDebugMode) {
+                  AppLog.io(
+                    'undoMoveFiles: failed to restore "${record.exactDestination}"',
+                    level: LogLevel.error,
+                    error: e,
+                    stackTrace: st,
+                  );
+                }
               }
             }
 
             if (restored) restoredCount++;
           }
-          return restoredCount > 0 || records.isEmpty;
-        }
-
-        // Fallback for legacy calls without records
-        final bool isMovingToRoot = (folderName == 'ROOT' || folderName.isEmpty);
-        final targetDirPath = isMovingToRoot ? path : (p.isAbsolute(folderName) ? folderName : p.join(path, folderName));
-        final targetDir = Directory(targetDirPath);
-        for (final filePath in files) {
-          final fileName = p.basename(filePath);
-          final currentPath = p.join(targetDir.path, fileName);
-          final file = File(currentPath);
-          if (await file.exists()) {
-            final destDir = p.dirname(filePath);
-            final uniqueFileName = _generateUniqueFileName(destDir, fileName);
-            final destPath = p.join(destDir, uniqueFileName);
-            if (p.normalize(file.path).toLowerCase() != p.normalize(destPath).toLowerCase()) {
-              try {
-                await file.rename(destPath);
-                restoredCount++;
-              } catch (e) {
+          ok = restoredCount > 0 || records.isEmpty;
+        } else {
+          // Fallback for legacy calls without records
+          final bool isMovingToRoot = (folderName == 'ROOT' || folderName.isEmpty);
+          final targetDirPath = isMovingToRoot ? path : (p.isAbsolute(folderName) ? folderName : p.join(path, folderName));
+          final targetDir = Directory(targetDirPath);
+          for (final filePath in files) {
+            final fileName = p.basename(filePath);
+            final currentPath = p.join(targetDir.path, fileName);
+            final file = File(currentPath);
+            if (await file.exists()) {
+              final destDir = p.dirname(filePath);
+              final uniqueFileName = _generateUniqueFileName(destDir, fileName);
+              final destPath = p.join(destDir, uniqueFileName);
+              if (p.normalize(file.path).toLowerCase() != p.normalize(destPath).toLowerCase()) {
                 try {
-                  await file.copy(destPath);
-                  await file.delete();
+                  await file.rename(destPath);
                   restoredCount++;
-                } catch (err) {
-                  debugPrint('Error undoing move file $filePath: $err');
+                } catch (e) {
+                  try {
+                    await file.copy(destPath);
+                    await file.delete();
+                    restoredCount++;
+                  } catch (err, st) {
+                    if (kDebugMode) {
+                      AppLog.io(
+                        'undoMoveFiles: failed to undo "$filePath"',
+                        level: LogLevel.error,
+                        error: err,
+                        stackTrace: st,
+                      );
+                    }
+                  }
                 }
               }
             }
           }
+          ok = restoredCount > 0 || files.isEmpty;
         }
-        return restoredCount > 0 || files.isEmpty;
       }
-    } catch (e) {
-      debugPrint('Error undoing move files: $e');
+      if (kDebugMode) {
+        final count = records?.length ?? files.length;
+        AppLog.io(
+          'undoMoveFiles("$folderName"): count=$count, ok=$ok (${sw!.elapsedMilliseconds}ms)',
+          level: ok ? LogLevel.info : LogLevel.warn,
+        );
+      }
+      return ok;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io(
+          'undoMoveFiles("$folderName") failed (${sw!.elapsedMilliseconds}ms)',
+          level: LogLevel.error,
+          error: e,
+          stackTrace: st,
+        );
+      }
       return false;
     }
   }
@@ -563,8 +691,10 @@ class FileServiceImpl implements FileService {
           return true;
         }
       }
-    } catch (e) {
-      debugPrint('Error deleting file: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('deleteFile failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
     }
     return false;
   }
@@ -631,8 +761,10 @@ foreach (\$p in \$paths) {
           }
         }
       }
-    } catch (e) {
-      debugPrint('Error moving files to Windows Recycle Bin: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('Windows Recycle Bin move failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       for (final file in existing) {
         if (!succeeded.contains(file) && !failed.contains(file)) {
           if (await File(file).exists()) {
@@ -648,24 +780,41 @@ foreach (\$p in \$paths) {
 
   @override
   Future<FileDeleteResult> moveToBin(String path, List<String> files) async {
+    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
+      final FileDeleteResult result;
       if (kIsWeb) {
-        return await deleteFilesPermanently(files);
+        result = await deleteFilesPermanently(files);
       } else if (Platform.isAndroid) {
-        return await SafHelper.moveToBin(path, files);
+        result = await SafHelper.moveToBin(path, files);
       } else if (Platform.isWindows) {
-        return await _moveToWindowsRecycleBin(files);
+        result = await _moveToWindowsRecycleBin(files);
       } else {
-        return await deleteFilesPermanently(files);
+        result = await deleteFilesPermanently(files);
       }
-    } catch (e) {
-      debugPrint('Error moving to bin: $e');
+      if (kDebugMode) {
+        AppLog.io(
+          'moveToBin: requested=${files.length}, succeeded=${result.succeeded.length}, failed=${result.failed.length} (${sw!.elapsedMilliseconds}ms)',
+          level: result.failed.isNotEmpty ? LogLevel.warn : LogLevel.info,
+        );
+      }
+      return result;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io(
+          'moveToBin failed (${sw!.elapsedMilliseconds}ms)',
+          level: LogLevel.error,
+          error: e,
+          stackTrace: st,
+        );
+      }
       return FileDeleteResult.allFailed(files);
     }
   }
 
   @override
   Future<FileDeleteResult> deleteFilesPermanently(List<String> files) async {
+    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     final succeeded = <String>[];
     final failed = <String>[];
     for (final file in files) {
@@ -689,10 +838,18 @@ foreach (\$p in \$paths) {
         } else {
           failed.add(file);
         }
-      } catch (e) {
-        debugPrint('Error deleting file $file: $e');
+      } catch (e, st) {
+        if (kDebugMode) {
+          AppLog.io('deleteFilesPermanently: error deleting "$file"', level: LogLevel.error, error: e, stackTrace: st);
+        }
         failed.add(file);
       }
+    }
+    if (kDebugMode) {
+      AppLog.io(
+        'deleteFilesPermanently: requested=${files.length}, succeeded=${succeeded.length}, failed=${failed.length} (${sw!.elapsedMilliseconds}ms)',
+        level: failed.isNotEmpty ? LogLevel.warn : LogLevel.info,
+      );
     }
     return FileDeleteResult(succeeded: succeeded, failed: failed);
   }
@@ -700,10 +857,11 @@ foreach (\$p in \$paths) {
   @override
   Future<String?> renameFile(String path, String newName) async {
     try {
+      String? renamedPath;
       if (kIsWeb) {
-        return null;
+        renamedPath = null;
       } else if (Platform.isAndroid) {
-        return await SafHelper.renameFile(path, newName);
+        renamedPath = await SafHelper.renameFile(path, newName);
       } else {
         final file = File(path);
         if (await file.exists()) {
@@ -712,15 +870,26 @@ foreach (\$p in \$paths) {
           // Never overwrite an existing file with the same name (case-insensitive on Windows/macOS).
           final isSameFile = p.normalize(target).toLowerCase() == p.normalize(file.path).toLowerCase();
           if (!isSameFile && await File(target).exists()) {
-            debugPrint('Rename blocked: "$target" already exists');
+            if (kDebugMode) {
+              AppLog.io('renameFile blocked: "$target" already exists', level: LogLevel.warn);
+            }
             return null;
           }
           final renamed = await file.rename(target);
-          return renamed.path;
+          renamedPath = renamed.path;
         }
       }
-    } catch (e) {
-      debugPrint('Error renaming file: $e');
+      if (kDebugMode) {
+        AppLog.io(
+          'renameFile -> "$newName": ok=${renamedPath != null}',
+          level: renamedPath != null ? LogLevel.info : LogLevel.warn,
+        );
+      }
+      return renamedPath;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('renameFile -> "$newName" failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
     }
     return null;
   }
@@ -739,8 +908,10 @@ foreach (\$p in \$paths) {
           return true;
         }
       }
-    } catch (e) {
-      debugPrint('Error updating modified date: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('updateModifiedDate failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
     }
     return false;
   }
@@ -748,26 +919,33 @@ foreach (\$p in \$paths) {
   @override
   Future<bool> removeExifData(String path) async {
     try {
+      bool ok = false;
       if (kIsWeb) {
-        return false;
-      }
-      // SAF URIs must be cleaned through SafHelper (parent folder tree URI needed for writing).
-      if (path.startsWith('content://')) {
-        return await SafHelper.removeExifData(path);
-      }
-      final rawBytes = await readFile(path);
-      if (rawBytes == null) return false;
+        ok = false;
+      } else if (path.startsWith('content://')) {
+        // SAF URIs must be cleaned through SafHelper (parent folder tree URI needed for writing).
+        ok = await SafHelper.removeExifData(path);
+      } else {
+        final rawBytes = await readFile(path);
+        if (rawBytes != null) {
+          final ext = p.extension(path).replaceFirst('.', '');
+          final cleanedBytes = ExifCleaner.stripMetadata(rawBytes, ext);
 
-      final ext = p.extension(path).replaceFirst('.', '');
-      final cleanedBytes = ExifCleaner.stripMetadata(rawBytes, ext);
-
-      final file = File(path);
-      if (await file.exists()) {
-        await file.writeAsBytes(cleanedBytes, flush: true);
-        return true;
+          final file = File(path);
+          if (await file.exists()) {
+            await file.writeAsBytes(cleanedBytes, flush: true);
+            ok = true;
+          }
+        }
       }
-    } catch (e) {
-      debugPrint('Error removing EXIF data: $e');
+      if (kDebugMode) {
+        AppLog.io('removeExifData: ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
+      }
+      return ok;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('removeExifData failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
     }
     return false;
   }
@@ -795,8 +973,10 @@ foreach (\$p in \$paths) {
         }
       }
       return nonImages;
-    } catch (e) {
-      debugPrint('Error listing non-image files: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('listNonImageFiles failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return [];
     }
   }
@@ -805,27 +985,34 @@ foreach (\$p in \$paths) {
   Future<bool> openInFileManager(String folderPath) async {
     if (folderPath.isEmpty || kIsWeb) return false;
     try {
+      bool ok = false;
       if (Platform.isAndroid) {
-        return await SafHelper.openInFileManager(folderPath);
-      }
-      if (Platform.isWindows) {
+        ok = await SafHelper.openInFileManager(folderPath);
+      } else if (Platform.isWindows) {
         final normalized = folderPath.replaceAll('/', '\\');
-        if (!await Directory(normalized).exists()) return false;
-        await Process.run('explorer.exe', [normalized]);
-        return true;
+        if (await Directory(normalized).exists()) {
+          await Process.run('explorer.exe', [normalized]);
+          ok = true;
+        }
+      } else if (Platform.isMacOS) {
+        if (await Directory(folderPath).exists()) {
+          await Process.run('open', [folderPath]);
+          ok = true;
+        }
+      } else if (Platform.isLinux) {
+        if (await Directory(folderPath).exists()) {
+          await Process.run('xdg-open', [folderPath]);
+          ok = true;
+        }
       }
-      if (Platform.isMacOS) {
-        if (!await Directory(folderPath).exists()) return false;
-        await Process.run('open', [folderPath]);
-        return true;
+      if (kDebugMode) {
+        AppLog.io('openInFileManager: ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
       }
-      if (Platform.isLinux) {
-        if (!await Directory(folderPath).exists()) return false;
-        await Process.run('xdg-open', [folderPath]);
-        return true;
+      return ok;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('openInFileManager failed', level: LogLevel.error, error: e, stackTrace: st);
       }
-    } catch (e) {
-      debugPrint('Error opening in file manager: $e');
     }
     return false;
   }
@@ -834,26 +1021,30 @@ foreach (\$p in \$paths) {
   Future<bool> openImageWith(String imagePath) async {
     if (imagePath.isEmpty || kIsWeb) return false;
     try {
+      bool ok = false;
       if (Platform.isAndroid) {
-        return await SafHelper.openImageWith(imagePath);
-      }
-      if (Platform.isWindows) {
+        ok = await SafHelper.openImageWith(imagePath);
+      } else if (Platform.isWindows) {
         const winChannel = MethodChannel('com.snapgrove.organizer/windows_utils');
         final res = await winChannel.invokeMethod<bool>('openWith', {
           'path': imagePath,
         });
-        return res ?? false;
-      }
-      if (Platform.isMacOS) {
+        ok = res ?? false;
+      } else if (Platform.isMacOS) {
         await Process.run('open', [imagePath]);
-        return true;
-      }
-      if (Platform.isLinux) {
+        ok = true;
+      } else if (Platform.isLinux) {
         await Process.run('xdg-open', [imagePath]);
-        return true;
+        ok = true;
       }
-    } catch (e) {
-      debugPrint('Error opening image with external app: $e');
+      if (kDebugMode) {
+        AppLog.io('openImageWith: ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
+      }
+      return ok;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('openImageWith failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
     }
     return false;
   }
@@ -866,8 +1057,10 @@ foreach (\$p in \$paths) {
       if (dir.existsSync()) {
         return dir.watch(recursive: recursive);
       }
-    } catch (e) {
-      debugPrint('Error creating Directory.watch: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.io('watchDirectory failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
     }
     return null;
   }

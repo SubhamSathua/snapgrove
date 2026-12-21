@@ -105,6 +105,8 @@ abstract final class SnapSymbols {
   static const IconData undo = IconData(0xe166, fontFamily: _family);
   static const IconData redo = IconData(0xe15a, fontFamily: _family);
   static const IconData refresh = IconData(0xe5d5, fontFamily: _family);
+  static const IconData pause = IconData(0xe034, fontFamily: _family);
+  static const IconData play_arrow = IconData(0xe037, fontFamily: _family);
   static const IconData open_in_new = IconData(0xe89e, fontFamily: _family);
   static const IconData open_in_new_rounded = open_in_new;
 

@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import '../core/app_log.dart';
 import 'saf_helper_stub.dart' if (dart.library.io) 'saf_helper_native.dart';
 
 class ThumbnailManager {
@@ -75,7 +76,10 @@ class ThumbnailManager {
             c.complete(bytes);
           }
         }
-      }).catchError((e) {
+      }).catchError((Object e, StackTrace st) {
+        if (kDebugMode) {
+          AppLog.thumb('queue error fetching "$path"', level: LogLevel.error, error: e, stackTrace: st);
+        }
         final listeners = _inFlight.remove(path);
         if (listeners != null) {
           for (final c in listeners) {
@@ -102,7 +106,10 @@ class ThumbnailManager {
           'height': 350,
         });
         return bytes;
-      } catch (e) {
+      } catch (e, st) {
+        if (kDebugMode) {
+          AppLog.thumb('Windows MethodChannel getThumbnail failed for "$path"', level: LogLevel.error, error: e, stackTrace: st);
+        }
         return null;
       }
     }
@@ -110,6 +117,12 @@ class ThumbnailManager {
   }
 
   void clearCache() {
+    if (kDebugMode) {
+      AppLog.thumb(
+        'clearCache: cleared ${_cache.length} cached, ${_queue.length} queued, ${_inFlight.length} in-flight',
+        level: LogLevel.info,
+      );
+    }
     _cache.clear();
     _cacheKeys.clear();
     _inFlight.clear();

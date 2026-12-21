@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:win32/win32.dart' as win32;
 import '../file_service.dart';
+import '../../core/app_log.dart';
 import '../../core/locator.dart';
 import 'clipboard_image_service.dart';
 
@@ -35,7 +36,9 @@ class NativeClipboardImageService implements ClipboardImageService {
 
       return false;
     } catch (e) {
-      debugPrint('NativeClipboardImageService error: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.ui, 'NativeClipboardImageService error', e);
+      }
       return false;
     }
   }

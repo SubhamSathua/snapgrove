@@ -1,3 +1,4 @@
+import '../core/app_log.dart';
 import '../models/file_delete_result.dart';
 import '../models/folder_node.dart';
 import '../models/move_transaction.dart';
@@ -54,6 +55,7 @@ class SafHelper {
     bool includeSubfolders = false,
     int maxDepth = 10,
   }) async {
+    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
       final List<String> result = [];
       final Set<String> visitedDirs = {};
@@ -92,9 +94,22 @@ class SafHelper {
       }
 
       await scanDir(uri, 0);
+      if (kDebugMode) {
+        AppLog.saf(
+          'listImages: ${result.length} files (includeSubfolders=$includeSubfolders, ${sw!.elapsedMilliseconds}ms)',
+          level: LogLevel.info,
+        );
+      }
       return result;
-    } catch (e) {
-      debugPrint('SAF Error: listImages failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf(
+          'listImages failed (${sw!.elapsedMilliseconds}ms)',
+          level: LogLevel.error,
+          error: e,
+          stackTrace: st,
+        );
+      }
       return [];
     }
   }
@@ -118,8 +133,10 @@ class SafHelper {
         _addToCache(uri, bytes);
       }
       return bytes;
-    } catch (e) {
-      debugPrint('SAF Error: Native thumbnail failed for $uri: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('getThumbnail failed for $uri', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return null;
     }
   }
@@ -141,8 +158,10 @@ class SafHelper {
   static Future<Uint8List?> readFile(String uri) async {
     try {
       return await _safStream.readFileBytes(uri);
-    } catch (e) {
-      debugPrint('SAF Error: readFile failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('readFile failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return null;
     }
   }
@@ -155,8 +174,10 @@ class SafHelper {
           .map((f) => f.name)
           .toList()
         ..sort();
-    } catch (e) {
-      debugPrint('SAF Error: listSubfolders failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('listSubfolders failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return [];
     }
   }
@@ -165,8 +186,10 @@ class SafHelper {
     try {
       await SafUtil().mkdirp(parentUri, [name]);
       return true;
-    } catch (e) {
-      debugPrint('SAF Error: createSubfolder failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('createSubfolder("$name") failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -186,6 +209,7 @@ class SafHelper {
   }
 
   static Future<MoveResult> moveFilesToFolder(String parentUri, String folderName, List<String> files) async {
+    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
       final bool isMovingToRoot = (folderName == 'ROOT' || folderName.isEmpty);
       final destUri = isMovingToRoot ? parentUri : (await SafUtil().mkdirp(parentUri, folderName.split('/'))).uri;
@@ -199,6 +223,8 @@ class SafHelper {
 
       final List<MoveRecord> succeeded = [];
       final List<String> failed = [];
+      int moveToCount = 0;
+      int copyToCount = 0;
 
       for (final fileUri in files) {
         try {
@@ -243,13 +269,21 @@ class SafHelper {
           }
 
           if (moved && movedDoc != null) {
+            moveToCount++;
             String finalDocUri = movedDoc.uri;
             if (uniqueName != originalName) {
               try {
                 final renamed = await SafUtil().rename(movedDoc.uri, false, uniqueName);
                 finalDocUri = renamed.uri;
-              } catch (e) {
-                debugPrint('SAF Warning: rename at destination failed for ${movedDoc.uri}: $e');
+              } catch (e, st) {
+                if (kDebugMode) {
+                  AppLog.saf(
+                    'moveFilesToFolder: rename at destination failed for ${movedDoc.uri}',
+                    level: LogLevel.warn,
+                    error: e,
+                    stackTrace: st,
+                  );
+                }
               }
             }
             _parentUriCache[finalDocUri] = destUri;
@@ -273,6 +307,7 @@ class SafHelper {
               final destExists = await SafUtil().exists(targetDocUri, false);
               if (destExists) {
                 await SafUtil().delete(fileUri, false);
+                copyToCount++;
                 _parentUriCache[targetDocUri] = destUri;
                 succeeded.add(MoveRecord(
                   originalSource: fileUri,
@@ -281,27 +316,42 @@ class SafHelper {
                   timestamp: DateTime.now(),
                 ));
               } else {
-                debugPrint('SAF Error: fallback copyTo verification failed for $fileUri');
+                if (kDebugMode) {
+                  AppLog.saf('moveFilesToFolder: fallback copyTo verification failed for $fileUri', level: LogLevel.error);
+                }
                 failed.add(fileUri);
               }
-            } catch (e) {
-              debugPrint('SAF Error: copy+delete fallback failed for $fileUri: $e');
+            } catch (e, st) {
+              if (kDebugMode) {
+                AppLog.saf('moveFilesToFolder: copy+delete fallback failed for $fileUri', level: LogLevel.error, error: e, stackTrace: st);
+              }
               failed.add(fileUri);
             }
           }
-        } catch (e) {
-          debugPrint('SAF Error: moveFilesToFolder single file failed for $fileUri: $e');
+        } catch (e, st) {
+          if (kDebugMode) {
+            AppLog.saf('moveFilesToFolder: single file failed for $fileUri', level: LogLevel.error, error: e, stackTrace: st);
+          }
           failed.add(fileUri);
         }
       }
+      if (kDebugMode) {
+        AppLog.saf(
+          'moveFilesToFolder("$folderName"): requested=${files.length}, moveTo=$moveToCount, copyTo=$copyToCount, failed=${failed.length} (${sw!.elapsedMilliseconds}ms)',
+          level: failed.isNotEmpty ? LogLevel.warn : LogLevel.info,
+        );
+      }
       return MoveResult(succeededRecords: succeeded, failedSources: failed);
-    } catch (e) {
-      debugPrint('SAF Error: moveFilesToFolder failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('moveFilesToFolder("$folderName") failed (${sw!.elapsedMilliseconds}ms)', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return MoveResult(succeededRecords: [], failedSources: files);
     }
   }
 
   static Future<bool> undoMoveFiles(String parentUri, String folderName, List<String> files, {List<MoveRecord>? records}) async {
+    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
       final bool isMovingToRoot = (folderName == 'ROOT' || folderName.isEmpty);
       int restoredCount = 0;
@@ -382,8 +432,10 @@ class SafHelper {
                   movedDocUri = copied.uri;
                   restored = true;
                 }
-              } catch (e) {
-                debugPrint('SAF Error: exact undo move copy+delete failed for $currentDocUri: $e');
+              } catch (e, st) {
+                if (kDebugMode) {
+                  AppLog.saf('undoMoveFiles: exact copy+delete failed for $currentDocUri', level: LogLevel.error, error: e, stackTrace: st);
+                }
               }
             }
 
@@ -392,8 +444,10 @@ class SafHelper {
               try {
                 final renamed = await SafUtil().rename(movedDocUri, false, targetName);
                 finalRestoredUri = renamed.uri;
-              } catch (e) {
-                debugPrint('SAF Warning: undo rename at original folder failed for $movedDocUri: $e');
+              } catch (e, st) {
+                if (kDebugMode) {
+                  AppLog.saf('undoMoveFiles: rename at original folder failed for $movedDocUri', level: LogLevel.warn, error: e, stackTrace: st);
+                }
               }
             }
 
@@ -401,11 +455,20 @@ class SafHelper {
               _parentUriCache[finalRestoredUri] = originalFolderUri;
               restoredCount++;
             }
-          } catch (e) {
-            debugPrint('SAF Error: undo single record failed: $e');
+          } catch (e, st) {
+            if (kDebugMode) {
+              AppLog.saf('undoMoveFiles: single record failed', level: LogLevel.error, error: e, stackTrace: st);
+            }
           }
         }
-        return restoredCount > 0 || records.isEmpty;
+        final ok = restoredCount > 0 || records.isEmpty;
+        if (kDebugMode) {
+          AppLog.saf(
+            'undoMoveFiles(exact, "$folderName"): restored=$restoredCount/${records.length}, ok=$ok (${sw!.elapsedMilliseconds}ms)',
+            level: ok ? LogLevel.info : LogLevel.warn,
+          );
+        }
+        return ok;
       }
 
       for (final fileUri in files) {
@@ -448,8 +511,10 @@ class SafHelper {
         List<dynamic> sourceContents = [];
         try {
           sourceContents = await SafUtil().list(sourceFolderUri);
-        } catch (e) {
-          debugPrint('SAF Error: list sourceFolderUri failed during undo: $e');
+        } catch (e, st) {
+          if (kDebugMode) {
+            AppLog.saf('undoMoveFiles: list sourceFolderUri failed', level: LogLevel.error, error: e, stackTrace: st);
+          }
         }
 
         // Query destination folder for collision checking
@@ -503,8 +568,10 @@ class SafHelper {
             await SafUtil().delete(docUri, false);
             movedFileUri = copiedDoc.uri;
             restored = true;
-          } catch (e) {
-            debugPrint('SAF Error: undo move copy+delete failed for $docUri: $e');
+          } catch (e, st) {
+            if (kDebugMode) {
+              AppLog.saf('undoMoveFiles: legacy copy+delete failed for $docUri', level: LogLevel.error, error: e, stackTrace: st);
+            }
           }
         }
 
@@ -513,8 +580,10 @@ class SafHelper {
           try {
             final renamed = await SafUtil().rename(movedFileUri, false, uniqueName);
             finalRestoredUri = renamed.uri;
-          } catch (e) {
-            debugPrint('SAF Warning: legacy undo rename failed for $movedFileUri: $e');
+          } catch (e, st) {
+            if (kDebugMode) {
+              AppLog.saf('undoMoveFiles: legacy rename failed for $movedFileUri', level: LogLevel.warn, error: e, stackTrace: st);
+            }
           }
         }
 
@@ -523,9 +592,18 @@ class SafHelper {
           restoredCount++;
         }
       }
-      return restoredCount > 0 || files.isEmpty;
-    } catch (e) {
-      debugPrint('SAF Error: undoMoveFiles failed: $e');
+      final ok = restoredCount > 0 || files.isEmpty;
+      if (kDebugMode) {
+        AppLog.saf(
+          'undoMoveFiles(legacy, "$folderName"): restored=$restoredCount/${files.length}, ok=$ok (${sw!.elapsedMilliseconds}ms)',
+          level: ok ? LogLevel.info : LogLevel.warn,
+        );
+      }
+      return ok;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('undoMoveFiles("$folderName") failed (${sw!.elapsedMilliseconds}ms)', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -690,6 +768,7 @@ class SafHelper {
     final succeeded = <String>[];
     final failed = <String>[];
     if (files.isEmpty) return const FileDeleteResult();
+    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
       for (final fileUri in files) {
         try {
@@ -720,26 +799,42 @@ class SafHelper {
               try {
                 await SafUtil().delete(fileUri, false);
                 succeeded.add(fileUri);
-              } catch (e) {
-                debugPrint('SAF Error: bin saved but source delete failed for $fileUri: $e');
+              } catch (e, st) {
+                if (kDebugMode) {
+                  AppLog.saf('moveToBin: bin saved but source delete failed for $fileUri', level: LogLevel.error, error: e, stackTrace: st);
+                }
                 failed.add(fileUri);
               }
             } else {
-              debugPrint('SAF Warning: Dest bin file verification failed for $binFileName. Preserving original file $fileUri');
+              if (kDebugMode) {
+                AppLog.saf('moveToBin: dest bin verification failed for $binFileName; preserving $fileUri', level: LogLevel.warn);
+              }
               failed.add(fileUri);
             }
           } else {
-            debugPrint('SAF Warning: readFileBytes returned empty bytes for $fileUri. Preserving original file.');
+            if (kDebugMode) {
+              AppLog.saf('moveToBin: readFileBytes returned empty for $fileUri; preserving original', level: LogLevel.warn);
+            }
             failed.add(fileUri);
           }
-        } catch (e) {
-          debugPrint('SAF Error: moveToBin failed for $fileUri: $e');
+        } catch (e, st) {
+          if (kDebugMode) {
+            AppLog.saf('moveToBin failed for $fileUri', level: LogLevel.error, error: e, stackTrace: st);
+          }
           failed.add(fileUri);
         }
       }
+      if (kDebugMode) {
+        AppLog.saf(
+          'moveToBin: requested=${files.length}, succeeded=${succeeded.length}, failed=${failed.length} (${sw!.elapsedMilliseconds}ms)',
+          level: failed.isNotEmpty ? LogLevel.warn : LogLevel.info,
+        );
+      }
       return FileDeleteResult(succeeded: succeeded, failed: failed);
-    } catch (e) {
-      debugPrint('SAF Error: moveToBin overall failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('moveToBin overall failed (${sw!.elapsedMilliseconds}ms)', level: LogLevel.error, error: e, stackTrace: st);
+      }
       for (final fileUri in files) {
         if (!succeeded.contains(fileUri) && !failed.contains(fileUri)) {
           failed.add(fileUri);
@@ -753,8 +848,10 @@ class SafHelper {
     try {
       await SafUtil().delete(uri, false);
       return true;
-    } catch (e) {
-      debugPrint('SAF Error: deleteFile failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('deleteFile failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -763,8 +860,10 @@ class SafHelper {
     try {
       final doc = await SafUtil().rename(uri, false, newName);
       return doc.uri;
-    } catch (e) {
-      debugPrint('SAF Error: renameFile failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('renameFile -> "$newName" failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return null;
     }
   }
@@ -788,13 +887,24 @@ class SafHelper {
         'data': cleaned,
       });
       return ok == true;
-    } catch (e) {
-      debugPrint('SAF Error: removeExifData failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('removeExifData failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
 
+  static int _countFolderNodes(FolderNode node) {
+    int count = 1;
+    for (final child in node.children) {
+      count += _countFolderNodes(child);
+    }
+    return count;
+  }
+
   static Future<FolderNode?> getFolderTree(String rootUri, {int maxDepth = 3}) async {
+    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
       Future<FolderNode> scanNode(
         String currentUri,
@@ -852,9 +962,18 @@ class SafHelper {
       }
 
       final rootCleanName = _extractCleanFolderName(rootUri);
-      return await scanNode(rootUri, rootCleanName, '', 0);
-    } catch (e) {
-      debugPrint('SAF Error: getFolderTree failed: $e');
+      final tree = await scanNode(rootUri, rootCleanName, '', 0);
+      if (kDebugMode) {
+        AppLog.saf(
+          'getFolderTree: ${_countFolderNodes(tree)} folders (${sw!.elapsedMilliseconds}ms)',
+          level: LogLevel.info,
+        );
+      }
+      return tree;
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('getFolderTree failed (${sw!.elapsedMilliseconds}ms)', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return null;
     }
   }
@@ -863,9 +982,14 @@ class SafHelper {
     try {
       final segments = folderName.split('/').where((s) => s.trim().isNotEmpty).toList();
       await SafUtil().mkdirp(parentUri, segments);
+      if (kDebugMode) {
+        AppLog.saf('createNestedFolder("$folderName"): ok=true', level: LogLevel.info);
+      }
       return true;
-    } catch (e) {
-      debugPrint('SAF Error: createNestedFolder failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('createNestedFolder("$folderName") failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -873,9 +997,14 @@ class SafHelper {
   static Future<bool> renameFolderNode(String currentUri, String newName) async {
     try {
       await SafUtil().rename(currentUri, true, newName);
+      if (kDebugMode) {
+        AppLog.saf('renameFolderNode -> "$newName": ok=true', level: LogLevel.info);
+      }
       return true;
-    } catch (e) {
-      debugPrint('SAF Error: renameFolderNode failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('renameFolderNode -> "$newName" failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -883,9 +1012,14 @@ class SafHelper {
   static Future<bool> deleteFolderNode(String folderUri) async {
     try {
       await SafUtil().delete(folderUri, true);
+      if (kDebugMode) {
+        AppLog.saf('deleteFolderNode: ok=true', level: LogLevel.info);
+      }
       return true;
-    } catch (e) {
-      debugPrint('SAF Error: deleteFolderNode failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('deleteFolderNode failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -920,8 +1054,10 @@ class SafHelper {
 
     try {
       await scan(folderUri, '', 0);
-    } catch (e) {
-      debugPrint('SAF Error: listNonImageFiles failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('listNonImageFiles failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
     }
     return nonImages;
   }
@@ -932,8 +1068,10 @@ class SafHelper {
         'uri': folderUri,
       });
       return res ?? false;
-    } catch (e) {
-      debugPrint('SAF Error: openInFileManager failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('openInFileManager failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }
@@ -944,8 +1082,10 @@ class SafHelper {
         'path': imagePath,
       });
       return res ?? false;
-    } catch (e) {
-      debugPrint('SAF Error: openImageWith failed: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        AppLog.saf('openImageWith failed', level: LogLevel.error, error: e, stackTrace: st);
+      }
       return false;
     }
   }

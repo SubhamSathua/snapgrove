@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import '../core/app_log.dart';
 import '../core/locator.dart';
 import '../core/queue_utils.dart';
 import '../core/system_ui_util.dart';
@@ -245,7 +246,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       _rootTree = tree;
       await _loadImagesForCurrentNode(gen);
     } catch (e) {
-      debugPrint('Error loading folder tree: $e');
+      if (kDebugMode) AppLog.e(LogTag.io, 'Error loading folder tree', e);
     } finally {
       if (!silent && mounted) {
         setState(() => _isLoading = false);
@@ -293,7 +294,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
         unawaited(_prefetchImageStats(loaded, generation));
       }
     } catch (e) {
-      debugPrint('Error loading images for node: $e');
+      if (kDebugMode) AppLog.e(LogTag.io, 'Error loading images for node', e);
       if (generation != _navigationGeneration || !mounted) return;
       setState(() {
         _currentImages = [];

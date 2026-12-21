@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
+import '../core/app_log.dart';
 import '../models/move_transaction.dart';
 import 'exif_cleaner.dart';
 
@@ -116,7 +117,7 @@ class WebImageUtils {
 
       setExitWarning(true);
     } catch (e) {
-      debugPrint('Error listing directory: $e');
+      if (kDebugMode) AppLog.e(LogTag.io, 'Error listing directory', e);
     }
     return files;
   }
@@ -178,7 +179,7 @@ class WebImageUtils {
       }
       return url;
     } catch (e) {
-      debugPrint('Web Thumbnail Error for $path: $e');
+      if (kDebugMode) AppLog.e(LogTag.io, 'Web Thumbnail Error for $path', e);
       final listeners = _inFlight.remove(path);
       if (listeners != null) {
         for (final c in listeners) {
@@ -222,7 +223,7 @@ class WebImageUtils {
       folders.sort();
       return folders;
     } catch (e) {
-      debugPrint('Web Error: listSubfolders failed: $e');
+      if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: listSubfolders failed', e);
       return [];
     }
   }
@@ -238,7 +239,7 @@ class WebImageUtils {
       ).toDart;
       return true;
     } catch (e) {
-      debugPrint('Web Error: createSubfolder failed: $e');
+      if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: createSubfolder failed', e);
       return false;
     }
   }
@@ -340,7 +341,9 @@ class WebImageUtils {
               final srcDir = await dir.getDirectoryHandle(srcFolder).toDart;
               await srcDir.removeEntry(originalFileName).toDart;
             } catch (e) {
-              debugPrint('Web Error: removing $originalFileName from $srcFolder: $e');
+              if (kDebugMode) {
+                AppLog.e(LogTag.io, 'Web Error: removing $originalFileName from $srcFolder', e);
+              }
             }
 
             _handleMap.remove(filePath);
@@ -353,7 +356,7 @@ class WebImageUtils {
               timestamp: DateTime.now(),
             ));
           } catch (e) {
-            debugPrint('Web Error: move to root failed for $filePath: $e');
+            if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: move to root failed for $filePath', e);
             failed.add(filePath);
           }
         } else {
@@ -390,13 +393,17 @@ class WebImageUtils {
                 final srcDir = await dir.getDirectoryHandle(srcFolder).toDart;
                 await srcDir.removeEntry(originalFileName).toDart;
               } catch (e) {
-                debugPrint('Web Error: removing $originalFileName from $srcFolder: $e');
+                if (kDebugMode) {
+                AppLog.e(LogTag.io, 'Web Error: removing $originalFileName from $srcFolder', e);
+              }
               }
             } else {
               try {
                 await dir.removeEntry(originalFileName).toDart;
               } catch (e) {
-                debugPrint('Web Error: removing $originalFileName from root: $e');
+                if (kDebugMode) {
+                  AppLog.e(LogTag.io, 'Web Error: removing $originalFileName from root', e);
+                }
               }
             }
 
@@ -411,14 +418,14 @@ class WebImageUtils {
               timestamp: DateTime.now(),
             ));
           } catch (e) {
-            debugPrint('Web Error: move to $folderName failed for $filePath: $e');
+            if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: move to $folderName failed for $filePath', e);
             failed.add(filePath);
           }
         }
       }
       return MoveResult(succeededRecords: succeeded, failedSources: failed);
     } catch (e) {
-      debugPrint('Web Error: moveFilesToFolder failed: $e');
+      if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: moveFilesToFolder failed', e);
       return MoveResult(succeededRecords: [], failedSources: files);
     }
   }
@@ -501,7 +508,7 @@ class WebImageUtils {
             _handleMap.remove(destPath);
             restoredCount++;
           } catch (e) {
-            debugPrint('Web Error: undoMoveFiles exact record failed: $e');
+            if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: undoMoveFiles exact record failed', e);
           }
         }
         return restoredCount > 0 || records.isEmpty;
@@ -543,7 +550,7 @@ class WebImageUtils {
             _handleMap['$srcFolder/$uniqueFileName'] = restoredFile;
             restoredCount++;
           } catch (e) {
-            debugPrint('Web Error: undoMoveFiles restoring $fileName failed: $e');
+            if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: undoMoveFiles restoring $fileName failed', e);
           }
         }
         return restoredCount > 0 || files.isEmpty;
@@ -603,12 +610,12 @@ class WebImageUtils {
           _handleMap.remove('$folderName/$fileName');
           restoredCount++;
         } catch (e) {
-          debugPrint('Web Error: restoring file $fileName failed: $e');
+          if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: restoring file $fileName failed', e);
         }
       }
       return restoredCount > 0 || files.isEmpty;
     } catch (e) {
-      debugPrint('Web Error: undoMoveFiles failed: $e');
+      if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: undoMoveFiles failed', e);
       return false;
     }
   }
@@ -639,7 +646,7 @@ class WebImageUtils {
       _handleMap.remove(normalizedPath);
       return true;
     } catch (e) {
-      debugPrint('Web Error: deleteFile failed: $e');
+      if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: deleteFile failed', e);
       return false;
     }
   }
@@ -680,7 +687,7 @@ class WebImageUtils {
       _handleMap[newPath] = newFile;
       return newPath;
     } catch (e) {
-      debugPrint('Web Error: renameFile failed: $e');
+      if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: renameFile failed', e);
       return null;
     }
   }
@@ -709,7 +716,7 @@ class WebImageUtils {
       _blobCache.remove(path);
       return true;
     } catch (e) {
-      debugPrint('Web Error: removeExifData failed: $e');
+      if (kDebugMode) AppLog.e(LogTag.io, 'Web Error: removeExifData failed', e);
       return false;
     }
   }

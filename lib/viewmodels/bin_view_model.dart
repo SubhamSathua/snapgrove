@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../core/app_log.dart';
 import '../services/bin_service.dart';
 import '../services/notification_service.dart';
 
@@ -65,8 +66,13 @@ class BinViewModel extends ChangeNotifier {
       _allFiles = await _binService.listAllFiles();
       _folders = await _binService.listFolders();
       _computeFilterChips();
+      if (kDebugMode) {
+        AppLog.bin('loadBin: ${_allFiles.length} items, ${_folders.length} folders');
+      }
     } catch (e) {
-      debugPrint('BinViewModel: loadBin error: $e');
+      if (kDebugMode) {
+        AppLog.e(LogTag.bin, 'BinViewModel: loadBin error', e);
+      }
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -144,6 +150,9 @@ class BinViewModel extends ChangeNotifier {
     notifyListeners();
 
     final success = await _binService.emptyFullBin();
+    if (kDebugMode) {
+      AppLog.bin('emptyFullBin: success=$success');
+    }
     if (success) {
       _allFiles.clear();
       _folders.clear();
@@ -188,6 +197,9 @@ class BinViewModel extends ChangeNotifier {
     notifyListeners();
 
     final count = await _binService.deleteMultipleFiles(toDelete);
+    if (kDebugMode) {
+      AppLog.bin('deleteSelectedFiles: requested=${toDelete.length}, deleted=$count');
+    }
     _selectedFilePaths.clear();
     _notificationService.showSnackBar('Permanently deleted $count item${count == 1 ? '' : 's'}');
 
@@ -220,6 +232,9 @@ class BinViewModel extends ChangeNotifier {
         onProgress?.call(current, total);
       },
     );
+    if (kDebugMode) {
+      AppLog.bin('restoreSelectedFiles: requested=${toRestore.length}, restored=$count');
+    }
     _selectedFilePaths.clear();
     _notificationService.showSnackBar('Restored $count item${count == 1 ? '' : 's'}');
 
