@@ -767,8 +767,9 @@ class _ScreenshotButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sc = context.snapgroveColors;
-    final Color accentFg =
-        sc.accent.computeLuminance() > 0.4 ? Colors.black : Colors.white;
+    final Color accentFg = Theme.of(context).brightness == Brightness.dark
+        ? Colors.black
+        : Colors.white;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: Ink(

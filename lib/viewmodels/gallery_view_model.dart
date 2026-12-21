@@ -361,8 +361,7 @@ class GalleryViewModel extends ChangeNotifier {
     // If any files were not yet stat-cached, fetch async and re-sort smoothly
     if (!kIsWeb &&
         _files.any((p) =>
-            !p.startsWith('content://') &&
-            (!_statDateCache.containsKey(p) || !_statSizeCache.containsKey(p)))) {
+            !_statDateCache.containsKey(p) || !_statSizeCache.containsKey(p))) {
       await _prefetchStatsAsync(_files);
       if (_isDisposed) return;
       _applySort();
@@ -372,13 +371,26 @@ class GalleryViewModel extends ChangeNotifier {
 
   /// Pre-fetches File.stat() asynchronously in small batches so _applySort
   /// never performs synchronous disk I/O on the UI thread.
+  /// For Android SAF `content://` URIs, reads from the in-memory stat cache
+  /// populated during directory listing with zero extra SAF calls.
   Future<void> _prefetchStatsAsync(List<String> files) async {
     if (kIsWeb || files.isEmpty) return;
 
-    final pending = files.where((p) {
-      if (p.startsWith('content://')) return false;
-      return !_statDateCache.containsKey(p) || !_statSizeCache.containsKey(p);
-    }).toList();
+    final pending = <String>[];
+    for (final p in files) {
+      if (_statDateCache.containsKey(p) && _statSizeCache.containsKey(p)) {
+        continue;
+      }
+      if (p.startsWith('content://')) {
+        final cached = _fileService.getCachedStat(p);
+        if (cached != null) {
+          if (cached.modified != null) _statDateCache[p] = cached.modified!;
+          if (cached.size != null) _statSizeCache[p] = cached.size!;
+        }
+        continue;
+      }
+      pending.add(p);
+    }
 
     const int chunkSize = 64;
     for (int i = 0; i < pending.length; i += chunkSize) {
@@ -449,7 +461,6 @@ class GalleryViewModel extends ChangeNotifier {
 
   void _refreshStatsThenSort(List<String> paths) {
     if (kIsWeb || paths.isEmpty) return;
-    if (!paths.any((p) => !p.startsWith('content://'))) return;
     unawaited(_prefetchStatsAsync(paths).then((_) {
       if (_isDisposed) return;
       _applySort();
@@ -895,7 +906,7 @@ class GalleryViewModel extends ChangeNotifier {
       } else if ((_sortField == SortField.dateModified ||
               _sortField == SortField.size) &&
           !kIsWeb &&
-          _files.any((p) => !p.startsWith('content://'))) {
+          _files.isNotEmpty) {
         _statDateCache.clear();
         _statSizeCache.clear();
         await _prefetchStatsAsync(_files);

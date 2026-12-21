@@ -5,6 +5,10 @@ import '../models/folder_node.dart';
 import '../models/move_transaction.dart';
 
 abstract class SafHelper {
+  static ({DateTime? modified, int? size})? getCachedStat(String uri) => null;
+  static void clearStatCache() {}
+  static Future<DateTime?> getFileModifiedDate(String uri) async => null;
+
   static Future<List<String>> listImages(String uri, {bool includeSubfolders = false}) async => [];
   static Future<Uint8List?> readFile(String uri) async => null;
   static Future<Uint8List?> getThumbnail(String uri, {int width = 300, int height = 400}) async => null;

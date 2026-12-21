@@ -5002,7 +5002,7 @@ class _ActionChipState extends State<_ActionChip> {
             duration: const Duration(milliseconds: 180),
             curve: AppSprings.effectsCurve,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: _isHovered ? hoverBorder : defaultBorder,
           ),
@@ -5025,7 +5025,7 @@ class _ActionChipState extends State<_ActionChip> {
               : null,
           child: Material(
             color: _isHovered ? hoverBg : defaultBg,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(20),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTapDown: (details) => _lastTapGlobalPos = details.globalPosition,
@@ -5041,7 +5041,7 @@ class _ActionChipState extends State<_ActionChip> {
               highlightColor: const Color(0xFFf89838).withValues(alpha: 0.18),
               hoverColor: Colors.transparent,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,

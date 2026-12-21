@@ -20,6 +20,35 @@ class SafHelper {
   static final List<String> _cacheOrder = [];
   static const int _maxCacheSize = 500;
 
+  // In-memory SAF stat and parent URI caches populated during directory listings
+  static final Map<String, ({DateTime? modified, int? size})> _statCache = {};
+  static final Map<String, String> _parentUriCache = {};
+
+  /// Returns the cached modified date and byte size for a SAF URI, if known.
+  static ({DateTime? modified, int? size})? getCachedStat(String uri) => _statCache[uri];
+
+  /// Clears the in-memory SAF stat cache.
+  static void clearStatCache() => _statCache.clear();
+
+  /// Returns the modified date for a SAF file URI, checking [_statCache] first
+  /// and falling back to [SafUtil.stat].
+  static Future<DateTime?> getFileModifiedDate(String uri) async {
+    final cached = _statCache[uri];
+    if (cached?.modified != null) return cached!.modified;
+    try {
+      final doc = await SafUtil().stat(uri, false);
+      if (doc != null) {
+        final mod = doc.lastModified > 0
+            ? DateTime.fromMillisecondsSinceEpoch(doc.lastModified)
+            : null;
+        final size = doc.length >= 0 ? doc.length : null;
+        _statCache[uri] = (modified: mod, size: size);
+        return mod;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   static Future<List<String>> listImages(
     String uri, {
     bool includeSubfolders = false,
@@ -40,6 +69,13 @@ class SafHelper {
                 name.endsWith('.jpg') ||
                 name.endsWith('.jpeg') ||
                 name.endsWith('.webp')) {
+              _statCache[f.uri] = (
+                modified: f.lastModified > 0
+                    ? DateTime.fromMillisecondsSinceEpoch(f.lastModified)
+                    : null,
+                size: f.length >= 0 ? f.length : null,
+              );
+              _parentUriCache[f.uri] = dirUri;
               result.add(f.uri);
             }
           } else if (includeSubfolders && depth < maxDepth) {
@@ -187,9 +223,11 @@ class SafHelper {
           final uniqueName = _generateUniqueName(existingNames, originalName);
           existingNames.add(uniqueName.toLowerCase());
 
-          // Determine the source parent URI
-          String sourceParentUri = parentUri;
-          if (currentFolder != null && currentFolder.isNotEmpty) {
+          // Determine the source parent URI (prefer cached parentUri before mkdirp fallback)
+          String sourceParentUri = _parentUriCache[fileUri] ?? parentUri;
+          if (!_parentUriCache.containsKey(fileUri) &&
+              currentFolder != null &&
+              currentFolder.isNotEmpty) {
             try {
               sourceParentUri = (await SafUtil().mkdirp(parentUri, currentFolder.split('/'))).uri;
             } catch (_) {}
@@ -214,6 +252,7 @@ class SafHelper {
                 debugPrint('SAF Warning: rename at destination failed for ${movedDoc.uri}: $e');
               }
             }
+            _parentUriCache[finalDocUri] = destUri;
             succeeded.add(MoveRecord(
               originalSource: fileUri,
               exactDestination: finalDocUri,
@@ -234,6 +273,7 @@ class SafHelper {
               final destExists = await SafUtil().exists(targetDocUri, false);
               if (destExists) {
                 await SafUtil().delete(fileUri, false);
+                _parentUriCache[targetDocUri] = destUri;
                 succeeded.add(MoveRecord(
                   originalSource: fileUri,
                   exactDestination: targetDocUri,
@@ -290,16 +330,18 @@ class SafHelper {
               continue;
             }
 
-            final String currentFolderUri = isMovingToRoot
-                ? parentUri
-                : await resolveFolderUri(folderName);
+            final String currentFolderUri = _parentUriCache[currentDocUri] ??
+                (isMovingToRoot
+                    ? parentUri
+                    : await resolveFolderUri(folderName));
             final originalSubfolder = _extractSubfolderFromUri(parentUri, originalFileUri);
             if (isMovingToRoot && (originalSubfolder == null || originalSubfolder.isEmpty)) {
               continue;
             }
-            final String originalFolderUri = (originalSubfolder != null && originalSubfolder.isNotEmpty)
-                ? await resolveFolderUri(originalSubfolder)
-                : parentUri;
+            final String originalFolderUri = _parentUriCache[originalFileUri] ??
+                ((originalSubfolder != null && originalSubfolder.isNotEmpty)
+                    ? await resolveFolderUri(originalSubfolder)
+                    : parentUri);
 
             if (currentFolderUri == originalFolderUri) {
               restoredCount++;
@@ -345,15 +387,20 @@ class SafHelper {
               }
             }
 
+            String finalRestoredUri = movedDocUri;
             if (restored && targetName.isNotEmpty && targetName != _extractFileNameFromUri(movedDocUri)) {
               try {
-                await SafUtil().rename(movedDocUri, false, targetName);
+                final renamed = await SafUtil().rename(movedDocUri, false, targetName);
+                finalRestoredUri = renamed.uri;
               } catch (e) {
                 debugPrint('SAF Warning: undo rename at original folder failed for $movedDocUri: $e');
               }
             }
 
-            if (restored) restoredCount++;
+            if (restored) {
+              _parentUriCache[finalRestoredUri] = originalFolderUri;
+              restoredCount++;
+            }
           } catch (e) {
             debugPrint('SAF Error: undo single record failed: $e');
           }
@@ -371,19 +418,29 @@ class SafHelper {
 
         if (isMovingToRoot) {
           sourceFolderUri = parentUri;
-          final originalFolder = _extractSubfolderFromUri(parentUri, fileUri);
-          if (originalFolder == null || originalFolder.isEmpty) continue;
-          final segs = originalFolder.split('/').where((s) => s.isNotEmpty).toList();
-          destFolderUri = segs.isEmpty ? parentUri : (await SafUtil().mkdirp(parentUri, segs)).uri;
+          final cachedOrigParent = _parentUriCache[fileUri];
+          if (cachedOrigParent != null) {
+            destFolderUri = cachedOrigParent;
+          } else {
+            final originalFolder = _extractSubfolderFromUri(parentUri, fileUri);
+            if (originalFolder == null || originalFolder.isEmpty) continue;
+            final segs = originalFolder.split('/').where((s) => s.isNotEmpty).toList();
+            destFolderUri = segs.isEmpty ? parentUri : (await SafUtil().mkdirp(parentUri, segs)).uri;
+          }
         } else {
           final srcSegs = folderName.split('/').where((s) => s.isNotEmpty).toList();
           sourceFolderUri = srcSegs.isEmpty ? parentUri : (await SafUtil().mkdirp(parentUri, srcSegs)).uri;
-          final originalFolder = _extractSubfolderFromUri(parentUri, fileUri);
-          if (originalFolder != null && originalFolder.isNotEmpty) {
-            final dstSegs = originalFolder.split('/').where((s) => s.isNotEmpty).toList();
-            destFolderUri = dstSegs.isEmpty ? parentUri : (await SafUtil().mkdirp(parentUri, dstSegs)).uri;
+          final cachedOrigParent = _parentUriCache[fileUri];
+          if (cachedOrigParent != null) {
+            destFolderUri = cachedOrigParent;
           } else {
-            destFolderUri = parentUri;
+            final originalFolder = _extractSubfolderFromUri(parentUri, fileUri);
+            if (originalFolder != null && originalFolder.isNotEmpty) {
+              final dstSegs = originalFolder.split('/').where((s) => s.isNotEmpty).toList();
+              destFolderUri = dstSegs.isEmpty ? parentUri : (await SafUtil().mkdirp(parentUri, dstSegs)).uri;
+            } else {
+              destFolderUri = parentUri;
+            }
           }
         }
 
@@ -451,15 +508,20 @@ class SafHelper {
           }
         }
 
+        String finalRestoredUri = movedFileUri;
         if (restored && uniqueName != currentName) {
           try {
-            await SafUtil().rename(movedFileUri, false, uniqueName);
+            final renamed = await SafUtil().rename(movedFileUri, false, uniqueName);
+            finalRestoredUri = renamed.uri;
           } catch (e) {
             debugPrint('SAF Warning: legacy undo rename failed for $movedFileUri: $e');
           }
         }
 
-        if (restored) restoredCount++;
+        if (restored) {
+          _parentUriCache[finalRestoredUri] = destFolderUri;
+          restoredCount++;
+        }
       }
       return restoredCount > 0 || files.isEmpty;
     } catch (e) {
@@ -734,7 +796,13 @@ class SafHelper {
 
   static Future<FolderNode?> getFolderTree(String rootUri, {int maxDepth = 3}) async {
     try {
-      Future<FolderNode> scanNode(String currentUri, String currentName, String relPath, int depth) async {
+      Future<FolderNode> scanNode(
+        String currentUri,
+        String currentName,
+        String relPath,
+        int depth, {
+        DateTime? modifiedDate,
+      }) async {
         final contents = await SafUtil().list(currentUri);
         int directCount = 0;
         final List<FolderNode> children = [];
@@ -743,7 +811,19 @@ class SafHelper {
           if (item.isDir) {
             if (depth < maxDepth) {
               final childRel = relPath.isEmpty ? item.name : '$relPath/${item.name}';
-              final childNode = await scanNode(item.uri, item.name, childRel, depth + 1);
+              final childMod = item.lastModified > 0
+                  ? DateTime.fromMillisecondsSinceEpoch(item.lastModified)
+                  : null;
+              if (childMod != null) {
+                _statCache[item.uri] = (modified: childMod, size: null);
+              }
+              final childNode = await scanNode(
+                item.uri,
+                item.name,
+                childRel,
+                depth + 1,
+                modifiedDate: childMod,
+              );
               children.add(childNode);
             }
           } else {
@@ -767,6 +847,7 @@ class SafHelper {
           children: children,
           directImageCount: directCount,
           totalImageCount: total,
+          modifiedDate: modifiedDate,
         );
       }
 

@@ -308,6 +308,25 @@ class _BinPreviewViewState extends State<BinPreviewView> {
             : file.folderName;
     final expiringSoon = file.daysRemaining <= 7;
 
+    DateTime? createdDate;
+    DateTime? modifiedDate;
+    if (!kIsWeb) {
+      try {
+        final f = File(file.path);
+        if (await f.exists()) {
+          final stat = await f.stat();
+          createdDate = stat.changed;
+          modifiedDate = stat.modified;
+        }
+      } catch (_) {}
+    }
+    if (!mounted) return;
+
+    String formatDate(DateTime? dt) {
+      if (dt == null) return 'Unavailable';
+      return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    }
+
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -395,6 +414,16 @@ class _BinPreviewViewState extends State<BinPreviewView> {
                     _SheetDetailRow(
                       label: 'Original',
                       value: originalPath,
+                    ),
+                    Divider(height: 1, thickness: 1, color: sc.border),
+                    _SheetDetailRow(
+                      label: 'Created',
+                      value: formatDate(createdDate),
+                    ),
+                    Divider(height: 1, thickness: 1, color: sc.border),
+                    _SheetDetailRow(
+                      label: 'Modified',
+                      value: formatDate(modifiedDate),
                     ),
                     Divider(height: 1, thickness: 1, color: sc.border),
                     _SheetDetailRow(

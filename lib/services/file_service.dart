@@ -49,6 +49,13 @@ abstract class FileService {
   /// Opens [imagePath] with a system image handler ("Open with" chooser).
   Future<bool> openImageWith(String imagePath);
 
+  /// Returns cached stat metadata (modified date and byte size) for [path]
+  /// when available (currently populated by Android SAF directory scans).
+  ({DateTime? modified, int? size})? getCachedStat(String path);
+
+  /// Returns created and modified timestamps for the file at [path].
+  Future<({DateTime? created, DateTime? modified})> getFileDates(String path);
+
   /// Returns a live stream of filesystem change events for [path] on desktop.
   /// Returns null on unsupported platforms (Web, Android SAF).
   Stream<FileSystemEvent>? watchDirectory(String path, {bool recursive = false});
@@ -326,10 +333,42 @@ class FileServiceImpl implements FileService {
   }
 
   @override
+  ({DateTime? modified, int? size})? getCachedStat(String path) {
+    if (!kIsWeb && Platform.isAndroid && path.startsWith('content://')) {
+      return SafHelper.getCachedStat(path);
+    }
+    return null;
+  }
+
+  @override
+  Future<({DateTime? created, DateTime? modified})> getFileDates(String path) async {
+    if (kIsWeb || path.isEmpty) {
+      return (created: null, modified: null);
+    }
+    if (path.startsWith('content://')) {
+      final cachedMod = SafHelper.getCachedStat(path)?.modified;
+      if (cachedMod != null) {
+        return (created: null, modified: cachedMod);
+      }
+      final mod = await SafHelper.getFileModifiedDate(path);
+      return (created: null, modified: mod);
+    }
+    try {
+      final stat = await File(path).stat();
+      if (stat.type != FileSystemEntityType.notFound) {
+        return (created: stat.changed, modified: stat.modified);
+      }
+    } catch (_) {}
+    return (created: null, modified: null);
+  }
+
+  @override
   Future<DateTime?> getFolderModifiedDate(String folderPath) async {
     try {
       if (kIsWeb) return null;
-      if (Platform.isAndroid) return null; // SAF doesn't expose dir mtime
+      if (Platform.isAndroid) {
+        return SafHelper.getCachedStat(folderPath)?.modified;
+      }
       final dir = Directory(folderPath);
       if (await dir.exists()) {
         return (await dir.stat()).modified;

@@ -1050,21 +1050,30 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     int? fileSize;
+    DateTime? createdDate;
     DateTime? modifiedDate;
     int? imgWidth;
     int? imgHeight;
 
     try {
+      final fileService = locator<FileService>();
+      final dates = await fileService.getFileDates(currentPath);
+      createdDate = dates.created;
+      modifiedDate = dates.modified;
+
       if (!kIsWeb && !currentPath.startsWith('content://')) {
         final f = File(currentPath);
         if (await f.exists()) {
           final stat = await f.stat();
           fileSize = stat.size;
-          modifiedDate = stat.modified;
+          createdDate ??= stat.changed;
+          modifiedDate ??= stat.modified;
         }
+      } else if (!kIsWeb) {
+        fileSize = fileService.getCachedStat(currentPath)?.size;
       }
 
-      final bytes = await locator<FileService>().readFile(currentPath);
+      final bytes = await fileService.readFile(currentPath);
       if (bytes != null) {
         fileSize ??= bytes.length;
         final codec = await ui.instantiateImageCodec(bytes);
@@ -1083,7 +1092,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
     }
 
     String formatDate(DateTime? dt) {
-      if (dt == null) return 'Unknown';
+      if (dt == null) return 'Unavailable';
       return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
     }
 
@@ -1219,6 +1228,7 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                     if (await f.exists()) {
                       final stat = await f.stat();
                       fileSize = stat.size;
+                      createdDate = stat.changed;
                       modifiedDate = stat.modified;
                     }
                   } else {
@@ -1329,6 +1339,11 @@ class _ImagePreviewViewState extends State<ImagePreviewView> with TickerProvider
                                   _DetailRow(label: 'File Size', value: formatBytes(fileSize)),
                                   const SizedBox(height: 8),
                                   _DetailRow(label: 'Format', value: extension.isEmpty ? 'Image' : extension),
+                                  const SizedBox(height: 8),
+                                  _DetailRow(
+                                    label: 'Created',
+                                    value: formatDate(createdDate),
+                                  ),
                                   const SizedBox(height: 8),
                                   _DetailRow(
                                     label: 'Modified',

@@ -280,18 +280,44 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
 
   Future<void> _prefetchImageStats(List<String> paths, int generation) async {
     if (kIsWeb || paths.isEmpty) return;
-    final pending = paths.where((path) {
-      if (path.startsWith('content://')) return false;
-      return !_statDateCache.containsKey(path) ||
-          !_statSizeCache.containsKey(path);
-    }).toList();
-    if (pending.isEmpty) return;
+
+    bool seededSaf = false;
+    final pendingLocal = <String>[];
+    for (final path in paths) {
+      if (_statDateCache.containsKey(path) && _statSizeCache.containsKey(path)) {
+        continue;
+      }
+      if (path.startsWith('content://')) {
+        final cached = _fileService.getCachedStat(path);
+        if (cached != null) {
+          if (cached.modified != null) {
+            _statDateCache[path] = cached.modified!;
+            seededSaf = true;
+          }
+          if (cached.size != null) {
+            _statSizeCache[path] = cached.size!;
+            seededSaf = true;
+          }
+        }
+      } else {
+        pendingLocal.add(path);
+      }
+    }
+
+    if (pendingLocal.isEmpty) {
+      if (seededSaf && mounted && generation == _navigationGeneration) {
+        setState(() {
+          _sortImageList(_currentImages);
+        });
+      }
+      return;
+    }
 
     const int chunkSize = 64;
-    for (int i = 0; i < pending.length; i += chunkSize) {
+    for (int i = 0; i < pendingLocal.length; i += chunkSize) {
       if (!mounted || generation != _navigationGeneration) return;
-      final end = (i + chunkSize < pending.length) ? i + chunkSize : pending.length;
-      final chunk = pending.sublist(i, end);
+      final end = (i + chunkSize < pendingLocal.length) ? i + chunkSize : pendingLocal.length;
+      final chunk = pendingLocal.sublist(i, end);
       await Future.wait(chunk.map((filePath) async {
         try {
           final stat = await File(filePath).stat();
@@ -1142,6 +1168,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sc = context.snapgroveColors;
 
+    String? createdStr;
     String? modifiedStr;
     String? sizeStr;
 
@@ -1149,6 +1176,7 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       if (!kIsWeb && !node.path.startsWith('content://')) {
         final dir = Directory(node.path);
         final stat = await dir.stat();
+        createdStr = _formatDateTime(stat.changed);
         modifiedStr = _formatDateTime(stat.modified);
         int totalBytes = 0;
         await for (final entity
@@ -1160,6 +1188,12 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
           }
         }
         sizeStr = _formatBytes(totalBytes);
+      } else if (!kIsWeb && node.path.startsWith('content://')) {
+        final modDate = node.modifiedDate ??
+            await _fileService.getFolderModifiedDate(node.path);
+        if (modDate != null) {
+          modifiedStr = _formatDateTime(modDate);
+        }
       }
     } catch (_) {}
 
@@ -1268,11 +1302,16 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                         const SizedBox(height: 8),
                         _InfoRow(label: 'Total Size', value: sizeStr, sc: sc),
                       ],
-                      if (modifiedStr != null) ...[
-                        const SizedBox(height: 8),
-                        _InfoRow(
-                            label: 'Modified', value: modifiedStr, sc: sc),
-                      ],
+                      const SizedBox(height: 8),
+                      _InfoRow(
+                          label: 'Created',
+                          value: createdStr ?? 'Unavailable',
+                          sc: sc),
+                      const SizedBox(height: 8),
+                      _InfoRow(
+                          label: 'Modified',
+                          value: modifiedStr ?? 'Unavailable',
+                          sc: sc),
                       const SizedBox(height: 8),
                       _InfoRow(
                         label: 'Path',
@@ -2930,10 +2969,10 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                   triggerMode: TooltipTriggerMode.tap,
                   child: Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
                       color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
                       ),
@@ -3456,10 +3495,10 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
                             const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
+                                  horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
                                 color: sc.surfaceMuted,
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(20),
                                 border: Border.all(color: borderColor),
                               ),
                               child: Text(

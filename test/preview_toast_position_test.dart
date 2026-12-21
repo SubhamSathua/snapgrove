@@ -94,6 +94,11 @@ class MockFileService implements FileService {
   @override
   Future<bool> openImageWith(String imagePath) async => false;
   @override
+  ({DateTime? modified, int? size})? getCachedStat(String path) => null;
+  @override
+  Future<({DateTime? created, DateTime? modified})> getFileDates(String path) async =>
+      (created: null, modified: null);
+  @override
   Stream<FileSystemEvent>? watchDirectory(String path, {bool recursive = false}) => null;
 }
 
