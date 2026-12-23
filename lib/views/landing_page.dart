@@ -13,6 +13,7 @@ import '../services/notification_service.dart';
 import '../core/app_constants.dart';
 import '../core/app_log.dart';
 import '../core/locator.dart';
+import '../core/url_utils.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/app_blur.dart';
@@ -274,11 +275,11 @@ class _LandingPageState extends State<LandingPage> {
 
     double menuWidth;
     if (width >= 1100) {
-      menuWidth = 250;
+      menuWidth = 272;
     } else if (width >= 720) {
-      menuWidth = 245;
+      menuWidth = 268;
     } else {
-      menuWidth = (width - 32.0).clamp(200.0, 240.0);
+      menuWidth = (width - 32.0).clamp(220.0, 268.0);
     }
 
     return OverlayEntry(
@@ -377,6 +378,13 @@ class _LandingPageState extends State<LandingPage> {
                               icon: SnapSymbols.info,
                               label: 'About',
                               onTap: () => _navigateTo(const AboutView()),
+                            ),
+                            _MenuButton(
+                              icon: SnapSymbols.open_in_new,
+                              label: 'Feedback',
+                              onTap: () => _runMenuAction(
+                                () => openExternalUrl(AppConstants.feedbackUrl),
+                              ),
                             ),
                             if (kDebugMode) ...[
                               Padding(

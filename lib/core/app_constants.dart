@@ -59,6 +59,7 @@ class AppConstants {
   static const String repoUrl = 'https://github.com/SubhamSathua/snapgrove';
   static const String repoCloneUrl = 'https://github.com/SubhamSathua/snapgrove.git';
   static const String issuesUrl = 'https://github.com/SubhamSathua/snapgrove/issues';
+  static const String feedbackUrl = 'https://tally.so/r/gb47GJ';
   static const String releasesUrl = 'https://github.com/SubhamSathua/snapgrove/releases';
   static const String discussionsUrl = 'https://github.com/SubhamSathua/snapgrove/discussions';
   static const String authorName = 'Subham Sathua';

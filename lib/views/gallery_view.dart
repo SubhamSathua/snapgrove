@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
@@ -10,6 +11,7 @@ import '../core/app_constants.dart';
 import '../core/locator.dart';
 import '../core/queue_utils.dart';
 import '../core/system_ui_util.dart';
+import '../core/url_utils.dart';
 import '../models/folder_node.dart';
 import '../viewmodels/gallery_view_model.dart';
 import '../viewmodels/app_view_model.dart';
@@ -402,7 +404,7 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                     ],
                   ),
                   child: Container(
-                    width: 200,
+                    width: math.min(256.0, MediaQuery.sizeOf(ctx).width - 32.0),
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Material(
                       color: Colors.transparent,
@@ -702,6 +704,14 @@ class _OrganizerGalleryState extends State<OrganizerGallery> with SingleTickerPr
                               onTap: () {
                                 Navigator.of(ctx).pop();
                                 _openSettings();
+                              },
+                            ),
+                            _DropdownMenuOptionTile(
+                              icon: SnapSymbols.open_in_new,
+                              label: 'Feedback',
+                              onTap: () {
+                                Navigator.of(ctx).pop();
+                                openExternalUrl(AppConstants.feedbackUrl);
                               },
                             ),
                           ],

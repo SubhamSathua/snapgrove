@@ -348,6 +348,15 @@ class AboutView extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const SourceCodeView()),
             ),
           ),
+          Container(height: 1, color: sc.hairline),
+          _buildDocRow(
+            icon: SnapSymbols.open_in_new,
+            title: 'Send Feedback',
+            subtitle: 'Share bug reports or feature ideas in browser',
+            sc: sc,
+            isDark: isDark,
+            onTap: () => openExternalUrl(AppConstants.feedbackUrl),
+          ),
         ],
       ),
     );
