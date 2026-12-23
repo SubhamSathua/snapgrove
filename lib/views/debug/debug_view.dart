@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../widgets/esc_back_scope.dart';
+import '../../core/app_constants.dart';
+import '../../core/app_log.dart';
 import '../../core/locator.dart';
 import '../../services/battery_service.dart';
 import '../../services/settings_service.dart';
@@ -54,6 +56,8 @@ class _DebugViewState extends State<DebugView> {
 
   @override
   Widget build(BuildContext context) {
+    if (!kDebugMode) return const SizedBox.shrink();
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sc = context.snapgroveColors;
     final width = MediaQuery.of(context).size.width;
@@ -74,6 +78,10 @@ class _DebugViewState extends State<DebugView> {
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
                     physics: const BouncingScrollPhysics(),
                     children: [
+                      // Debug Status Summary Card
+                      _buildStatusSummaryCard(context, sc),
+                      const SizedBox(height: 24),
+
                       // Section 1: Developer Settings
                       _buildSectionHeader('DEVELOPER SETTINGS', sc),
                       _buildCardContainer(
@@ -112,17 +120,27 @@ class _DebugViewState extends State<DebugView> {
                               },
                             ),
                             _buildDivider(sc),
-                            _buildNavigationTile(
-                              sc: sc,
-                              icon: SnapSymbols.code,
-                              title: 'App Logs (AppLog)',
-                              subtitle:
-                                  'Live in-memory debug log viewer with level/tag filters, search, and .log export',
-                              onTap: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => const LogsDebugView(),
+                            ValueListenableBuilder<int>(
+                              valueListenable: AppLog.instance.version,
+                              builder: (context, _, _) {
+                                final count = AppLog.instance.entries.length;
+                                return _buildNavigationTile(
+                                  sc: sc,
+                                  icon: SnapSymbols.code,
+                                  title: 'App Logs (AppLog)',
+                                  subtitle:
+                                      'Live in-memory debug log viewer with level/tag filters, search, and .log export',
+                                  trailingBadge: _buildCountBadge(
+                                    count: count,
+                                    sc: sc,
                                   ),
+                                  onTap: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => const LogsDebugView(),
+                                      ),
+                                    );
+                                  },
                                 );
                               },
                             ),
@@ -173,6 +191,19 @@ class _DebugViewState extends State<DebugView> {
                                     ? '${_settingsService.batteryLevelPercent!.toStringAsFixed(0)}%'
                                     : 'N/A'),
                           ),
+                          _buildDivider(sc),
+                          ValueListenableBuilder<int>(
+                            valueListenable: AppLog.instance.version,
+                            builder: (context, _, _) {
+                              return _buildDiagnosticTile(
+                                sc: sc,
+                                icon: SnapSymbols.view_list,
+                                label: 'AppLog Buffer',
+                                value:
+                                    '${AppLog.instance.entries.length} / ${AppLog.maxEntries}',
+                              );
+                            },
+                          ),
                         ],
                       ),
                       const SizedBox(height: 32),
@@ -189,12 +220,14 @@ class _DebugViewState extends State<DebugView> {
   }
 
   Widget _buildTopBar(BuildContext context, bool isDark, SnapgroveColors sc) {
-    return Container(
+    return AppBlur(
+      sigmaX: 20,
+      sigmaY: 20,
+      blurOpacity: isDark ? 0.85 : 0.92,
+      borderRadius: BorderRadius.zero,
+      solidColor: sc.surfaceElevated,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: AppBlur.getBackgroundColor(
-          sc.surfaceElevated.withValues(alpha: 0.85),
-        ),
         border: Border(
           bottom: BorderSide(
             color: sc.hairline,
@@ -257,6 +290,184 @@ class _DebugViewState extends State<DebugView> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildStatusSummaryCard(BuildContext context, SnapgroveColors sc) {
+    return ValueListenableBuilder<int>(
+      valueListenable: AppLog.instance.version,
+      builder: (context, _, _) {
+        final entries = AppLog.instance.entries;
+        final total = entries.length;
+        final warnings = entries.where((e) => e.level == LogLevel.warn).length;
+        final errors = entries.where((e) => e.level == LogLevel.error).length;
+
+        return _buildCardContainer(
+          sc: sc,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 10, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${AppConstants.appName} ${AppConstants.appVersionName}',
+                          style: AppTypography.mono(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        _buildActiveBadge(
+                          label: 'Debug Active',
+                          isActive: kDebugMode,
+                          sc: sc,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const LogsDebugView(),
+                          ),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(999),
+                      mouseCursor: SystemMouseCursors.click,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: sc.accent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: sc.accent.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Text(
+                          'View Logs',
+                          style: AppTypography.mono(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: sc.accent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    icon: Icon(
+                      SnapSymbols.delete_sweep,
+                      size: 18,
+                      color: total > 0 ? sc.muted : sc.dim.withValues(alpha: 0.5),
+                    ),
+                    tooltip: 'Clear Logs',
+                    onPressed: total > 0 ? AppLog.instance.clear : null,
+                  ),
+                ],
+              ),
+            ),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: sc.hairline,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  _buildLogStatChip(
+                    label: 'Entries',
+                    count: total,
+                    color: sc.muted,
+                    sc: sc,
+                  ),
+                  const SizedBox(width: 16),
+                  _buildLogStatChip(
+                    label: 'Warnings',
+                    count: warnings,
+                    color: warnings > 0 ? const Color(0xFFF59E0B) : sc.muted,
+                    sc: sc,
+                  ),
+                  const SizedBox(width: 16),
+                  _buildLogStatChip(
+                    label: 'Errors',
+                    count: errors,
+                    color: errors > 0 ? sc.deleteRed : sc.muted,
+                    sc: sc,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildLogStatChip({
+    required String label,
+    required int count,
+    required Color color,
+    required SnapgroveColors sc,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$count',
+          style: AppTypography.mono(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: AppTypography.body(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: sc.muted,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCountBadge({
+    required int count,
+    required SnapgroveColors sc,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: sc.accent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: sc.accent.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Text(
+        '$count',
+        style: AppTypography.mono(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: sc.accent,
+        ),
       ),
     );
   }
@@ -363,6 +574,7 @@ class _DebugViewState extends State<DebugView> {
     required IconData icon,
     required String title,
     required String subtitle,
+    Widget? trailingBadge,
     required VoidCallback onTap,
   }) {
     return InkWell(
@@ -410,6 +622,10 @@ class _DebugViewState extends State<DebugView> {
                 ],
               ),
             ),
+            if (trailingBadge != null) ...[
+              const SizedBox(width: 8),
+              trailingBadge,
+            ],
             const SizedBox(width: 8),
             Icon(
               SnapSymbols.chevron_right,
