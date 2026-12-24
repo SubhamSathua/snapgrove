@@ -433,26 +433,6 @@ class _LogsDebugViewState extends State<LogsDebugView> {
                       ),
                     ),
                     PopupMenuItem<String>(
-                      value: 'copy',
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Row(
-                        children: [
-                          Icon(
-                            SnapSymbols.content_copy,
-                            size: 17,
-                            color: foreground,
-                          ),
-                          const SizedBox(width: 10),
-                          Flexible(
-                            child: Text(
-                              'Copy filtered logs',
-                              style: AppTypography.body(fontSize: 13),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem<String>(
                       value: 'export',
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Row(
@@ -495,6 +475,26 @@ class _LogsDebugViewState extends State<LogsDebugView> {
                         ],
                       ),
                     ),
+                    PopupMenuItem<String>(
+                      value: 'copy',
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            SnapSymbols.content_copy,
+                            size: 17,
+                            color: foreground,
+                          ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Copy filtered logs',
+                              style: AppTypography.body(fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 )
               else ...[
@@ -512,20 +512,6 @@ class _LogsDebugViewState extends State<LogsDebugView> {
                   tooltip:
                       _autoScroll ? 'Pause auto-scroll' : 'Resume auto-scroll',
                   onPressed: _toggleAutoScroll,
-                ),
-                IconButton(
-                  constraints: const BoxConstraints.tightFor(
-                    width: 40,
-                    height: 40,
-                  ),
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    SnapSymbols.content_copy,
-                    size: 19,
-                    color: foreground,
-                  ),
-                  tooltip: 'Copy filtered logs',
-                  onPressed: _copyFilteredLogs,
                 ),
                 IconButton(
                   constraints: const BoxConstraints.tightFor(
@@ -554,6 +540,20 @@ class _LogsDebugViewState extends State<LogsDebugView> {
                   ),
                   tooltip: 'Clear logs',
                   onPressed: _confirmAndClearLogs,
+                ),
+                IconButton(
+                  constraints: const BoxConstraints.tightFor(
+                    width: 40,
+                    height: 40,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    SnapSymbols.content_copy,
+                    size: 19,
+                    color: foreground,
+                  ),
+                  tooltip: 'Copy filtered logs',
+                  onPressed: _copyFilteredLogs,
                 ),
               ],
             ],
