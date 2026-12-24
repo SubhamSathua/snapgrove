@@ -47,10 +47,14 @@ class AppViewModel extends ChangeNotifier {
       _themeMode = await _storage.getThemeMode();
       _screenshotDir = await _storage.getScreenshotDir();
       _permanentScreenshotDir = await _storage.getPermanentScreenshotDir();
-    } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.settings, 'AppViewModel.init failed to load settings', e);
-      }
+    } catch (e, st) {
+      AppLog.user(
+        LogTag.settings,
+        'Failed to load app settings',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       _notification.showSnackBar('Failed to load settings', isError: true);
     }
     _isLoading = false;
@@ -93,27 +97,21 @@ class AppViewModel extends ChangeNotifier {
     _themeMode = mode;
     _storage.saveThemeMode(mode);
     _settingsService?.setThemeMode(mode);
-    if (kDebugMode) {
-      AppLog.settings('AppViewModel.setThemeMode: ${mode.name}');
-    }
+    AppLog.user(LogTag.settings, 'Theme changed to ${mode.name}');
     notifyListeners();
   }
 
   void setScreenshotDir(String path) {
     _screenshotDir = path;
     _storage.saveScreenshotDir(path);
-    if (kDebugMode) {
-      AppLog.ui('AppViewModel.setScreenshotDir: $path');
-    }
+    AppLog.user(LogTag.settings, 'Screenshot folder selected: $path');
     notifyListeners();
   }
 
   void setPermanentScreenshotDir(String path) {
     _permanentScreenshotDir = path;
     _storage.savePermanentScreenshotDir(path);
-    if (kDebugMode) {
-      AppLog.settings('AppViewModel.setPermanentScreenshotDir: $path');
-    }
+    AppLog.user(LogTag.settings, 'Screenshot folder selected: $path');
     notifyListeners();
   }
 }

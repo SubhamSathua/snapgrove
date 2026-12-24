@@ -4657,13 +4657,13 @@ class _RightSideSelectionPane extends StatelessWidget {
                                 );
                               },
                             )
-                          : Scrollbar(
+                          : _FolderGridScrollbar(
                               key: ValueKey('grid_real_${subfolders.join("_")}'),
-                              thumbVisibility: true,
-                              child: Builder(
-                                builder: (context) {
+                              builder: (context, scrollController) {
                                   final showRoot = isFolderEnabled('ROOT');
                                   return GridView.builder(
+                                    controller: scrollController,
+                                    primary: false,
                                     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                                       crossAxisCount: 2,
                                       mainAxisSpacing: 8,
@@ -4701,8 +4701,7 @@ class _RightSideSelectionPane extends StatelessWidget {
                                       );
                                     },
                                   );
-                                },
-                              ),
+                              },
                             ),
                     ),
                   ),
@@ -4712,6 +4711,37 @@ class _RightSideSelectionPane extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _FolderGridScrollbar extends StatefulWidget {
+  final Widget Function(BuildContext context, ScrollController controller) builder;
+
+  const _FolderGridScrollbar({
+    super.key,
+    required this.builder,
+  });
+
+  @override
+  State<_FolderGridScrollbar> createState() => _FolderGridScrollbarState();
+}
+
+class _FolderGridScrollbarState extends State<_FolderGridScrollbar> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scrollbar(
+      controller: _controller,
+      thumbVisibility: true,
+      child: widget.builder(context, _controller),
     );
   }
 }

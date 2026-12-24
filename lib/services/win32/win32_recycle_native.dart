@@ -1,7 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
 import 'package:ffi/ffi.dart';
-import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:win32/win32.dart';
 import '../../core/app_log.dart';
@@ -40,10 +39,14 @@ Future<bool> win32MoveToRecycleBin(List<String> files) async {
 
     final result = SHFileOperation(pOp);
     return result == 0 && pOp.ref.fAnyOperationsAborted == 0;
-  } catch (e) {
-    if (kDebugMode) {
-      AppLog.e(LogTag.io, 'Win32 FFI Error: SHFileOperation failed', e);
-    }
+  } catch (e, st) {
+    AppLog.user(
+      LogTag.bin,
+      'Windows Recycle Bin operation failed',
+      level: LogLevel.error,
+      error: e,
+      stackTrace: st,
+    );
     return false;
   } finally {
     if (pFrom != null) calloc.free(pFrom);

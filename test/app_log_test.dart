@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapgrove/core/app_log.dart';
@@ -9,6 +10,7 @@ import 'package:snapgrove/services/storage_service.dart';
 import 'package:snapgrove/theme/app_theme.dart';
 import 'package:snapgrove/views/debug/debug_view.dart';
 import 'package:snapgrove/views/debug/logs_debug_view.dart';
+import 'package:snapgrove/views/feedback_view.dart';
 
 class _InMemoryStorageService implements StorageService {
   final Map<String, dynamic> _data = {};
@@ -196,6 +198,37 @@ void main() {
       expect(AppLog.instance.version.value, versionBeforeClear + 1);
     });
 
+    test('AppLog.user marks entries userRelevant and filtered export excludes full logs', () {
+      AppLog.log(LogLevel.debug, LogTag.nav, 'route push', null, null, false);
+      AppLog.user(
+        LogTag.io,
+        'Created folder "Trips"',
+        printToConsole: false,
+      );
+      AppLog.user(
+        LogTag.bin,
+        'Failed to delete file',
+        level: LogLevel.error,
+        error: 'FileSystemException: Access denied',
+        printToConsole: false,
+      );
+
+      final entries = AppLog.instance.entries;
+      expect(entries, hasLength(3));
+      expect(entries[0].userRelevant, isFalse);
+      expect(entries[1].userRelevant, isTrue);
+      expect(entries[2].userRelevant, isTrue);
+
+      final filtered = AppLog.instance.exportText(userRelevantOnly: true);
+      expect(filtered, contains('Created folder "Trips"'));
+      expect(filtered, contains('Failed to delete file'));
+      expect(filtered, contains('Access denied'));
+      expect(filtered, isNot(contains('route push')));
+
+      final all = AppLog.instance.exportText();
+      expect(all, contains('route push'));
+    });
+
     test('AppLogNavigatorObserver logs didPush and didPop under LogTag.nav', () {
       final observer = AppLogNavigatorObserver();
       final homeRoute = MaterialPageRoute<void>(
@@ -312,6 +345,55 @@ void main() {
       expect(find.text('SAF tree loaded'), findsNothing);
     });
 
+    testWidgets('renders without overflow or scrollbar errors on narrow screens', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      AppLog.log(
+        LogLevel.error,
+        LogTag.watch,
+        'A very long log message that should wrap cleanly on a narrow mobile screen without overflowing horizontally',
+        'FileSystemException: A very long error detail that must also wrap safely',
+        StackTrace.fromString('#0 VeryLongSymbolName.veryLongMethodName (very_long_file_name.dart:12345)'),
+        false,
+      );
+      AppLog.user(LogTag.io, 'Created folder "Trips"', printToConsole: false);
+
+      await tester.pumpWidget(buildLogsApp(theme: AppTheme.dark()));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('App Logs'), findsOneWidget);
+
+      // Compact header exposes actions through the overflow menu.
+      await tester.tap(find.byTooltip('More actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clear logs'), findsOneWidget);
+      expect(find.text('Export .log'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Clear logs'));
+      await tester.pumpAndSettle();
+
+      // Confirmation card appears before anything is deleted.
+      expect(find.text('Clear all logs?'), findsOneWidget);
+      expect(AppLog.instance.entries, isNotEmpty);
+
+      await tester.tap(find.text('Clear Logs'));
+      await tester.pumpAndSettle();
+
+      expect(AppLog.instance.entries, isEmpty);
+      expect(find.text('No logs recorded yet'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Reset before the binding verifies invariants at the end of the test.
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('tapping log entry with error/stackTrace expands details and Clear empties view', (tester) async {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -334,12 +416,70 @@ void main() {
       expect(detailsWidget.data, contains('StackTrace:'));
       expect(detailsWidget.data, contains('BinService.move'));
 
-      // Tap Clear logs button.
+      // Tap Clear logs button, then confirm in the confirmation card.
       await tester.tap(find.byTooltip('Clear logs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clear all logs?'), findsOneWidget);
+
+      await tester.tap(find.text('Clear Logs'));
       await tester.pumpAndSettle();
 
       expect(AppLog.instance.entries, isEmpty);
       expect(find.text('No logs recorded yet'), findsOneWidget);
+    });
+  });
+
+  group('FeedbackView and filtered logs', () {
+    testWidgets('FeedbackView shows Open Logs and Write a Feedback button', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      AppLog.user(LogTag.io, 'Created folder "Trips"', printToConsole: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: const FeedbackView(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Feedback'), findsOneWidget);
+      expect(find.text('Open Logs'), findsOneWidget);
+      expect(find.text('Write a Feedback'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.byType(ElevatedButton), findsOneWidget);
+    });
+
+    testWidgets('Open Logs shows only user-relevant entries in debug builds', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      AppLog.log(LogLevel.debug, LogTag.nav, 'route push', null, null, false);
+      AppLog.user(
+        LogTag.io,
+        'Created folder "Trips"',
+        printToConsole: false,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: const FeedbackView(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Logs'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LogsDebugView), findsOneWidget);
+      expect(find.text('Created folder "Trips"'), findsOneWidget);
+      expect(find.text('route push'), findsNothing);
+      // Tag chip for NAV reflects zero filtered entries.
+      expect(find.text('0'), findsWidgets);
     });
   });
 

@@ -1,22 +1,30 @@
-import 'dart:convert';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../core/app_log.dart';
 import '../../core/locator.dart';
+import '../../services/log_export_service.dart';
 import '../../services/notification_service.dart';
 import '../../theme/app_blur.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/snap_symbols.dart';
+import '../widgets/delete_confirmation_sheet.dart';
 import '../widgets/esc_back_scope.dart';
 
-/// Debug-only viewer for live [AppLog] entries with filtering, search, and export.
+/// Logs viewer for live [AppLog] entries with filtering, search, and export.
+///
+/// In debug builds the full log is always available via Debug Tools. When
+/// [userRelevantOnly] is true (used by the Feedback logs screen), only entries
+/// marked [LogEntry.userRelevant] are shown — in debug this is a filtered view
+/// of the full log, while in release every stored entry is already minimal.
 class LogsDebugView extends StatefulWidget {
-  const LogsDebugView({super.key});
+  final bool userRelevantOnly;
+
+  const LogsDebugView({
+    super.key,
+    this.userRelevantOnly = false,
+  });
 
   @override
   State<LogsDebugView> createState() => _LogsDebugViewState();
@@ -57,6 +65,9 @@ class _LogsDebugViewState extends State<LogsDebugView> {
   List<LogEntry> _filterEntries(List<LogEntry> all) {
     final q = _query.trim().toLowerCase();
     return all.where((entry) {
+      if (widget.userRelevantOnly && !entry.userRelevant) {
+        return false;
+      }
       if (_minLevel != null && entry.level.index < _minLevel!.index) {
         return false;
       }
@@ -138,35 +149,57 @@ class _LogsDebugViewState extends State<LogsDebugView> {
       tag: _selectedTag,
       minLevel: _minLevel,
       query: _query,
+      userRelevantOnly: widget.userRelevantOnly,
     );
     if (text.isEmpty) {
       _showSnackBar('No matching logs to export');
       return;
     }
 
-    if (kIsWeb) {
-      await Clipboard.setData(ClipboardData(text: text));
-      _showSnackBar('Copied exported logs to clipboard (Web)');
-      return;
-    }
+    final ts = DateTime.now()
+        .toIso8601String()
+        .replaceAll(':', '-')
+        .replaceAll('.', '-');
+    final result = await LogExportService.export(
+      text: text,
+      fileName: 'snapgrove_logs_$ts.log',
+    );
 
-    try {
-      final ts = DateTime.now()
-          .toIso8601String()
-          .replaceAll(':', '-')
-          .replaceAll('.', '-');
-      await Share.shareXFiles(
-        [
-          XFile.fromData(
-            Uint8List.fromList(utf8.encode(text)),
-            name: 'snapgrove_logs_$ts.log',
-            mimeType: 'text/plain',
-          ),
-        ],
-        subject: 'Snapgrove App Logs',
-      );
-    } catch (e) {
-      _showSnackBar('Export failed: $e', isError: true);
+    switch (result.status) {
+      case LogExportStatus.saved:
+        _showSnackBar('Saved to ${result.location}');
+      case LogExportStatus.shared:
+        _showSnackBar('Log file shared');
+      case LogExportStatus.copied:
+        _showSnackBar('Copied exported logs to clipboard (Web)');
+      case LogExportStatus.cancelled:
+        break; // User dismissed the save/share UI.
+      case LogExportStatus.failed:
+        _showSnackBar(
+          result.message == null
+              ? 'Export failed'
+              : 'Export failed: ${result.message}',
+          isError: true,
+        );
+    }
+  }
+
+  Future<void> _confirmAndClearLogs() async {
+    if (!mounted) return;
+    final result = await DeleteConfirmationSheet.show(
+      context,
+      eyebrow: 'LOGS',
+      title: 'Clear all logs?',
+      message: 'Every log entry is removed from memory for the rest of this '
+          'session. Copy or export the logs first if you still need them.',
+      binLabel: 'Clear Logs',
+      primaryLabel: 'Clear Logs',
+      primaryValue: 'clear',
+      showSecondary: false,
+      primaryDestructive: true,
+    );
+    if (result == 'clear' && mounted) {
+      _clearLogs();
     }
   }
 
@@ -195,7 +228,11 @@ class _LogsDebugViewState extends State<LogsDebugView> {
           child: ValueListenableBuilder<int>(
             valueListenable: AppLog.instance.version,
             builder: (context, version, _) {
-              final allEntries = AppLog.instance.entries;
+              final allEntries = widget.userRelevantOnly
+                  ? AppLog.instance.entries
+                      .where((entry) => entry.userRelevant)
+                      .toList(growable: false)
+                  : AppLog.instance.entries;
               final filtered = _filterEntries(allEntries);
               final tagCounts = _computeTagCounts(allEntries);
               _scheduleAutoScroll(version);
@@ -218,24 +255,32 @@ class _LogsDebugViewState extends State<LogsDebugView> {
                   Expanded(
                     child: filtered.isEmpty
                         ? _buildEmptyState(sc, allEntries.isEmpty)
-                        : ListView.separated(
-                            controller: _scrollController,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
+                        : ScrollConfiguration(
+                            behavior: ScrollConfiguration.of(context)
+                                .copyWith(scrollbars: false),
+                            child: Scrollbar(
+                              controller: _scrollController,
+                              child: ListView.separated(
+                                controller: _scrollController,
+                                primary: false,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 12,
+                                ),
+                                physics: const BouncingScrollPhysics(),
+                                itemCount: filtered.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 8),
+                                itemBuilder: (context, index) {
+                                  final entry = filtered[index];
+                                  return _buildLogRow(
+                                    entry: entry,
+                                    sc: sc,
+                                    isDark: isDark,
+                                  );
+                                },
+                              ),
                             ),
-                            physics: const BouncingScrollPhysics(),
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 6),
-                            itemBuilder: (context, index) {
-                              final entry = filtered[index];
-                              return _buildLogRow(
-                                entry: entry,
-                                sc: sc,
-                                isDark: isDark,
-                              );
-                            },
                           ),
                   ),
                 ],
@@ -247,6 +292,20 @@ class _LogsDebugViewState extends State<LogsDebugView> {
     );
   }
 
+  void _toggleAutoScroll() {
+    setState(() {
+      _autoScroll = !_autoScroll;
+      if (_autoScroll) {
+        _lastSeenVersion = -1;
+      }
+    });
+  }
+
+  void _clearLogs() {
+    AppLog.instance.clear();
+    setState(() => _expandedIds.clear());
+  }
+
   Widget _buildTopBar({
     required BuildContext context,
     required SnapgroveColors sc,
@@ -256,9 +315,10 @@ class _LogsDebugViewState extends State<LogsDebugView> {
   }) {
     final countLabel =
         filteredCount == totalCount ? '$totalCount' : '$filteredCount/$totalCount';
+    final foreground = isDark ? Colors.white : Colors.black;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
         color: AppBlur.getBackgroundColor(
           sc.surfaceElevated.withValues(alpha: 0.85),
@@ -269,92 +329,290 @@ class _LogsDebugViewState extends State<LogsDebugView> {
           ),
         ),
       ),
-      child: Row(
-        children: [
-          IconButton(
-            icon: Icon(
-              SnapSymbols.arrow_back,
-              color: isDark ? Colors.white : Colors.black,
-            ),
-            tooltip: 'Back',
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            'App Logs',
-            style: AppTypography.heading(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: isDark ? Colors.white : Colors.black,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: sc.accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: sc.accent.withValues(alpha: 0.35),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 480;
+
+          return Row(
+            children: [
+              IconButton(
+                constraints: const BoxConstraints.tightFor(
+                  width: 40,
+                  height: 40,
+                ),
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  SnapSymbols.arrow_back,
+                  color: foreground,
+                ),
+                tooltip: 'Back',
+                onPressed: () => Navigator.of(context).pop(),
               ),
-            ),
-            child: Text(
-              countLabel,
-              style: AppTypography.mono(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: sc.accent,
+              const SizedBox(width: 4),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'App Logs',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.heading(
+                          fontSize: compact ? 18 : 20,
+                          fontWeight: FontWeight.w700,
+                          color: foreground,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: sc.accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: sc.accent.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Text(
+                        countLabel,
+                        style: AppTypography.mono(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: sc.accent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 4),
+              if (compact)
+                PopupMenuButton<String>(
+                  tooltip: 'More actions',
+                  padding: EdgeInsets.zero,
+                  icon: Icon(SnapSymbols.more_vert, color: foreground),
+                  onSelected: (action) {
+                    switch (action) {
+                      case 'auto':
+                        _toggleAutoScroll();
+                      case 'copy':
+                        _copyFilteredLogs();
+                      case 'export':
+                        _exportLogs();
+                      case 'clear':
+                        _confirmAndClearLogs();
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem<String>(
+                      value: 'auto',
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _autoScroll
+                                ? SnapSymbols.pause
+                                : SnapSymbols.play_arrow,
+                            size: 18,
+                            color: sc.accent,
+                          ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              _autoScroll
+                                  ? 'Pause auto-scroll'
+                                  : 'Resume auto-scroll',
+                              style: AppTypography.body(fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'copy',
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            SnapSymbols.content_copy,
+                            size: 17,
+                            color: foreground,
+                          ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Copy filtered logs',
+                              style: AppTypography.body(fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'export',
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            SnapSymbols.download,
+                            size: 18,
+                            color: foreground,
+                          ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Export .log',
+                              style: AppTypography.body(fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'clear',
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            SnapSymbols.delete_sweep,
+                            size: 18,
+                            color: sc.deleteRed,
+                          ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Clear logs',
+                              style: AppTypography.body(
+                                fontSize: 13,
+                                color: sc.deleteRed,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              else ...[
+                IconButton(
+                  constraints: const BoxConstraints.tightFor(
+                    width: 40,
+                    height: 40,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    _autoScroll ? SnapSymbols.pause : SnapSymbols.play_arrow,
+                    size: 20,
+                    color: _autoScroll ? sc.accent : sc.muted,
+                  ),
+                  tooltip:
+                      _autoScroll ? 'Pause auto-scroll' : 'Resume auto-scroll',
+                  onPressed: _toggleAutoScroll,
+                ),
+                IconButton(
+                  constraints: const BoxConstraints.tightFor(
+                    width: 40,
+                    height: 40,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    SnapSymbols.content_copy,
+                    size: 19,
+                    color: foreground,
+                  ),
+                  tooltip: 'Copy filtered logs',
+                  onPressed: _copyFilteredLogs,
+                ),
+                IconButton(
+                  constraints: const BoxConstraints.tightFor(
+                    width: 40,
+                    height: 40,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    SnapSymbols.download,
+                    size: 20,
+                    color: foreground,
+                  ),
+                  tooltip: 'Export .log',
+                  onPressed: _exportLogs,
+                ),
+                IconButton(
+                  constraints: const BoxConstraints.tightFor(
+                    width: 40,
+                    height: 40,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    SnapSymbols.delete_sweep,
+                    size: 20,
+                    color: sc.deleteRed,
+                  ),
+                  tooltip: 'Clear logs',
+                  onPressed: _confirmAndClearLogs,
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildSearchField(SnapgroveColors sc, bool isDark) {
+    return SizedBox(
+      height: 40,
+      child: TextField(
+        controller: _searchController,
+        textInputAction: TextInputAction.search,
+        style: AppTypography.mono(
+          fontSize: 12,
+          color: isDark ? Colors.white : Colors.black,
+        ),
+        decoration: InputDecoration(
+          hintText: 'Filter by message, error, or tag...',
+          hintStyle: AppTypography.mono(
+            fontSize: 12,
+            color: sc.muted,
           ),
-          const Spacer(),
-          IconButton(
-            icon: Icon(
-              _autoScroll ? SnapSymbols.pause : SnapSymbols.play_arrow,
-              size: 20,
-              color: _autoScroll ? sc.accent : sc.muted,
-            ),
-            tooltip: _autoScroll ? 'Pause auto-scroll' : 'Resume auto-scroll',
-            onPressed: () {
-              setState(() {
-                _autoScroll = !_autoScroll;
-                if (_autoScroll) {
-                  _lastSeenVersion = -1;
-                }
-              });
-            },
+          prefixIcon: Icon(
+            SnapSymbols.search,
+            size: 17,
+            color: sc.muted,
           ),
-          IconButton(
-            icon: Icon(
-              SnapSymbols.content_copy,
-              size: 19,
-              color: isDark ? Colors.white : Colors.black,
-            ),
-            tooltip: 'Copy filtered logs',
-            onPressed: _copyFilteredLogs,
+          suffixIcon: _query.isNotEmpty
+              ? IconButton(
+                  icon: Icon(
+                    SnapSymbols.close,
+                    size: 16,
+                    color: sc.muted,
+                  ),
+                  onPressed: () => _searchController.clear(),
+                )
+              : null,
+          filled: true,
+          fillColor: sc.surfaceElevated,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 0,
           ),
-          IconButton(
-            icon: Icon(
-              SnapSymbols.download,
-              size: 20,
-              color: isDark ? Colors.white : Colors.black,
-            ),
-            tooltip: 'Export .log',
-            onPressed: _exportLogs,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: sc.border),
           ),
-          IconButton(
-            icon: Icon(
-              SnapSymbols.delete_sweep,
-              size: 20,
-              color: sc.deleteRed,
-            ),
-            tooltip: 'Clear logs',
-            onPressed: () {
-              AppLog.instance.clear();
-              setState(() => _expandedIds.clear());
-            },
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: sc.border),
           ),
-        ],
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: sc.accent),
+          ),
+        ),
       ),
     );
   }
@@ -365,8 +623,11 @@ class _LogsDebugViewState extends State<LogsDebugView> {
     required int totalCount,
     required Map<LogTag, int> tagCounts,
   }) {
+    final searchField = _buildSearchField(sc, isDark);
+    final levelPills = _buildLevelPills(sc, isDark);
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: AppBlur.getBackgroundColor(
           sc.surfaceMuted.withValues(alpha: 0.75),
@@ -377,99 +638,62 @@ class _LogsDebugViewState extends State<LogsDebugView> {
           ),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 480;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: SizedBox(
-                  height: 38,
-                  child: TextField(
-                    controller: _searchController,
-                    style: AppTypography.mono(
-                      fontSize: 12,
-                      color: isDark ? Colors.white : Colors.black,
+              if (compact) ...[
+                searchField,
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: levelPills,
+                ),
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: searchField),
+                    const SizedBox(width: 10),
+                    levelPills,
+                  ],
+                ),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  children: [
+                    _buildTagChip(
+                      label: 'ALL',
+                      count: totalCount,
+                      selected: _selectedTag == null,
+                      sc: sc,
+                      isDark: isDark,
+                      onTap: () => setState(() => _selectedTag = null),
                     ),
-                    decoration: InputDecoration(
-                      hintText: 'Filter by message, error, or tag...',
-                      hintStyle: AppTypography.mono(
-                        fontSize: 12,
-                        color: sc.muted,
+                    for (final tag in LogTag.values) ...[
+                      const SizedBox(width: 6),
+                      _buildTagChip(
+                        label: tag.label,
+                        count: tagCounts[tag] ?? 0,
+                        selected: _selectedTag == tag,
+                        sc: sc,
+                        isDark: isDark,
+                        onTap: () => setState(() {
+                          _selectedTag = _selectedTag == tag ? null : tag;
+                        }),
                       ),
-                      prefixIcon: Icon(
-                        SnapSymbols.search,
-                        size: 17,
-                        color: sc.muted,
-                      ),
-                      suffixIcon: _query.isNotEmpty
-                          ? IconButton(
-                              icon: Icon(
-                                SnapSymbols.close,
-                                size: 16,
-                                color: sc.muted,
-                              ),
-                              onPressed: () => _searchController.clear(),
-                            )
-                          : null,
-                      filled: true,
-                      fillColor: sc.surfaceElevated,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 0,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: sc.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: sc.border),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: sc.accent),
-                      ),
-                    ),
-                  ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(width: 10),
-              _buildLevelPills(sc, isDark),
             ],
-          ),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                _buildTagChip(
-                  label: 'ALL',
-                  count: totalCount,
-                  selected: _selectedTag == null,
-                  sc: sc,
-                  isDark: isDark,
-                  onTap: () => setState(() => _selectedTag = null),
-                ),
-                const SizedBox(width: 6),
-                for (final tag in LogTag.values) ...[
-                  _buildTagChip(
-                    label: tag.label,
-                    count: tagCounts[tag] ?? 0,
-                    selected: _selectedTag == tag,
-                    sc: sc,
-                    isDark: isDark,
-                    onTap: () => setState(() {
-                      _selectedTag = _selectedTag == tag ? null : tag;
-                    }),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-              ],
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -580,12 +804,38 @@ class _LogsDebugViewState extends State<LogsDebugView> {
     );
   }
 
+  Widget _buildMetaBadge({
+    required String label,
+    required Color color,
+    required Color background,
+    FontWeight fontWeight = FontWeight.w700,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTypography.mono(
+          fontSize: 10,
+          fontWeight: fontWeight,
+          color: color,
+        ),
+      ),
+    );
+  }
+
   Widget _buildLogRow({
     required LogEntry entry,
     required SnapgroveColors sc,
     required bool isDark,
   }) {
     final levelColor = _levelColor(entry.level, sc);
+    final textPrimary = isDark ? Colors.white : Colors.black;
     final hasDetails =
         (entry.error != null && entry.error!.isNotEmpty) ||
         (entry.stackTrace != null && entry.stackTrace!.isNotEmpty);
@@ -593,9 +843,9 @@ class _LogsDebugViewState extends State<LogsDebugView> {
 
     return Material(
       color: sc.surfaceElevated,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         onTap: hasDetails
             ? () {
                 setState(() {
@@ -608,9 +858,9 @@ class _LogsDebugViewState extends State<LogsDebugView> {
               }
             : null,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: entry.level == LogLevel.error
                   ? sc.deleteRed.withValues(alpha: 0.35)
@@ -621,7 +871,6 @@ class _LogsDebugViewState extends State<LogsDebugView> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     entry.timeString,
@@ -630,84 +879,75 @@ class _LogsDebugViewState extends State<LogsDebugView> {
                       color: sc.muted,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: levelColor.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      entry.level.label,
-                      style: AppTypography.mono(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: levelColor,
-                      ),
-                    ),
-                  ),
                   const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: sc.iconBg,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      entry.tag.label,
-                      style: AppTypography.mono(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: sc.muted,
-                      ),
-                    ),
+                  _buildMetaBadge(
+                    label: entry.level.label,
+                    color: levelColor,
+                    background: levelColor.withValues(alpha: 0.14),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      entry.message,
-                      style: AppTypography.mono(
-                        fontSize: 11.5,
-                        color: isDark ? Colors.white : Colors.black,
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
-                  if (hasDetails) ...[
-                    const SizedBox(width: 4),
-                    Icon(
-                      isExpanded
-                          ? SnapSymbols.expand_less
-                          : SnapSymbols.expand_more,
-                      size: 17,
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: _buildMetaBadge(
+                      label: entry.tag.label,
                       color: sc.muted,
+                      background: sc.iconBg,
+                      fontWeight: FontWeight.w600,
                     ),
-                  ],
-                  const SizedBox(width: 4),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: () async {
-                      await Clipboard.setData(
-                        ClipboardData(text: entry.formattedFull),
-                      );
-                      _showSnackBar('Copied log #${entry.id}');
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: Icon(
-                        SnapSymbols.content_copy,
-                        size: 14,
-                        color: sc.muted,
-                      ),
+                  ),
+                  Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (hasDetails)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 4, right: 2),
+                            child: Icon(
+                              isExpanded
+                                  ? SnapSymbols.expand_less
+                                  : SnapSymbols.expand_more,
+                              size: 17,
+                              color: sc.muted,
+                            ),
+                          ),
+                        Tooltip(
+                          message: 'Copy log #${entry.id}',
+                          child: InkResponse(
+                            radius: 16,
+                            onTap: () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: entry.formattedFull),
+                              );
+                              _showSnackBar('Copied log #${entry.id}');
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(
+                                SnapSymbols.content_copy,
+                                size: 14,
+                                color: sc.muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    entry.message,
+                    style: AppTypography.mono(
+                      fontSize: 12,
+                      color: textPrimary,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
               ),
               if (isExpanded && hasDetails) ...[
                 const SizedBox(height: 8),

@@ -56,10 +56,14 @@ class _BinViewState extends State<BinView> {
   Future<void> _openWindowsRecycleBin() async {
     try {
       await Process.run('explorer.exe', ['shell:RecycleBinFolder']);
-    } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.bin, 'Error opening Windows Recycle Bin', e);
-      }
+    } catch (e, st) {
+      AppLog.user(
+        LogTag.bin,
+        'Failed to open Windows Recycle Bin',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
     }
   }
 

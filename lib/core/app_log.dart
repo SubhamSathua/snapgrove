@@ -45,6 +45,7 @@ class LogEntry {
   final String message;
   final String? error;
   final String? stackTrace;
+  final bool userRelevant;
 
   const LogEntry({
     required this.id,
@@ -54,6 +55,7 @@ class LogEntry {
     required this.message,
     this.error,
     this.stackTrace,
+    this.userRelevant = false,
   });
 
   /// Timestamp formatted as `HH:mm:ss.SSS`.
@@ -82,18 +84,26 @@ class LogEntry {
   }
 }
 
-/// Debug-only in-memory ring-buffer logger with coalesced UI notifications.
+/// Dual-mode in-memory ring-buffer logger with coalesced UI notifications.
 ///
-/// All logging methods short-circuit immediately when `!kDebugMode`, ensuring
-/// zero runtime overhead in release builds.
+/// - Debug builds (`kDebugMode == true`): full-log mode only. All verbose
+///   subsystem instrumentation is captured. Minimal/user events are recorded
+///   into the same full log with [LogEntry.userRelevant] set, so the Feedback
+///   logs screen can show a filtered view of the full log.
+/// - Release builds (`kDebugMode == false`): full-log mode is completely
+///   short-circuited (zero runtime overhead). Only explicit [AppLog.user]
+///   events are recorded as a stripped, end-user-friendly log without stack
+///   traces or error objects.
 class AppLog {
   AppLog._();
 
   static final AppLog instance = AppLog._();
 
   static const int maxEntries = 1000;
+  static const int maxUserEntries = 300;
   static const int _maxMessageLength = 2500;
   static const int _maxStackTraceLength = 4000;
+  static const int _maxMinimalMessageLength = 600;
 
   final ListQueue<LogEntry> _entries = ListQueue<LogEntry>();
 
@@ -127,6 +137,7 @@ class AppLog {
     Object? error,
     StackTrace? stackTrace,
     bool printToConsole = true,
+    bool userRelevant = false,
   ]) {
     final truncatedMessage = _truncate(message, _maxMessageLength);
     final errorStr = error != null ? _truncate(error.toString(), _maxMessageLength) : null;
@@ -142,6 +153,7 @@ class AppLog {
       message: truncatedMessage,
       error: errorStr,
       stackTrace: stackStr,
+      userRelevant: userRelevant,
     );
 
     if (_entries.length >= maxEntries) {
@@ -159,19 +171,57 @@ class AppLog {
     _scheduleNotify();
   }
 
+  /// Release-mode stripped recorder used only by [AppLog.user].
+  ///
+  /// Drops stack traces and error objects, keeps a concise single-line message
+  /// and uses a smaller ring buffer so release memory stays minimal.
+  void _recordMinimal(
+    LogLevel level,
+    LogTag tag,
+    String message, [
+    Object? error,
+  ]) {
+    var text = message;
+    if (error != null) {
+      final err = error.toString();
+      if (err.isNotEmpty) text = '$message: $err';
+    }
+    text = _truncate(text, _maxMinimalMessageLength);
+
+    final entry = LogEntry(
+      id: _nextId++,
+      timestamp: DateTime.now(),
+      level: level,
+      tag: tag,
+      message: text,
+      userRelevant: true,
+    );
+
+    if (_entries.length >= maxUserEntries) {
+      _entries.removeFirst();
+    }
+    _entries.addLast(entry);
+    _scheduleNotify();
+  }
+
   /// Clears all buffered log entries.
   void clear() {
-    if (!kDebugMode) return;
     if (_entries.isEmpty) return;
     _entries.clear();
     _scheduleNotify();
   }
 
-  /// Exports buffered entries matching optional [tag], [minLevel], and [query].
-  String exportText({LogTag? tag, LogLevel? minLevel, String? query}) {
-    if (!kDebugMode) return '';
+  /// Exports buffered entries matching optional [tag], [minLevel], [query],
+  /// and [userRelevantOnly].
+  String exportText({
+    LogTag? tag,
+    LogLevel? minLevel,
+    String? query,
+    bool userRelevantOnly = false,
+  }) {
     final normalizedQuery = query?.trim().toLowerCase() ?? '';
     final filtered = _entries.where((entry) {
+      if (userRelevantOnly && !entry.userRelevant) return false;
       if (tag != null && entry.tag != tag) return false;
       if (minLevel != null && entry.level.index < minLevel.index) return false;
       if (normalizedQuery.isNotEmpty) {
@@ -187,6 +237,34 @@ class AppLog {
     });
 
     return filtered.map((e) => e.formattedFull).join('\n');
+  }
+
+  /// Logs an end-user relevant event.
+  ///
+  /// In debug builds this records a full log entry marked
+  /// [LogEntry.userRelevant] (so the Feedback logs view can filter it from the
+  /// full log). In release builds it records the stripped minimal entry.
+  static void user(
+    LogTag tag,
+    String message, {
+    LogLevel level = LogLevel.info,
+    Object? error,
+    StackTrace? stackTrace,
+    bool printToConsole = true,
+  }) {
+    if (kDebugMode) {
+      instance._record(
+        level,
+        tag,
+        message,
+        error,
+        stackTrace,
+        printToConsole,
+        true,
+      );
+    } else {
+      instance._recordMinimal(level, tag, message, error);
+    }
   }
 
   /// Logs an entry at [level] with [tag]. No-op in release builds.

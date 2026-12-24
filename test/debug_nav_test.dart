@@ -203,15 +203,13 @@ void main() {
       expect(builtWidget, isA<IconsDebugView>());
     });
 
-    testWidgets('SettingsView shows Debug Tools tile when kDebugMode is true and navigates', (tester) async {
+    testWidgets('SettingsView no longer shows a Debug Tools tile (entry removed)', (tester) async {
       tester.view.physicalSize = const Size(1200, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      final navObserver = MockNavObserver();
       await tester.pumpWidget(
         MaterialApp(
-          navigatorObservers: [navObserver],
           theme: ThemeData.light().copyWith(
             extensions: [
               SnapgroveColors.light,
@@ -222,28 +220,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final debugTile = find.text('Debug Tools');
-      expect(debugTile, findsOneWidget);
-
-      await tester.tap(debugTile);
-      await tester.pump();
-
-      expect(navObserver.pushedRoute, isA<MaterialPageRoute>());
-      final route = navObserver.pushedRoute as MaterialPageRoute;
-      final builtWidget = route.builder(tester.element(find.byType(SettingsView)));
-      expect(builtWidget, isA<DebugView>());
+      // Debug Tools entry points were removed from Settings entirely.
+      expect(find.text('Debug Tools'), findsNothing);
+      expect(find.text('DEVELOPER & DEBUG'), findsNothing);
+      expect(find.byType(DebugView), findsNothing);
     });
 
-    testWidgets('LandingPage popup menu contains Debug item and navigates to DebugView', (tester) async {
+    testWidgets('LandingPage popup menu no longer contains a Debug item', (tester) async {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      final navObserver = MockNavObserver();
       final appViewModel = locator<AppViewModel>();
       await tester.pumpWidget(
         MaterialApp(
-          navigatorObservers: [navObserver],
           theme: ThemeData.light().copyWith(
             extensions: [
               SnapgroveColors.light,
@@ -259,17 +249,13 @@ void main() {
       await tester.tap(moreBtn);
       await tester.pumpAndSettle();
 
-      final debugMenuItem = find.text('Debug');
-      expect(debugMenuItem, findsOneWidget);
+      // Debug Tools entry points were removed from the More menu entirely.
+      expect(find.text('Debug'), findsNothing);
+      expect(find.byType(DebugView), findsNothing);
 
-      await tester.tap(debugMenuItem);
-      // Wait for _removeMenu delay (120ms) and route push
-      await tester.pump(const Duration(milliseconds: 200));
-
-      expect(navObserver.pushedRoute, isA<MaterialPageRoute>());
-      final route = navObserver.pushedRoute as MaterialPageRoute;
-      final builtWidget = route.builder(tester.element(find.byType(LandingPage)));
-      expect(builtWidget, isA<DebugView>());
+      // Sanity: the rest of the menu still works.
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Feedback'), findsOneWidget);
     });
   });
 }

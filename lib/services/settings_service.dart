@@ -300,9 +300,7 @@ class SettingsService extends ChangeNotifier {
   Future<void> setDebugModeEnabled(bool value) async {
     if (_debugModeEnabled == value) return;
     _debugModeEnabled = value;
-    if (kDebugMode) {
-      AppLog.settings('setDebugModeEnabled: $value');
-    }
+    AppLog.user(LogTag.settings, 'Debug mode ${value ? 'enabled' : 'disabled'}');
     notifyListeners();
     await _storage.write(storeName, keyDebugModeEnabled, value);
   }
@@ -310,6 +308,7 @@ class SettingsService extends ChangeNotifier {
   Future<void> setSoundEnabled(bool value) async {
     if (_soundEnabled == value) return;
     _soundEnabled = value;
+    AppLog.user(LogTag.settings, 'Sound ${value ? 'enabled' : 'disabled'}');
     notifyListeners();
     await _storage.write(storeName, keySoundEnabled, value);
   }
@@ -317,6 +316,7 @@ class SettingsService extends ChangeNotifier {
   Future<void> setVibrationEnabled(bool value) async {
     if (_vibrationEnabled == value) return;
     _vibrationEnabled = value;
+    AppLog.user(LogTag.settings, 'Vibration ${value ? 'enabled' : 'disabled'}');
     notifyListeners();
     await _storage.write(storeName, keyVibrationEnabled, value);
   }
@@ -325,9 +325,7 @@ class SettingsService extends ChangeNotifier {
     final normalized = position == 'bottom' ? 'bottom' : 'top';
     if (_androidTagPosition == normalized) return;
     _androidTagPosition = normalized;
-    if (kDebugMode) {
-      AppLog.settings('setAndroidTagPosition: $normalized');
-    }
+    AppLog.user(LogTag.settings, 'Tag bar position set to $normalized');
     notifyListeners();
     await _storage.write(storeName, keyAndroidTagPosition, normalized);
   }
@@ -336,9 +334,7 @@ class SettingsService extends ChangeNotifier {
     final normalized = action == 'move' ? 'move' : 'tree';
     if (_tagTapSubfolderAction == normalized) return;
     _tagTapSubfolderAction = normalized;
-    if (kDebugMode) {
-      AppLog.settings('setTagTapSubfolderAction: $normalized');
-    }
+    AppLog.user(LogTag.settings, 'Parent folder tap action set to $normalized');
     notifyListeners();
     await _storage.write(storeName, keyTagTapSubfolderAction, normalized);
   }
@@ -347,9 +343,7 @@ class SettingsService extends ChangeNotifier {
     final normalized = (preset == 'medium' || preset == 'large') ? preset : 'normal';
     if (_fontScalePreset == normalized) return;
     _fontScalePreset = normalized;
-    if (kDebugMode) {
-      AppLog.settings('setFontScalePreset: $normalized');
-    }
+    AppLog.user(LogTag.settings, 'Text size set to $normalized');
     notifyListeners();
     await _storage.write(storeName, keyFontScalePreset, normalized);
   }
@@ -392,9 +386,7 @@ class SettingsService extends ChangeNotifier {
   Future<void> setThemeMode(ThemeMode mode) async {
     if (_themeMode == mode) return;
     _themeMode = mode;
-    if (kDebugMode) {
-      AppLog.settings('setThemeMode: ${mode.name}');
-    }
+    AppLog.user(LogTag.settings, 'Theme changed to ${mode.name}');
     notifyListeners();
     await _storage.saveThemeMode(mode);
   }
@@ -402,9 +394,7 @@ class SettingsService extends ChangeNotifier {
   Future<void> setFolderSortOrder(String order) async {
     if (_folderSortOrder == order) return;
     _folderSortOrder = order;
-    if (kDebugMode) {
-      AppLog.settings('setFolderSortOrder: $order');
-    }
+    AppLog.user(LogTag.settings, 'Folder sort order set to $order');
     notifyListeners();
     await _storage.write(storeName, keyFolderSortOrder, order);
   }
@@ -412,9 +402,7 @@ class SettingsService extends ChangeNotifier {
   Future<void> setDisableBlur(bool value) async {
     if (_disableBlur == value) return;
     _disableBlur = value;
-    if (kDebugMode) {
-      AppLog.settings('setDisableBlur: $value');
-    }
+    AppLog.user(LogTag.settings, 'Blur ${value ? 'disabled' : 'enabled'}');
     notifyListeners();
     await _storage.write(storeName, keyDisableBlur, value);
   }
@@ -427,6 +415,10 @@ class SettingsService extends ChangeNotifier {
           _lowBatteryThreshold > 0 &&
           _batteryLevelPercent! <= _lowBatteryThreshold;
     }
+    AppLog.user(
+      LogTag.settings,
+      'Low battery blur protection ${value ? 'enabled' : 'disabled'}',
+    );
     notifyListeners();
     await _storage.write(storeName, keyDisableBlurLowBattery, value);
   }
@@ -439,6 +431,10 @@ class SettingsService extends ChangeNotifier {
           _lowBatteryThreshold > 0 &&
           _batteryLevelPercent! <= _lowBatteryThreshold;
     }
+    AppLog.user(
+      LogTag.settings,
+      'Low battery threshold set to ${value.round()}%',
+    );
     notifyListeners();
     await _storage.write(storeName, keyLowBatteryThreshold, value);
   }
@@ -446,9 +442,10 @@ class SettingsService extends ChangeNotifier {
   Future<void> setBinAuthEnabled(bool value) async {
     if (_binAuthEnabled == value) return;
     _binAuthEnabled = value;
-    if (kDebugMode) {
-      AppLog.settings('setBinAuthEnabled: $value');
-    }
+    AppLog.user(
+      LogTag.auth,
+      'Bin protection ${value ? 'enabled' : 'disabled'}',
+    );
     notifyListeners();
     await _storage.write(storeName, keyBinAuthEnabled, value);
   }
@@ -460,17 +457,16 @@ class SettingsService extends ChangeNotifier {
       _binPasswordHint = null;
       await _storage.write(storeName, keyBinPasswordHash, '');
       await _storage.write(storeName, keyBinPasswordHint, '');
-      if (kDebugMode) {
-        AppLog.auth('Bin password cleared');
-      }
+      AppLog.user(LogTag.auth, 'Bin password cleared');
     } else {
       _binPasswordHash = _hashPassword(plainPassword);
       _binPasswordHint = hint?.isNotEmpty == true ? hint : null;
       await _storage.write(storeName, keyBinPasswordHash, _binPasswordHash!);
       await _storage.write(storeName, keyBinPasswordHint, _binPasswordHint ?? '');
-      if (kDebugMode) {
-        AppLog.auth('Bin password set (hasHint=${_binPasswordHint != null})');
-      }
+      AppLog.user(
+        LogTag.auth,
+        'Bin password set (hasHint=${_binPasswordHint != null})',
+      );
     }
     notifyListeners();
   }
@@ -478,15 +474,11 @@ class SettingsService extends ChangeNotifier {
   /// Verifies a plain password against the stored hash.
   bool verifyBinPassword(String plainPassword) {
     if (_binPasswordHash == null || _binPasswordHash!.isEmpty) {
-      if (kDebugMode) {
-        AppLog.auth('Bin password verify skipped (no password set)');
-      }
+      AppLog.user(LogTag.auth, 'Bin password verify skipped (no password set)');
       return false;
     }
     final matched = _hashPassword(plainPassword) == _binPasswordHash;
-    if (kDebugMode) {
-      AppLog.auth('Bin password verify: matched=$matched');
-    }
+    AppLog.user(LogTag.auth, 'Bin password verify: matched=$matched');
     return matched;
   }
 

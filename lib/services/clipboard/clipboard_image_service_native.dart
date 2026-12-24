@@ -35,10 +35,14 @@ class NativeClipboardImageService implements ClipboardImageService {
       }
 
       return false;
-    } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.ui, 'NativeClipboardImageService error', e);
-      }
+    } catch (e, st) {
+      AppLog.user(
+        LogTag.ui,
+        'Failed to copy image to clipboard',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return false;
     }
   }

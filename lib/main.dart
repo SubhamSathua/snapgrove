@@ -34,27 +34,35 @@ void main() async {
   await appViewModel.init();
   await SystemUiUtil.restoreSystemUI();
 
-  if (kDebugMode) {
-    final previousOnError = FlutterError.onError;
-    FlutterError.onError = (details) {
-      AppLog.e(
-        LogTag.err,
-        details.exceptionAsString(),
-        details.exception,
-        details.stack,
-        false, // printToConsole: previousOnError prints to console
-      );
-      previousOnError?.call(details);
-    };
+  final previousOnError = FlutterError.onError;
+  FlutterError.onError = (details) {
+    AppLog.user(
+      LogTag.err,
+      details.exceptionAsString(),
+      level: LogLevel.error,
+      error: details.exception,
+      stackTrace: details.stack,
+      printToConsole: false, // previousOnError prints to console
+    );
+    previousOnError?.call(details);
+  };
 
-    final previousPlatformOnError = PlatformDispatcher.instance.onError;
-    PlatformDispatcher.instance.onError = (error, stack) {
-      AppLog.e(LogTag.err, 'Uncaught async error', error, stack);
-      return previousPlatformOnError?.call(error, stack) ?? false;
-    };
+  final previousPlatformOnError = PlatformDispatcher.instance.onError;
+  PlatformDispatcher.instance.onError = (error, stack) {
+    AppLog.user(
+      LogTag.err,
+      'Uncaught async error',
+      level: LogLevel.error,
+      error: error,
+      stackTrace: stack,
+    );
+    return previousPlatformOnError?.call(error, stack) ?? false;
+  };
 
-    AppLog.i(LogTag.ui, 'Snapgrove starting in debug mode');
-  }
+  AppLog.user(
+    LogTag.ui,
+    kDebugMode ? 'Snapgrove starting in debug mode' : 'App started',
+  );
 
   runApp(SnapgroveApp(viewModel: appViewModel));
 }

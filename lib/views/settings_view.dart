@@ -15,7 +15,6 @@ import '../theme/app_typography.dart';
 import '../theme/snap_symbols.dart';
 import '../viewmodels/app_view_model.dart';
 import 'theme_dialog.dart';
-import 'debug/debug_view.dart';
 import 'widgets/bin_password_prompt_dialog.dart';
 import 'widgets/esc_back_scope.dart';
 import 'widgets/m3_switch.dart';
@@ -174,24 +173,28 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
         if (!authenticated) return;
       }
       await _settingsService.setBinAuthEnabled(val);
-    } on PlatformException catch (e) {
-      if (kDebugMode) {
-        AppLog.e(
-          LogTag.auth,
-          'LocalAuth PlatformException on BinAuth toggle: ${e.code} ${e.message}',
-          e,
-        );
-      }
+    } on PlatformException catch (e, st) {
+      AppLog.user(
+        LogTag.auth,
+        'Bin protection authentication failed: ${e.code} ${e.message}',
+        level: LogLevel.warn,
+        error: e,
+        stackTrace: st,
+      );
       if (mounted) {
         locator<NotificationService>().showSnackBar(
           'Authentication required to change Bin protection',
           isError: true,
         );
       }
-    } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.auth, 'Biometrics auth error on BinAuth toggle', e);
-      }
+    } catch (e, st) {
+      AppLog.user(
+        LogTag.auth,
+        'Biometrics authentication error on Bin protection toggle',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
     }
   }
 
@@ -1250,7 +1253,6 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     final matchFeedback = _matchesQuery(['sound & haptics', 'sound', 'haptics', 'feedback']);
     final matchSecurity = _matchesQuery(['security']);
     final matchStorage = _matchesQuery(['storage & locations', 'storage', 'locations']);
-    final matchDebug = _matchesQuery(['developer & debug', 'developer', 'debug']);
 
     final showTheme = matchAppearance ||
         _matchesQuery(['theme', 'dark mode', 'light mode', 'appearance', 'color']);
@@ -1279,8 +1281,6 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     final showActiveBrowseFolder = _appViewModel.screenshotDir != null &&
         (matchStorage || _matchesQuery(['storage', 'locations', 'folder', 'folders', 'screenshot', 'permanent', 'path', 'browse']));
     final showStorage = showScreenshotFolder || showActiveBrowseFolder;
-    final showDebug = kDebugMode &&
-        (matchDebug || _matchesQuery(['debug', 'developer', 'tools', 'icons', 'diagnostics']));
 
     final hasAppearance = showTheme || showFontSize || showBlur;
     final hasPerformance = showBatterySaver || showBatterySlider;
@@ -1288,7 +1288,6 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
     final hasFeedback = showSound || showVibration;
     final hasSecurity = showBinAuth;
     final hasStorage = showStorage;
-    final hasDebug = showDebug;
 
     return EscBackScope(
       child: Scaffold(
@@ -1874,33 +1873,10 @@ class _SettingsViewState extends State<SettingsView> with SingleTickerProviderSt
                         ),
                       ],
 
-                      // ── DEVELOPER & DEBUG ────────────────────────
-                      if (kDebugMode && hasDebug) ...[
-                        _buildSectionHeader('DEVELOPER & DEBUG', sc),
-                        _buildCardContainer(
-                          isDark: isDark,
-                          sc: sc,
-                          children: [
-                            _SettingsTile(
-                              icon: SnapSymbols.bug_report,
-                              title: 'Debug Tools',
-                              subtitle: 'Developer settings, icon tester & runtime diagnostics',
-                              trailing: Icon(
-                                SnapSymbols.chevron_right,
-                                size: 19,
-                                color: sc.muted,
-                              ),
-                              onTap: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(builder: (_) => const DebugView()),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ],
+                      // ── (Developer & debug section removed — Debug Tools
+                      // is no longer exposed in the app.) ────────────────
 
-                      if (!hasAppearance && !hasPerformance && !hasFolders && !hasFeedback && !hasSecurity && !hasStorage && !(kDebugMode && hasDebug))
+                      if (!hasAppearance && !hasPerformance && !hasFolders && !hasFeedback && !hasSecurity && !hasStorage)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 40),
                           child: Center(

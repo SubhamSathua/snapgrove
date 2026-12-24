@@ -22,22 +22,20 @@ class WebShareService implements ShareService {
     try {
       // 1. Validate secure context (HTTPS or localhost)
       if (!web.window.isSecureContext) {
-        if (kDebugMode) {
-          AppLog.w(
-            LogTag.ui,
-            'WebShareService: Secure context required (HTTPS or localhost).',
-          );
-        }
+        AppLog.user(
+          LogTag.ui,
+          'Sharing requires a secure context (HTTPS or localhost)',
+          level: LogLevel.warn,
+        );
         return false;
       }
 
       if (bytes == null || bytes.isEmpty) {
-        if (kDebugMode) {
-          AppLog.w(
-            LogTag.ui,
-            'WebShareService: No file bytes provided for web share.',
-          );
-        }
+        AppLog.user(
+          LogTag.ui,
+          'Sharing failed: no file data available',
+          level: LogLevel.warn,
+        );
         return false;
       }
 
@@ -64,24 +62,23 @@ class WebShareService implements ShareService {
       bool canShareFiles = false;
       try {
         canShareFiles = _navigatorCanShare(payload);
-      } catch (e) {
-        if (kDebugMode) {
-          AppLog.w(
-            LogTag.ui,
-            'WebShareService: navigator.canShare check failed',
-            e,
-          );
-        }
+      } catch (e, st) {
+        AppLog.user(
+          LogTag.ui,
+          'Share compatibility check failed',
+          level: LogLevel.warn,
+          error: e,
+          stackTrace: st,
+        );
         canShareFiles = false;
       }
 
       if (!canShareFiles) {
-        if (kDebugMode) {
-          AppLog.w(
-            LogTag.ui,
-            'WebShareService: Browser does not support sharing this file payload.',
-          );
-        }
+        AppLog.user(
+          LogTag.ui,
+          'This browser does not support sharing this file',
+          level: LogLevel.warn,
+        );
         return false;
       }
 
@@ -94,9 +91,12 @@ class WebShareService implements ShareService {
       if (errorStr.contains('aborterror') || errorStr.contains('abort')) {
         return true;
       }
-      if (kDebugMode) {
-        AppLog.e(LogTag.err, 'WebShareService error', e);
-      }
+      AppLog.user(
+        LogTag.ui,
+        'Failed to share image',
+        level: LogLevel.error,
+        error: e,
+      );
       return false;
     }
   }

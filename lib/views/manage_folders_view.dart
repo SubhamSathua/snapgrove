@@ -245,8 +245,14 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       if (!mounted) return;
       _rootTree = tree;
       await _loadImagesForCurrentNode(gen);
-    } catch (e) {
-      if (kDebugMode) AppLog.e(LogTag.io, 'Error loading folder tree', e);
+    } catch (e, st) {
+      AppLog.user(
+        LogTag.io,
+        'Failed to load folder tree',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
     } finally {
       if (!silent && mounted) {
         setState(() => _isLoading = false);
@@ -293,8 +299,14 @@ class _ManageFoldersViewState extends State<ManageFoldersView> {
       if (_sortField != SortField.name && loaded.isNotEmpty) {
         unawaited(_prefetchImageStats(loaded, generation));
       }
-    } catch (e) {
-      if (kDebugMode) AppLog.e(LogTag.io, 'Error loading images for node', e);
+    } catch (e, st) {
+      AppLog.user(
+        LogTag.io,
+        'Failed to load images for folder',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       if (generation != _navigationGeneration || !mounted) return;
       setState(() {
         _currentImages = [];

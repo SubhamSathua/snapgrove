@@ -13,7 +13,6 @@ import '../services/notification_service.dart';
 import '../core/app_constants.dart';
 import '../core/app_log.dart';
 import '../core/locator.dart';
-import '../core/url_utils.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/app_blur.dart';
@@ -27,7 +26,7 @@ import 'privacy_policy_view.dart';
 import 'licenses_view.dart';
 import 'source_code_view.dart';
 import 'about_view.dart';
-import 'debug/debug_view.dart';
+import 'feedback_view.dart';
 
 class LandingPage extends StatefulWidget {
   final AppViewModel viewModel;
@@ -133,8 +132,14 @@ class _LandingPageState extends State<LandingPage> {
   Future<void> _openWindowsRecycleBin() async {
     try {
       await Process.run('explorer.exe', ['shell:RecycleBinFolder']);
-    } catch (e) {
-      if (kDebugMode) AppLog.e(LogTag.nav, 'Error opening Windows Recycle Bin', e);
+    } catch (e, st) {
+      AppLog.user(
+        LogTag.bin,
+        'Failed to open Windows Recycle Bin',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
     }
   }
 
@@ -176,10 +181,14 @@ class _LandingPageState extends State<LandingPage> {
             if (!authenticated) {
               return; // Cancelled or failed -> stay on landing page
             }
-          } on PlatformException catch (e) {
-            if (kDebugMode) {
-              AppLog.w(LogTag.auth, 'LocalAuth PlatformException: ${e.code} ${e.message}', e);
-            }
+          } on PlatformException catch (e, st) {
+            AppLog.user(
+              LogTag.auth,
+              'Bin authentication failed: ${e.code} ${e.message}',
+              level: LogLevel.warn,
+              error: e,
+              stackTrace: st,
+            );
             if (!mounted) return;
             if (_isNoCredentialsError(e.code)) {
               final proceed = await _showNoScreenLockDialog();
@@ -191,10 +200,14 @@ class _LandingPageState extends State<LandingPage> {
             }
           }
         }
-      } on PlatformException catch (e) {
-        if (kDebugMode) {
-          AppLog.w(LogTag.auth, 'LocalAuth PlatformException: ${e.code} ${e.message}', e);
-        }
+      } on PlatformException catch (e, st) {
+        AppLog.user(
+          LogTag.auth,
+          'Bin authentication failed: ${e.code} ${e.message}',
+          level: LogLevel.warn,
+          error: e,
+          stackTrace: st,
+        );
         if (!mounted) return;
         if (_isNoCredentialsError(e.code)) {
           final proceed = await _showNoScreenLockDialog();
@@ -203,8 +216,14 @@ class _LandingPageState extends State<LandingPage> {
           _showBinAuthError();
           return;
         }
-      } catch (e) {
-        if (kDebugMode) AppLog.e(LogTag.auth, 'Biometrics auth error', e);
+      } catch (e, st) {
+        AppLog.user(
+          LogTag.auth,
+          'Biometrics authentication error',
+          level: LogLevel.error,
+          error: e,
+          stackTrace: st,
+        );
         return;
       }
     }
@@ -380,27 +399,10 @@ class _LandingPageState extends State<LandingPage> {
                               onTap: () => _navigateTo(const AboutView()),
                             ),
                             _MenuButton(
-                              icon: SnapSymbols.open_in_new,
+                              icon: SnapSymbols.bug_report_outlined,
                               label: 'Feedback',
-                              onTap: () => _runMenuAction(
-                                () => openExternalUrl(AppConstants.feedbackUrl),
-                              ),
+                              onTap: () => _navigateTo(const FeedbackView()),
                             ),
-                            if (kDebugMode) ...[
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                child: Divider(
-                                  height: 1,
-                                  thickness: 1,
-                                  color: isDark ? const Color(0x22FFFFFF) : const Color(0x18000000),
-                                ),
-                              ),
-                              _MenuButton(
-                                icon: SnapSymbols.bug_report,
-                                label: 'Debug',
-                                onTap: () => _navigateTo(const DebugView()),
-                              ),
-                            ],
                           ],
                         ),
                       ),
@@ -688,6 +690,12 @@ class _Brand extends StatelessWidget {
       isDark ? 'assets/images/logo-white.png' : 'assets/images/logo-black.png',
       width: logoWidth,
       fit: BoxFit.contain,
+      // The asset bundle can briefly miss files during hot-reload asset
+      // re-syncs; degrade to an empty wordmark box instead of throwing.
+      errorBuilder: (context, error, stackTrace) => SizedBox(
+        width: logoWidth,
+        height: logoWidth / 7.2,
+      ),
     );
   }
 }
@@ -875,8 +883,14 @@ class _DownloadAppButtonState extends State<_DownloadAppButton> {
                 if (await canLaunchUrl(uri)) {
                   await launchUrl(uri);
                 }
-              } catch (e) {
-                if (kDebugMode) AppLog.e(LogTag.nav, 'Download App launch error', e);
+              } catch (e, st) {
+                AppLog.user(
+                  LogTag.nav,
+                  'Could not open download page',
+                  level: LogLevel.error,
+                  error: e,
+                  stackTrace: st,
+                );
               }
             },
             hoverColor: Colors.transparent,

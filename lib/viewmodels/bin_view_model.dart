@@ -70,9 +70,12 @@ class BinViewModel extends ChangeNotifier {
         AppLog.bin('loadBin: ${_allFiles.length} items, ${_folders.length} folders');
       }
     } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.bin, 'BinViewModel: loadBin error', e);
-      }
+      AppLog.user(
+        LogTag.bin,
+        'Loading Bin failed',
+        level: LogLevel.error,
+        error: e,
+      );
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -150,9 +153,11 @@ class BinViewModel extends ChangeNotifier {
     notifyListeners();
 
     final success = await _binService.emptyFullBin();
-    if (kDebugMode) {
-      AppLog.bin('emptyFullBin: success=$success');
-    }
+    AppLog.user(
+      LogTag.bin,
+      success ? 'Emptied Bin' : 'Failed to empty Bin',
+      level: success ? LogLevel.info : LogLevel.warn,
+    );
     if (success) {
       _allFiles.clear();
       _folders.clear();
@@ -175,6 +180,13 @@ class BinViewModel extends ChangeNotifier {
     notifyListeners();
 
     final success = await _binService.emptyFolder(_activeFilter!);
+    AppLog.user(
+      LogTag.bin,
+      success
+          ? 'Emptied Bin folder "$_activeFilter"'
+          : 'Failed to empty Bin folder "$_activeFilter"',
+      level: success ? LogLevel.info : LogLevel.warn,
+    );
     if (success) {
       _selectedFilePaths.clear();
       _notificationService.showSnackBar('Folder "$_activeFilter" cleared');
@@ -197,9 +209,11 @@ class BinViewModel extends ChangeNotifier {
     notifyListeners();
 
     final count = await _binService.deleteMultipleFiles(toDelete);
-    if (kDebugMode) {
-      AppLog.bin('deleteSelectedFiles: requested=${toDelete.length}, deleted=$count');
-    }
+    AppLog.user(
+      LogTag.bin,
+      'Permanently deleted $count of ${toDelete.length} item(s) from Bin',
+      level: count == toDelete.length ? LogLevel.info : LogLevel.warn,
+    );
     _selectedFilePaths.clear();
     _notificationService.showSnackBar('Permanently deleted $count item${count == 1 ? '' : 's'}');
 
@@ -232,9 +246,11 @@ class BinViewModel extends ChangeNotifier {
         onProgress?.call(current, total);
       },
     );
-    if (kDebugMode) {
-      AppLog.bin('restoreSelectedFiles: requested=${toRestore.length}, restored=$count');
-    }
+    AppLog.user(
+      LogTag.bin,
+      'Restored $count of ${toRestore.length} item(s) from Bin',
+      level: count == toRestore.length ? LogLevel.info : LogLevel.warn,
+    );
     _selectedFilePaths.clear();
     _notificationService.showSnackBar('Restored $count item${count == 1 ? '' : 's'}');
 
@@ -260,6 +276,11 @@ class BinViewModel extends ChangeNotifier {
 
   Future<bool> deleteSingleFile(String filePath) async {
     final success = await _binService.deleteBinFile(filePath);
+    AppLog.user(
+      LogTag.bin,
+      success ? 'Permanently deleted image from Bin' : 'Failed to delete image from Bin',
+      level: success ? LogLevel.info : LogLevel.warn,
+    );
     if (success) {
       _notificationService.showSnackBar('Image permanently deleted');
       await loadBin();

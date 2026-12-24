@@ -329,9 +329,12 @@ class GalleryViewModel extends ChangeNotifier {
       await _loadSubfolders(expectedGeneration: generation);
       if (generation != _scanGeneration || _isDisposed) return;
     } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.io, 'Error loading files', e);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Loading files failed',
+        level: LogLevel.error,
+        error: e,
+      );
     }
 
     if (generation != _scanGeneration || _isDisposed) return;
@@ -621,9 +624,12 @@ class GalleryViewModel extends ChangeNotifier {
       _folderTree = tree;
       _applyFolderSort();
     } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.io, 'Error loading subfolders', e);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Loading folders failed',
+        level: LogLevel.error,
+        error: e,
+      );
       if (isStale()) return;
       _subfolders = [];
     }
@@ -718,9 +724,12 @@ class GalleryViewModel extends ChangeNotifier {
       }
       _applyFolderSort();
     } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.ui, 'Error during smooth tags refresh', e);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Refreshing folders failed',
+        level: LogLevel.error,
+        error: e,
+      );
       _applyFolderSort();
     } finally {
       // Selection state remains untouched
@@ -1085,9 +1094,12 @@ class GalleryViewModel extends ChangeNotifier {
       }
       return success;
     } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.io, 'Error creating subfolder', e);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Creating folder failed',
+        level: LogLevel.error,
+        error: e,
+      );
       _subfolders = _subfolders.where((s) => s != trimmed).toList();
       _applyFolderSort();
       notifyListeners();
@@ -1174,9 +1186,12 @@ class GalleryViewModel extends ChangeNotifier {
 
       return result;
     } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.io, 'Error moving files to "$folderName"', e);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Moving files to "$folderName" failed',
+        level: LogLevel.error,
+        error: e,
+      );
       await loadFiles();
       return MoveResult(succeededRecords: [], failedSources: files);
     } finally {
@@ -1224,9 +1239,12 @@ class GalleryViewModel extends ChangeNotifier {
       notifyListeners();
       return success;
     } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.io, 'Error undoing move files', e);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Undoing move failed',
+        level: LogLevel.error,
+        error: e,
+      );
       return false;
     } finally {
       _endInternalOperation();
@@ -1256,9 +1274,12 @@ class GalleryViewModel extends ChangeNotifier {
       }
       return success;
     } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.io, 'Error deleting file', e);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Deleting file failed',
+        level: LogLevel.error,
+        error: e,
+      );
       await loadFiles();
       return false;
     } finally {
@@ -1334,9 +1355,12 @@ class GalleryViewModel extends ChangeNotifier {
       }
       return result.success;
     } catch (e) {
-      if (kDebugMode) {
-        AppLog.e(LogTag.io, errorLabel, e);
-      }
+      AppLog.user(
+        LogTag.io,
+        errorLabel,
+        level: LogLevel.error,
+        error: e,
+      );
       _lastDeleteResult = FileDeleteResult.allFailed(files);
       await loadFiles();
       return false;

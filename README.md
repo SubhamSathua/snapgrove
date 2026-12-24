@@ -148,9 +148,9 @@ This project is licensed under the **Apache License 2.0**.
 ---
 
 ## # Contact
-**Author:** Subham Kumar Sathua
-**GitHub:** [@SubhamSathua](https://github.com/SubhamSathua)
-**Repository:** [https://github.com/SubhamSathua/snapgrove](https://github.com/SubhamSathua/snapgrove)
+- **Author:** Subham Kumar Sathua
+- **GitHub:** [@SubhamSathua](https://github.com/SubhamSathua)
+- **Repository:** [https://github.com/SubhamSathua/snapgrove](https://github.com/SubhamSathua/snapgrove)
 
 ---
 Copyright (c) 2026 Subham Kumar Sathua. Licensed under the Apache License 2.0.

@@ -77,7 +77,6 @@ flutter:
   assets:
     - assets/images/logo-black.png
     - assets/images/logo-white.png
-    - assets/icons/icon.png
     - assets/logo/logo.png
     - assets/licenses/
     - assets/sounds/

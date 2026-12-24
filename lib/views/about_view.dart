@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/snap_symbols.dart';
 import 'licenses_view.dart';
+import 'feedback_view.dart';
 import 'privacy_policy_view.dart';
 import 'source_code_view.dart';
 
@@ -167,6 +168,12 @@ class AboutView extends StatelessWidget {
             child: Image.asset(
               'assets/logo/logo.png',
               fit: BoxFit.contain,
+              // Degrade gracefully if the asset bundle is briefly incomplete
+              // (e.g. during a hot-reload asset re-sync).
+              errorBuilder: (context, error, stackTrace) => const SizedBox(
+                width: 64,
+                height: 64,
+              ),
             ),
           ),
           const SizedBox(height: 14),
@@ -352,10 +359,12 @@ class AboutView extends StatelessWidget {
           _buildDocRow(
             icon: SnapSymbols.open_in_new,
             title: 'Send Feedback',
-            subtitle: 'Share bug reports or feature ideas in browser',
+            subtitle: 'Open logs and share bug reports or feature ideas',
             sc: sc,
             isDark: isDark,
-            onTap: () => openExternalUrl(AppConstants.feedbackUrl),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const FeedbackView()),
+            ),
           ),
         ],
       ),

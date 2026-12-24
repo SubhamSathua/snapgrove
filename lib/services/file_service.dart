@@ -110,14 +110,13 @@ class FileServiceImpl implements FileService {
       }
       return result;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io(
-          'listImages failed (${sw!.elapsedMilliseconds}ms)',
-          level: LogLevel.error,
-          error: e,
-          stackTrace: st,
-        );
-      }
+      AppLog.user(
+        LogTag.io,
+        'Loading images failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
     }
     return [];
   }
@@ -157,9 +156,13 @@ class FileServiceImpl implements FileService {
         return [];
       }
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('listSubfolders failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Loading folders failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return [];
     }
   }
@@ -179,14 +182,24 @@ class FileServiceImpl implements FileService {
           ok = true;
         }
       }
-      if (kDebugMode) {
-        AppLog.io('createSubfolder("$name"): ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
+      if (ok) {
+        AppLog.user(LogTag.io, 'Created folder "$name"');
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Could not create folder "$name"',
+          level: LogLevel.warn,
+        );
       }
       return ok;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('createSubfolder("$name") failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Create folder "$name" failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return false;
     }
   }
@@ -278,14 +291,13 @@ class FileServiceImpl implements FileService {
       }
       return tree;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io(
-          'getFolderTree failed (${sw!.elapsedMilliseconds}ms)',
-          level: LogLevel.error,
-          error: e,
-          stackTrace: st,
-        );
-      }
+      AppLog.user(
+        LogTag.io,
+        'Loading folder tree failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return null;
     }
   }
@@ -307,14 +319,24 @@ class FileServiceImpl implements FileService {
           ok = true;
         }
       }
-      if (kDebugMode) {
-        AppLog.io('createNestedFolder("$trimmed"): ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
+      if (ok) {
+        AppLog.user(LogTag.io, 'Created folder "$trimmed"');
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Could not create folder "$trimmed"',
+          level: LogLevel.warn,
+        );
       }
       return ok;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('createNestedFolder("$trimmed") failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Create folder "$trimmed" failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return false;
     }
   }
@@ -340,37 +362,62 @@ class FileServiceImpl implements FileService {
           }
         }
       }
-      if (kDebugMode) {
-        AppLog.io('renameFolderNode -> "$trimmed": ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
+      if (ok) {
+        AppLog.user(LogTag.io, 'Renamed folder to "$trimmed"');
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Could not rename folder to "$trimmed"',
+          level: LogLevel.warn,
+        );
       }
       return ok;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('renameFolderNode -> "$trimmed" failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Rename folder to "$trimmed" failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return false;
     }
   }
 
   @override
   Future<bool> deleteFolderNode(String folderPath) async {
+    final folderName = p.basename(folderPath);
     try {
+      bool ok = false;
       if (kIsWeb) {
-        return false;
+        ok = false;
       } else if (Platform.isAndroid) {
-        return await SafHelper.deleteFolderNode(folderPath);
+        ok = await SafHelper.deleteFolderNode(folderPath);
       } else {
         final dir = Directory(folderPath);
         if (await dir.exists()) {
           await dir.delete(recursive: true);
-          return true;
+          ok = true;
         }
-        return false;
       }
+      if (ok) {
+        AppLog.user(LogTag.io, 'Deleted folder "$folderName"');
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Could not delete folder "$folderName"',
+          level: LogLevel.warn,
+        );
+      }
+      return ok;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('deleteFolderNode failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Delete folder "$folderName" failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return false;
     }
   }
@@ -397,9 +444,13 @@ class FileServiceImpl implements FileService {
         return total;
       }
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('getFolderSizeBytes failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Loading folder size failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return null;
     }
   }
@@ -446,9 +497,13 @@ class FileServiceImpl implements FileService {
         return (await dir.stat()).modified;
       }
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('getFolderModifiedDate failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Loading folder modified date failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
     }
     return null;
   }
@@ -467,7 +522,6 @@ class FileServiceImpl implements FileService {
 
   @override
   Future<MoveResult> moveFilesToFolder(String path, String folderName, List<String> files) async {
-    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
       final MoveResult result;
       if (kIsWeb) {
@@ -519,14 +573,13 @@ class FileServiceImpl implements FileService {
               await file.delete();
               moved = true;
             } catch (err, st) {
-              if (kDebugMode) {
-                AppLog.io(
-                  'moveFilesToFolder: failed to move "$filePath" -> "$destPath"',
-                  level: LogLevel.error,
-                  error: err,
-                  stackTrace: st,
-                );
-              }
+              AppLog.user(
+                LogTag.io,
+                'Could not move "$fileName" to "$folderName"',
+                level: LogLevel.error,
+                error: err,
+                stackTrace: st,
+              );
               moved = false;
             }
           }
@@ -545,29 +598,33 @@ class FileServiceImpl implements FileService {
 
         result = MoveResult(succeededRecords: succeeded, failedSources: failed);
       }
-      if (kDebugMode) {
-        AppLog.io(
-          'moveFilesToFolder("$folderName"): requested=${files.length}, succeeded=${result.succeededRecords.length}, failed=${result.failedSources.length} (${sw!.elapsedMilliseconds}ms)',
-          level: result.failedSources.isNotEmpty ? LogLevel.warn : LogLevel.info,
+      if (result.failedSources.isNotEmpty) {
+        AppLog.user(
+          LogTag.io,
+          'Moved ${result.succeededRecords.length} of ${files.length} file(s) to "$folderName"',
+          level: LogLevel.warn,
+        );
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Moved ${result.succeededRecords.length} file(s) to "$folderName"',
         );
       }
       return result;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io(
-          'moveFilesToFolder("$folderName") failed (${sw!.elapsedMilliseconds}ms)',
-          level: LogLevel.error,
-          error: e,
-          stackTrace: st,
-        );
-      }
+      AppLog.user(
+        LogTag.io,
+        'Moving files to "$folderName" failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return MoveResult(succeededRecords: [], failedSources: files);
     }
   }
 
   @override
   Future<bool> undoMoveFiles(String path, String folderName, List<String> files, {List<MoveRecord>? records}) async {
-    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
       bool ok = false;
       if (kIsWeb) {
@@ -603,14 +660,13 @@ class FileServiceImpl implements FileService {
                 await destFile.delete();
                 restored = true;
               } catch (e, st) {
-                if (kDebugMode) {
-                  AppLog.io(
-                    'undoMoveFiles: failed to restore "${record.exactDestination}"',
-                    level: LogLevel.error,
-                    error: e,
-                    stackTrace: st,
-                  );
-                }
+                AppLog.user(
+                  LogTag.io,
+                  'Could not restore "${p.basename(record.exactDestination)}"',
+                  level: LogLevel.error,
+                  error: e,
+                  stackTrace: st,
+                );
               }
             }
 
@@ -640,14 +696,13 @@ class FileServiceImpl implements FileService {
                     await file.delete();
                     restoredCount++;
                   } catch (err, st) {
-                    if (kDebugMode) {
-                      AppLog.io(
-                        'undoMoveFiles: failed to undo "$filePath"',
-                        level: LogLevel.error,
-                        error: err,
-                        stackTrace: st,
-                      );
-                    }
+                    AppLog.user(
+                      LogTag.io,
+                      'Could not undo "$fileName"',
+                      level: LogLevel.error,
+                      error: err,
+                      stackTrace: st,
+                    );
                   }
                 }
               }
@@ -656,47 +711,68 @@ class FileServiceImpl implements FileService {
           ok = restoredCount > 0 || files.isEmpty;
         }
       }
-      if (kDebugMode) {
-        final count = records?.length ?? files.length;
-        AppLog.io(
-          'undoMoveFiles("$folderName"): count=$count, ok=$ok (${sw!.elapsedMilliseconds}ms)',
-          level: ok ? LogLevel.info : LogLevel.warn,
+      final count = records?.length ?? files.length;
+      if (ok) {
+        AppLog.user(
+          LogTag.io,
+          'Restored $count file(s) from "$folderName"',
+        );
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Could not restore $count file(s) from "$folderName"',
+          level: LogLevel.warn,
         );
       }
       return ok;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io(
-          'undoMoveFiles("$folderName") failed (${sw!.elapsedMilliseconds}ms)',
-          level: LogLevel.error,
-          error: e,
-          stackTrace: st,
-        );
-      }
+      AppLog.user(
+        LogTag.io,
+        'Restoring files from "$folderName" failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return false;
     }
   }
 
   @override
   Future<bool> deleteFile(String path) async {
+    final fileName = p.basename(path);
     try {
+      bool ok = false;
       if (kIsWeb) {
-        return await WebImageUtils.deleteFile(path);
+        ok = await WebImageUtils.deleteFile(path);
       } else if (Platform.isAndroid) {
-        return await SafHelper.deleteFile(path);
+        ok = await SafHelper.deleteFile(path);
       } else {
         final file = File(path);
         if (await file.exists()) {
           await file.delete();
-          return true;
+          ok = true;
         }
       }
-    } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('deleteFile failed', level: LogLevel.error, error: e, stackTrace: st);
+      if (ok) {
+        AppLog.user(LogTag.io, 'Deleted "$fileName"');
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Could not delete "$fileName"',
+          level: LogLevel.warn,
+        );
       }
+      return ok;
+    } catch (e, st) {
+      AppLog.user(
+        LogTag.io,
+        'Delete "$fileName" failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
+      return false;
     }
-    return false;
   }
 
   Future<FileDeleteResult> _moveToWindowsRecycleBin(List<String> files) async {
@@ -762,9 +838,13 @@ foreach (\$p in \$paths) {
         }
       }
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('Windows Recycle Bin move failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Moving files to Recycle Bin failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       for (final file in existing) {
         if (!succeeded.contains(file) && !failed.contains(file)) {
           if (await File(file).exists()) {
@@ -780,7 +860,6 @@ foreach (\$p in \$paths) {
 
   @override
   Future<FileDeleteResult> moveToBin(String path, List<String> files) async {
-    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     try {
       final FileDeleteResult result;
       if (kIsWeb) {
@@ -792,29 +871,33 @@ foreach (\$p in \$paths) {
       } else {
         result = await deleteFilesPermanently(files);
       }
-      if (kDebugMode) {
-        AppLog.io(
-          'moveToBin: requested=${files.length}, succeeded=${result.succeeded.length}, failed=${result.failed.length} (${sw!.elapsedMilliseconds}ms)',
-          level: result.failed.isNotEmpty ? LogLevel.warn : LogLevel.info,
+      if (result.failed.isNotEmpty) {
+        AppLog.user(
+          LogTag.io,
+          'Moved ${result.succeeded.length} of ${files.length} file(s) to Bin',
+          level: LogLevel.warn,
+        );
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Moved ${result.succeeded.length} file(s) to Bin',
         );
       }
       return result;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io(
-          'moveToBin failed (${sw!.elapsedMilliseconds}ms)',
-          level: LogLevel.error,
-          error: e,
-          stackTrace: st,
-        );
-      }
+      AppLog.user(
+        LogTag.io,
+        'Move to Bin failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return FileDeleteResult.allFailed(files);
     }
   }
 
   @override
   Future<FileDeleteResult> deleteFilesPermanently(List<String> files) async {
-    final sw = kDebugMode ? (Stopwatch()..start()) : null;
     final succeeded = <String>[];
     final failed = <String>[];
     for (final file in files) {
@@ -839,16 +922,26 @@ foreach (\$p in \$paths) {
           failed.add(file);
         }
       } catch (e, st) {
-        if (kDebugMode) {
-          AppLog.io('deleteFilesPermanently: error deleting "$file"', level: LogLevel.error, error: e, stackTrace: st);
-        }
+        AppLog.user(
+          LogTag.io,
+          'Could not permanently delete "${p.basename(file)}"',
+          level: LogLevel.error,
+          error: e,
+          stackTrace: st,
+        );
         failed.add(file);
       }
     }
-    if (kDebugMode) {
-      AppLog.io(
-        'deleteFilesPermanently: requested=${files.length}, succeeded=${succeeded.length}, failed=${failed.length} (${sw!.elapsedMilliseconds}ms)',
-        level: failed.isNotEmpty ? LogLevel.warn : LogLevel.info,
+    if (failed.isNotEmpty) {
+      AppLog.user(
+        LogTag.io,
+        'Permanently deleted ${succeeded.length} of ${files.length} file(s)',
+        level: LogLevel.warn,
+      );
+    } else {
+      AppLog.user(
+        LogTag.io,
+        'Permanently deleted ${succeeded.length} file(s)',
       );
     }
     return FileDeleteResult(succeeded: succeeded, failed: failed);
@@ -870,26 +963,38 @@ foreach (\$p in \$paths) {
           // Never overwrite an existing file with the same name (case-insensitive on Windows/macOS).
           final isSameFile = p.normalize(target).toLowerCase() == p.normalize(file.path).toLowerCase();
           if (!isSameFile && await File(target).exists()) {
-            if (kDebugMode) {
-              AppLog.io('renameFile blocked: "$target" already exists', level: LogLevel.warn);
-            }
+            AppLog.user(
+              LogTag.io,
+              'Rename blocked: "$newName" already exists',
+              level: LogLevel.warn,
+            );
             return null;
           }
           final renamed = await file.rename(target);
           renamedPath = renamed.path;
         }
       }
-      if (kDebugMode) {
-        AppLog.io(
-          'renameFile -> "$newName": ok=${renamedPath != null}',
-          level: renamedPath != null ? LogLevel.info : LogLevel.warn,
+      if (renamedPath != null) {
+        AppLog.user(
+          LogTag.io,
+          'Renamed "${p.basename(path)}" to "$newName"',
+        );
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Could not rename "${p.basename(path)}" to "$newName"',
+          level: LogLevel.warn,
         );
       }
       return renamedPath;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('renameFile -> "$newName" failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Rename to "$newName" failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
     }
     return null;
   }
@@ -897,21 +1002,39 @@ foreach (\$p in \$paths) {
   @override
   Future<bool> updateModifiedDate(String path, DateTime newDate) async {
     try {
+      bool ok = false;
       if (kIsWeb) {
-        return false;
+        ok = false;
       } else if (Platform.isAndroid) {
-        return await SafHelper.updateModifiedDate(path, newDate);
+        ok = await SafHelper.updateModifiedDate(path, newDate);
       } else {
         final file = File(path);
         if (await file.exists()) {
           await file.setLastModified(newDate);
-          return true;
+          ok = true;
         }
       }
-    } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('updateModifiedDate failed', level: LogLevel.error, error: e, stackTrace: st);
+      if (ok) {
+        AppLog.user(
+          LogTag.io,
+          'Updated modified date for "${p.basename(path)}"',
+        );
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Could not update modified date for "${p.basename(path)}"',
+          level: LogLevel.warn,
+        );
       }
+      return ok;
+    } catch (e, st) {
+      AppLog.user(
+        LogTag.io,
+        'Updating modified date failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
     }
     return false;
   }
@@ -938,14 +1061,27 @@ foreach (\$p in \$paths) {
           }
         }
       }
-      if (kDebugMode) {
-        AppLog.io('removeExifData: ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
+      if (ok) {
+        AppLog.user(
+          LogTag.io,
+          'Removed metadata from "${p.basename(path)}"',
+        );
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Could not remove metadata from "${p.basename(path)}"',
+          level: LogLevel.warn,
+        );
       }
       return ok;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('removeExifData failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Removing metadata failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
     }
     return false;
   }
@@ -974,9 +1110,13 @@ foreach (\$p in \$paths) {
       }
       return nonImages;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('listNonImageFiles failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Loading non-image files failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
       return [];
     }
   }
@@ -1005,14 +1145,24 @@ foreach (\$p in \$paths) {
           ok = true;
         }
       }
-      if (kDebugMode) {
-        AppLog.io('openInFileManager: ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
+      if (ok) {
+        AppLog.user(LogTag.io, 'Opened folder in file manager');
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Could not open folder in file manager',
+          level: LogLevel.warn,
+        );
       }
       return ok;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('openInFileManager failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Opening folder in file manager failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
     }
     return false;
   }
@@ -1037,14 +1187,24 @@ foreach (\$p in \$paths) {
         await Process.run('xdg-open', [imagePath]);
         ok = true;
       }
-      if (kDebugMode) {
-        AppLog.io('openImageWith: ok=$ok', level: ok ? LogLevel.info : LogLevel.warn);
+      if (ok) {
+        AppLog.user(LogTag.io, 'Opened image with system handler');
+      } else {
+        AppLog.user(
+          LogTag.io,
+          'Could not open image with system handler',
+          level: LogLevel.warn,
+        );
       }
       return ok;
     } catch (e, st) {
-      if (kDebugMode) {
-        AppLog.io('openImageWith failed', level: LogLevel.error, error: e, stackTrace: st);
-      }
+      AppLog.user(
+        LogTag.io,
+        'Opening image with system handler failed',
+        level: LogLevel.error,
+        error: e,
+        stackTrace: st,
+      );
     }
     return false;
   }
